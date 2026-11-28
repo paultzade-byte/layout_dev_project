@@ -40,6 +40,24 @@ FINGER_L = ["зовн. мізинець", "мізинець", "безіменн�
 ROW_NAME = ["верхній ряд", "домашній ряд", "нижній ряд"]
 THUMB_NAME = {42: "лівий зовн. тхамб", 43: "лівий середній тхамб", 44: "лівий внутр. тхамб",
               45: "правий внутр. тхамб", 46: "правий середній тхамб", 47: "правий зовн. тхамб"}
+# Тексти смайликів шару KAOMOJI: display-name макроса = "km: <ім'я>" (лише ASCII —
+# Zephyr не збирає Unicode у display-name), текст — у генераторі в репо прошивки.
+KAOMOJI_GEN = os.path.expanduser("~/Documents/zmk-eyelash_corne/scripts")
+
+
+def _kaomoji():
+    try:
+        sys.path.insert(0, KAOMOJI_GEN)
+        import gen_kaomoji as g
+        return {e[0]: e[1] for e in g.TOP + g.HOME + g.BOTTOM + g.THUMBS if e}
+    except ImportError:
+        return {}
+    finally:
+        if KAOMOJI_GEN in sys.path:
+            sys.path.remove(KAOMOJI_GEN)
+
+
+KAOMOJI = _kaomoji()
 MODS = {"LSHFT": "Shift", "RSHFT": "Shift", "LCTRL": "Ctrl", "RCTRL": "Ctrl", "LALT": "Alt",
         "RALT": "AltGr", "LGUI": "Win/Cmd", "RGUI": "Win/Cmd"}
 
@@ -76,8 +94,8 @@ def key(b, lang):
     L = dl.lname.get(p1)
     if n in ("Key Press", "No Repeat"):  # No Repeat = &nr, літера без автоповтору
         return dict(tap=lab(p1, lang), kind="key")
-    if n.startswith("km: "):  # макрос-смайлик з gen_kaomoji.py: назва = сам текст
-        return dict(tap=n[4:], kind="key emo")
+    if n.startswith("km: "):  # макрос-смайлик з gen_kaomoji.py (репо прошивки)
+        return dict(tap=KAOMOJI.get(n[4:], n[4:]), kind="key emo")
     if n == "Transparent":
         return dict(tap="", kind="trans")
     if n == "None":
