@@ -121,7 +121,7 @@ class TrainerWindow:
         self.toasts = Toasts(self.win)
         self.translator = trainer.Translator(self.chars, geometry, self.win.tk.call("tk", "windowingsystem"))
         self.win.bind("<KeyPress>", self._on_key)
-        self.win.bind("<Escape>", lambda e: self.close())
+        self.win.bind("<Escape>", self._on_escape)      # Esc — набір рядка з початку (як ↻)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self._new_line()
         self._center(root)
@@ -216,7 +216,7 @@ class TrainerWindow:
         tooltip.add(self.button_prev, self._prev_tip)
         again_same = _button(nav, "↻", lambda: self._go(0), small=False)
         again_same.pack(side="left", padx=px(8))
-        tooltip.add(again_same, "Почати цей самий рядок заново (набране й помилки скидаються).")
+        tooltip.add(again_same, "Почати цей самий рядок заново (набране й помилки скидаються). Клавіша — Esc.")
         self.button_next = _button(nav, "→", lambda: self._go(+1), small=False)
         self.button_next.pack(side="left")
         tooltip.add(self.button_next, self._next_tip)
@@ -244,7 +244,7 @@ class TrainerWindow:
                                      "від попередньої літери. Слабкість — помилки, потім повільність.")
         close = _button(bottom, "Закрити", self.close, small=False)
         close.pack(side="right")
-        tooltip.add(close, "Закрити тренування (Esc). Рівень і переклад запам'ятовуються.")
+        tooltip.add(close, "Закрити тренування. Рівень і переклад запам'ятовуються.")
         again = _button(bottom, "Інший рядок", lambda: self._go(+1), small=False)
         again.pack(side="right", padx=(0, px(8)))
         tooltip.add(again, "Пропустити цей рядок і взяти новий.")
@@ -659,6 +659,12 @@ class TrainerWindow:
         self.stats_label.config(text=line)
 
     # ------------------------------------------------------------------
+    def _on_escape(self, _event=None):
+        """Esc — той самий рядок / цитата / уривок з початку (↻); фокус — назад на друк."""
+        self._go(0)
+        self.win.focus_set()
+        return "break"
+
     def _on_key(self, event):
         if event.keysym == "Escape":
             return
