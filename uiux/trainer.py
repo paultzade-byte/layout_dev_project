@@ -20,6 +20,7 @@ from tkinter import filedialog, messagebox
 from config import settings
 from core import trainer
 from uiux import quote_search, tooltip
+from uiux.phone import open_phone
 from uiux import render
 from uiux.render import key_cells
 from uiux.toast import Toasts
@@ -104,7 +105,9 @@ class TrainerWindow:
         self.done_lines = []        # (cpm, accuracy) завершених рядків цієї сесії
         self.level_lines = []       # ... лише на поточному рівні (для «Сам підвищуй»)
         self._just_done = False     # рядок щойно завершено: перший зайвий пробіл у новому — не помилка
-        self.stats = trainer.load_stats(geometry_name)
+        self.stats = trainer.load_stats(geometry_name)          # лише натискання на цьому комп'ютері
+        self.imported = trainer.load_imported(geometry_name)    # ... і з телефона (вікно «Телефон»)
+        self.phone_window = None
         self._merged = True         # поточну сесію вже додано до статистики
         self._sticky_lines = {}     # _layout_key() -> висота тексту в рядках (без стрибків)
 
@@ -245,6 +248,10 @@ class TrainerWindow:
         again = _button(bottom, "Інший рядок", lambda: self._go(+1), small=False)
         again.pack(side="right", padx=(0, px(8)))
         tooltip.add(again, "Пропустити цей рядок і взяти новий.")
+        phone = _button(bottom, "Телефон", lambda: open_phone(self), small=False)
+        phone.pack(side="right", padx=(0, px(8)))
+        tooltip.add(phone, "QR з цією розкладкою для веб-тренажера на телефоні (Bluetooth-клавіатура) "
+                           "і обмін статистикою по літерах з телефоном.")
         reset = _button(bottom, "Скинути статистику", self._reset_stats, small=False)
         reset.pack(side="right", padx=(0, px(8)))
         tooltip.add(reset, "Забути статистику по літерах для цієї клавіатури (спитає ще раз). "
@@ -509,12 +516,14 @@ class TrainerWindow:
         self.quote_at = len(self.quote_hist) - 1
 
     def _reset_stats(self):
-        if not messagebox.askyesno("Статистика", "Забути статистику по літерах для цієї клавіатури?",
+        if not messagebox.askyesno("Статистика", "Забути статистику по літерах для цієї клавіатури (і отриману з телефона)?",
                                    parent=self.win):
             return
         self.stats = {}
         self._merged = True                     # і поточний рядок не рахувати
         trainer.save_stats(self.geometry_name, self.stats)
+        trainer.clear_imported(self.geometry_name)   # і отримане з телефона
+        self.imported = {}
         self._show_weak()
 
     def _merge_session(self):
@@ -527,7 +536,7 @@ class TrainerWindow:
             trainer.save_stats(self.geometry_name, self.stats)
 
     def _show_weak(self):
-        weak = trainer.weak_letters(self.stats, set(self.order))
+        weak = trainer.weak_letters(trainer.combined_stats(self.stats, self.imported), set(self.order))
         if not weak:
             self.weak_label.config(text="Слабкі літери: ще замало натискань")
             return
@@ -583,7 +592,8 @@ class TrainerWindow:
             text = old_text or self.source.ngram_line(targets, self.allowed)
             info = " · " + " ".join(g for g, _ in targets[:6]) + ("…" if len(targets) > 6 else "")
         else:
-            weak = [ch for ch, _, _ in trainer.weak_letters(self.stats, set(self.allowed), trainer.WEAK_TOP)]
+            weak = [ch for ch, _, _ in trainer.weak_letters(trainer.combined_stats(self.stats, self.imported),
+                                                            set(self.allowed), trainer.WEAK_TOP)]
             text = old_text or self.source.line(self.allowed, self.focus, weak=weak)
             info = f" · нова: «{self.focus}»" if self.focus else " · домашній ряд"
             if self.mode == "ngrams":
