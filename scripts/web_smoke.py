@@ -1,0 +1,136 @@
+"""Смоук веб-тренажера в справжньому Chrome (Playwright): CSP, ввід, імпорт посилання, шкідливе
+посилання, «Вставити код», офлайн, «Як є», рамка, keytest. Скріни — у теку OUT.
+
+    .venv/bin/python scripts/web_smoke.py [OUT]      # потрібні playwright і google-chrome
+"""
+import json, sys, base64, subprocess, time, pathlib, tempfile
+from playwright.sync_api import sync_playwright
+WEB = pathlib.Path(__file__).resolve().parent.parent / "web"
+SCR = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="web_smoke_"))
+SCR.mkdir(parents=True, exist_ok=True)
+(SCR / "site" / "evil").mkdir(parents=True, exist_ok=True)
+link = SCR / "site" / "layout_dev_project"
+if not link.exists():
+    link.symlink_to(WEB)
+(SCR / "site" / "evil" / "frame.html").write_text('<!doctype html><iframe id="f" src="/layout_dev_project/" width="400" height="400"></iframe>')
+V = json.loads((WEB/"tests/vectors.json").read_text())
+KEYS = V["keys"]
+X2C = {"BKSL":"Backslash","TLDE":"Backquote","AD11":"BracketLeft","AD12":"BracketRight","AC10":"Semicolon","AC11":"Quote","AB08":"Comma","AB09":"Period","AB10":"Slash"}
+for i,c in enumerate("QWERTYUIOP"): X2C[f"AD{i+1:02d}"]=f"Key{c}"
+for i,c in enumerate("ASDFGHJKL"): X2C[f"AC{i+1:02d}"]=f"Key{c}"
+for i,c in enumerate("ZXCVBNM"): X2C[f"AB{i+1:02d}"]=f"Key{c}"
+PORT=8765
+srv = subprocess.Popen([sys.executable,"-m","http.server",str(PORT),"-d",str(SCR/"site"),"-b","127.0.0.1"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+time.sleep(0.8)
+BASE=f"http://127.0.0.1:{PORT}/layout_dev_project/"
+fails=[]
+def check(cond,msg):
+    print(("ok   " if cond else "FAIL ")+msg)
+    if not cond: fails.append(msg)
+def code_for(ch, payload):
+    km = V["keymap"]
+    for k,lv in km.items():
+        if k in X2C and ch in lv[:2]:
+            return X2C[k], lv.index(ch)==1
+    return None, False
+try:
+  with sync_playwright() as p:
+    b = p.chromium.launch(channel="chrome", headless=True)
+    ctx = b.new_context(viewport={"width":390,"height":844}, device_scale_factor=2, has_touch=True)
+    page = ctx.new_page()
+    logs=[]; reqs=[]
+    page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
+    page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
+    page.on("request", lambda r: reqs.append(r.url))
+    page.goto(BASE); page.wait_for_selector("#text span")
+    page.wait_for_timeout(800)
+    check(not [l for l in logs if "error" in l.lower() or "violat" in l.lower()], f"no console errors/CSP: {logs}")
+    check(all(u.startswith(f"http://127.0.0.1:{PORT}/") for u in reqs), f"only same-origin requests ({len(reqs)})")
+    check(page.text_content("#layoutName")=="Звичайна A", "default layout name")
+    page.screenshot(path=str(SCR/"phone_words.png"), full_page=True)
+    # друк перекладачем: правильно весь рядок
+    page.click("#stage")
+    text = "".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)"))
+    for ch in text:
+        if ch==" ": page.keyboard.press("Space", delay=25); continue
+        code, sh = code_for(ch, None)
+        page.keyboard.press(("Shift+" if sh else "")+code, delay=25)
+    page.wait_for_timeout(100)
+    check(page.text_content("#err")=="0", f"typed line with 0 errors ({text[:30]}…)")
+    check(int(page.text_content("#cpm"))>0, "cpm > 0")
+    page.wait_for_timeout(500)
+    text2 = "".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)"))
+    check(text2!=text, "new line after finishing")
+    page.keyboard.press("KeyZ" if code_for(text2[0],None)[0]!="KeyZ" else "KeyX")
+    check(page.text_content("#err")=="1", f"wrong key = error (err={page.text_content('#err')}, first={text2[:5]!r}, focused={page.evaluate('document.activeElement.id')})")
+    stats = page.evaluate("Object.keys(localStorage)")
+    check(any("stats." in k for k in stats), f"stats saved {stats}")
+    # класика
+    page.click('[data-mode="classic"]')
+    check(len(page.text_content("#source"))>3, "classic shows source")
+    page.check("#punct"); page.check("#caps")
+    page.screenshot(path=str(SCR/"phone_classic.png"), full_page=True)
+    # тестова розкладка з посилання
+    good = V["good"][1]
+    swapped = dict(V["good"][0]["payload"]); swapped["n"]="Тест свап"; b2=list(swapped["b"]); b2[0],b2[1]=b2[1],b2[0]; swapped["b"]=b2
+    raw=json.dumps(swapped,ensure_ascii=False,separators=(",",":")).encode()
+    code=base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    page.goto(BASE+"#L="+code); page.wait_for_timeout(500)
+    check(page.is_visible("#banner") and "Тест свап" in page.text_content("#bannerText"), "test layout banner")
+    keys = page.eval_on_selector_all("#board .key span", "els=>els.map(e=>e.textContent)")
+    check(keys[1]==b2[0], f"board shows swapped layout {keys[:4]}")
+    page.screenshot(path=str(SCR/"phone_test_layout.png"), full_page=True)
+    page.click("#backDefault"); page.wait_for_timeout(200)
+    check(not page.is_visible("#banner") and "#L=" not in page.url, "back to own layout clears hash")
+    # шкідливе посилання
+    bad = [x for x in V["bad"] if x["why"]=="script у назві"][0]["code"]
+    page.goto(BASE+"#L="+bad); page.wait_for_timeout(400)
+    check(page.is_visible("#msg") and "не підійшло" in page.text_content("#msg"), "bad link -> message")
+    check(page.text_content("#layoutName")=="Звичайна A" and not page.is_visible("#banner"), "bad link -> default layout")
+    check(page.evaluate("document.querySelectorAll('script').length")==1, "no injected scripts")
+    # вставити код
+    page.click("#settingsBtn"); page.fill("#pasteCode", BASE+"#L="+code); page.click("#applyCode"); page.wait_for_timeout(200)
+    check(page.text_content("#layoutName")=="Тест свап", "pasted code applied")
+    page.reload(); page.wait_for_timeout(500)
+    check(page.text_content("#layoutName")=="Тест свап", "pasted layout persists")
+    page.click("#settingsBtn"); page.click("#resetLayout"); page.wait_for_timeout(200)
+    check(page.text_content("#layoutName")=="Звичайна A", "reset to default")
+    page.screenshot(path=str(SCR/"phone_settings.png"), full_page=True)
+    # офлайн
+    page.goto(BASE); page.wait_for_function("navigator.serviceWorker && navigator.serviceWorker.controller !== null || new Promise(r=>navigator.serviceWorker.ready.then(()=>setTimeout(()=>r(true),300)))")
+    page.reload(); page.wait_for_timeout(600)
+    ctrl = page.evaluate("!!navigator.serviceWorker.controller")
+    ctx.set_offline(True)
+    page.reload(); page.wait_for_selector("#text span", timeout=5000)
+    check(ctrl and page.text_content("#layoutName")=="Звичайна A", "works offline after first visit")
+    ctx.set_offline(False)
+    # рамка
+    # «Як є»: екранна клавіатура (insertText)
+    page.goto(BASE); page.wait_for_selector("#text span")
+    page.click("#settingsBtn"); page.check('input[name="input"][value="asis"]'); page.click("#closeSettings")
+    page.click('[data-mode="words"]')
+    t3 = "".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)"))
+    page.focus("#sink"); page.keyboard.insert_text(t3[:3])
+    pos = page.eval_on_selector_all("#text span.ok", "e=>e.length")
+    check(pos==3 and page.text_content("#err")=="0", f"asis via insertText advances (ok={pos}, err={page.text_content('#err')})")
+    page.keyboard.insert_text("q")
+    check(page.text_content("#err")=="1", "asis: latin = error")
+    check(page.input_value("#sink")=="", "sink stays empty")
+    page.click("#settingsBtn"); page.check('input[name="input"][value="translate"]'); page.click("#closeSettings")
+    check(page.is_checked("#autoLevel"), "auto level checked by default")
+    # рамка
+    page.goto(f"http://127.0.0.1:{PORT}/evil/frame.html"); page.wait_for_timeout(800)
+    inner = page.frame_locator("#f").locator("body").inner_text()
+    check(inner.strip()=="", f"site refuses to run in a frame ({inner[:30]!r})")
+    # keytest
+    page.goto(BASE+"keytest.html"); page.click("#field"); page.keyboard.press("KeyQ")
+    check(page.eval_on_selector("#log tbody", "t=>t.rows.length")>=2, "keytest logs events")
+    check(not [l for l in logs if "pageerror" in l or "violat" in l.lower()], f"no errors overall: {logs}")
+    # десктоп-вигляд
+    d = b.new_page(viewport={"width":1280,"height":900}); d.goto(BASE); d.wait_for_selector("#text span"); d.wait_for_timeout(300)
+    d.screenshot(path=str(SCR/"desktop.png"), full_page=True)
+    b.close()
+finally:
+    srv.terminate()
+print("FAILS:", len(fails), "| screenshots:", SCR)
+sys.exit(1 if fails else 0)

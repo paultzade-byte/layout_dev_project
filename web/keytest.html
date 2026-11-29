@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Перевірка клавіатури</title>
+<link rel="icon" href="./icons/icon-192.png" type="image/png">
+<link rel="stylesheet" href="./css/style.css">
+<script type="module" src="./js/keytest.js"></script>
+</head>
+<body>
+<header class="bar">
+  <h1>Перевірка клавіатури</h1>
+  <a href="./" class="chip">← Тренажер</a>
+</header>
+<p class="hint">Торкнись поля й понатискай клавіші (літери, Shift, Caps Lock, AltGr/Option, Cmd/Ctrl+Space). Найважливіше — стовпчик <b>code</b>: він має відповідати фізичній клавіші (KeyQ, KeyA…) незалежно від мови в системі. Нічого не надсилається.</p>
+<textarea id="field" rows="2" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Друкуй тут…"></textarea>
+<p class="buttons"><button id="clear" type="button">Очистити</button> <span id="focus" class="hint"></span></p>
+<div class="log-wrap"><table id="log" class="log">
+  <thead><tr><th>подія</th><th>code</th><th>key</th><th>мод.</th><th>інше</th></tr></thead>
+  <tbody></tbody>
+</table></div>
+</body>
+</html>
