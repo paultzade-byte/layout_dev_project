@@ -34,6 +34,8 @@ const S = {
   quote: null,
   ws: null,
   timer: null,
+  lastLine: null,         // [зн/хв, точність, помилки] останнього завершеного рядка
+  justDone: false,        // рядок щойно завершено: один пробіл «за інерцією» — не помилка
   settings: {},
 };
 
@@ -74,6 +76,8 @@ function setLayout(payload, source) {
   S.levels = keymap(payload);
   S.stats = cleanStats(store.load(`stats.${layoutId(payload)}`, {}));
   S.levelLines = [];
+  S.lastLine = null;
+  S.justDone = false;
   S.settings.level = Math.min(S.settings.level, levelCount(S.order) - 1);
   $("layoutName").textContent = payload.n;
   $("layoutName2").textContent = payload.n;
@@ -229,6 +233,10 @@ const now = () => performance.now() / 1000;
 function typeChar(ch) {
   const s = S.session;
   if (!s || s.done || ch === null) return;
+  const justDone = S.justDone;
+  S.justDone = false;
+  // пробіл після останнього слова попереднього рядка: без помилки і без старту таймера
+  if (justDone && ch === " " && s.pos === 0 && s.errors === 0 && s.text[0] !== " ") return;
   s.type(fit(ch, S.settings.mode !== "words" && S.settings.caps), now());
   renderText();
   renderBoardHighlight();
@@ -241,6 +249,8 @@ function finishLine() {
   clearInterval(S.timer);
   S.timer = null;
   const s = S.session;
+  S.lastLine = [s.cpm(now()), s.accuracy(), s.errors];
+  S.justDone = true;
   renderMeta();
   mergeStats(S.stats, s);
   store.save(`stats.${layoutId(S.payload)}`, S.stats);
@@ -284,9 +294,13 @@ function renderMeta() {
   const s = S.session;
   if (!s) return;
   const t = now();
-  $("cpm").textContent = String(Math.round(s.cpm(t)));
-  $("acc").textContent = `${s.accuracy().toFixed(s.accuracy() === 100 ? 0 : 1)}%`;
-  $("err").textContent = String(s.errors);
+  // новий рядок ще не почато — показуємо попередній, а не нулі
+  const last = s.pos === 0 && s.errors === 0 && S.lastLine;
+  const [cpm, acc, errors] = last ? S.lastLine : [s.cpm(t), s.accuracy(), s.errors];
+  $("cpm").textContent = String(Math.round(cpm));
+  $("acc").textContent = `${acc.toFixed(acc === 100 ? 0 : 1)}%`;
+  $("err").textContent = String(errors);
+  $("lastNote").hidden = !last;
   const m = S.settings.mode;
   $("levelRow").hidden = m !== "words";
   $("classicRow").hidden = m !== "classic";

@@ -178,3 +178,4 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
 .log { width: 100%; border-collapse: collapse; font: 13px/1.3 ui-monospace, Menlo, Consolas, monospace; }
 .log th, .log td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 a.chip { color: var(--accent); text-decoration: none; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
+.metrics .last-note { align-self: center; }
