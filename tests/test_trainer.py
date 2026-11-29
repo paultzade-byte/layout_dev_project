@@ -630,3 +630,34 @@ def test_window_does_not_jump(tmp_path, monkeypatch):
         tw.close()
     finally:
         root.destroy()
+
+
+@needs_display
+def test_new_line_shows_last_result_and_forgives_trailing_space(tmp_path, monkeypatch):
+    """QA 2026-11-29: після рядка зверху було «0 зн/хв · 0%» — показувало новий рядок,
+    а пробіл «за інерцією» після останнього слова йшов у нього помилкою."""
+    import tkinter as tk
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        tw._set_mode("words")
+        tw.translate, tw.auto_level = False, False
+        key = lambda ch: tw._on_key(SimpleNamespace(keysym="x", keycode=0, char=ch, state=0))
+        for ch in tw.session.text:
+            key(ch)
+        assert tw.session.pos == 0 and len(tw.done_lines) == 1
+        assert tw.stats_label.cget("text").startswith("Останній рядок:")
+        key(" ")                                   # зайвий пробіл — не помилка
+        assert tw.session.errors == 0
+        key(" ")                                   # другий — уже помилка
+        assert tw.session.errors == 1
+        assert tw.stats_label.cget("text").startswith("Швидкість: 0 зн/хв · Точність: 0%")
+        tw.close()
+    finally:
+        root.destroy()
