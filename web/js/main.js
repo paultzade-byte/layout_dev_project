@@ -2,7 +2,9 @@
 // Правило безпеки: дані з URL, сховища і вставленого тексту — лише через textContent,
 // без innerHTML / eval / inline-обробників (CSP і Trusted Types це й так забороняють).
 
-import { codeFromHash, decode, encode, keymap, layoutId, KEYS } from "./codec.js";
+import {
+  parseHash, parsePasted, decode, decodeStats, encode, encodeStats, statsPayload, statsRecords, keymap, layoutId, KEYS,
+} from "./codec.js";
 import { Translator, asIs, fit, readKey } from "./input.js";
 import * as store from "./storage.js";
 import {
@@ -34,6 +36,8 @@ const S = {
   quote: null,
   ws: null,
   timer: null,
+  imported: {},           // статистика з інших пристроїв: {пристрій: {n, s}}
+  offer: null,            // статистика з посилання (#S=), чекає на «Взяти статистику»
   lastLine: null,         // [зн/хв, точність, помилки] останнього завершеного рядка
   justDone: false,        // рядок щойно завершено: один пробіл «за інерцією» — не помилка
   settings: {},
@@ -75,6 +79,7 @@ function setLayout(payload, source) {
   S.translator = new Translator(payload);
   S.levels = keymap(payload);
   S.stats = cleanStats(store.load(`stats.${layoutId(payload)}`, {}));
+  S.imported = loadImported();
   S.levelLines = [];
   S.lastLine = null;
   S.justDone = false;
@@ -99,19 +104,99 @@ function baseLayout() {
 }
 
 function applyHash(initial) {
-  const code = codeFromHash(location.hash);
-  if (code === null) {
+  const h = parseHash(location.hash);
+  S.offer = null;
+  if (h.L === null && h.S === null) {
     if (!initial && S.source === "test") setLayout(...baseLayout());
+    else renderBanner();
     return;
   }
-  const r = decode(code);
-  if (!r.ok) {
-    clearHash();
-    if (initial || S.source === "test") setLayout(...baseLayout());
-    say(`Посилання з розкладкою не підійшло: ${r.error}. Лишаю твою розкладку.`, "error");
+  let layout = null;
+  if (h.L !== null) {
+    const r = decode(h.L);
+    if (r.ok) layout = r.payload;
+    else say(`Посилання з розкладкою не підійшло: ${r.error}. Лишаю твою розкладку.`, "error");
+  }
+  if (h.S !== null) {
+    const r = decodeStats(h.S);
+    if (!r.ok) say(`Статистика в посиланні пошкоджена: ${r.error}.`, "error");
+    else if (r.payload.d !== deviceId()) S.offer = r.payload;   // взяти — лише кнопкою
+  }
+  if (!layout && !S.offer) clearHash();
+  if (layout) setLayout(layout, "test");
+  else if (initial || S.source === "test") setLayout(...baseLayout());
+  else renderBanner();
+}
+
+// ---------------------------------------------------------------- статистика з інших пристроїв
+// Свої натискання — stats.<розкладка>; з інших пристроїв — statsIn.<розкладка> = {пристрій: {n, s}}.
+// Пристрій передає лише свої, тож повторне перенесення замінює, а не подвоює.
+function deviceId() {
+  let d = store.load("device", null);
+  if (typeof d !== "string" || !/^[0-9a-f]{8}$/.test(d)) {
+    const b = crypto.getRandomValues(new Uint8Array(4));
+    d = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+    store.save("device", d);
+  }
+  return d;
+}
+
+const deviceName = () => (/iPhone|iPad|Android|Mobile/i.test(navigator.userAgent) ? "Телефон" : "Браузер");
+
+function loadImported() {
+  const raw = store.load(`statsIn.${layoutId(S.payload)}`, {});
+  const out = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [dev, item] of Object.entries(raw)) {
+      if (/^[0-9a-f]{8}$/.test(dev) && item && typeof item.n === "string" && item.n.length <= 32) {
+        out[dev] = { n: item.n, s: cleanStats(item.s) };
+      }
+    }
+  }
+  return out;
+}
+
+function allStats() {
+  const out = {};
+  for (const src of [S.stats, ...Object.values(S.imported).map((x) => x.s)]) {
+    for (const [ch, rec] of Object.entries(src)) {
+      const acc = out[ch] || (out[ch] = { hits: 0, misses: 0, ms: 0, timed: 0 });
+      for (const f of Object.keys(acc)) acc[f] += rec[f] || 0;
+    }
+  }
+  return out;
+}
+
+function takeStats(payload) {
+  S.imported[payload.d] = { n: payload.n, s: statsRecords(payload) };
+  store.save(`statsIn.${layoutId(S.payload)}`, S.imported);
+  const presses = Object.values(payload.s).reduce((a, r) => a + r[0] + r[1], 0);
+  say(`Статистику «${payload.n}» додано: ${presses} натискань. Повторне перенесення її замінить.`);
+  renderMeta();
+  renderSettings();
+}
+
+async function copyText(text, done) {
+  const out = $("codeOut");
+  out.value = text;
+  out.hidden = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    say(done);
+  } catch {
+    out.focus();
+    out.select();
+    say("Не вдалося скопіювати автоматично — код виділено, скопіюй його вручну.");
+  }
+}
+
+function copyStats() {
+  const payload = statsPayload(S.stats, deviceId(), deviceName());
+  if (!Object.keys(payload.s).length) {
+    say("Тут ще нема статистики — потренуйся трохи.", "error");
     return;
   }
-  setLayout(r.payload, "test");
+  copyText(encodeStats(payload), "Код статистики скопійовано. Перешли собі й встав на комп'ютері: Тренування → Телефон → «З телефона».");
 }
 
 function clearHash() {
@@ -122,41 +207,41 @@ const isStandalone = () => window.matchMedia("(display-mode: standalone)").match
 
 function renderBanner() {
   const test = S.source === "test";
-  $("banner").hidden = !test;
-  if (test) $("bannerText").textContent = `Тестова розкладка: ${S.payload.n}`;
+  $("banner").hidden = !test && !S.offer;
+  $("bannerText").textContent = test ? `Тестова розкладка: ${S.payload.n}` : "";
+  $("bannerText").hidden = !test;
+  $("layoutButtons").hidden = !test;
+  $("statsOffer").hidden = !S.offer;
+  if (S.offer) {
+    const presses = Object.values(S.offer.s).reduce((a, r) => a + r[0] + r[1], 0);
+    $("statsOfferText").textContent = `Статистика з «${S.offer.n}»: ${presses} натискань.`;
+  }
   // iOS: Safari і PWA з домашнього екрана мають різне сховище — підказка, як перенести
   $("pwaHint").hidden = !(test && !isStandalone());
   $("resetLayout").disabled = S.source === "default";
 }
 
-async function copyCode() {
-  const out = $("codeOut");
-  out.value = S.code;
-  out.hidden = false;
-  try {
-    await navigator.clipboard.writeText(S.code);
-    say("Код скопійовано. Встав його в «Налаштування → Вставити код» на іншому пристрої чи в PWA.");
-  } catch {
-    out.focus();
-    out.select();
-    say("Не вдалося скопіювати автоматично — код виділено, скопіюй його вручну.");
-  }
+function copyCode() {
+  copyText(S.code, "Код скопійовано. Встав його в «Налаштування → Вставити код» на іншому пристрої чи в PWA.");
 }
 
 function applyPasted() {
-  let text = $("pasteCode").value.trim();
-  const at = text.indexOf("#L=");
-  if (at >= 0) text = text.slice(at + 3);
-  const r = decode(text);
+  const r = parsePasted($("pasteCode").value);
   if (!r.ok) {
     say(`Код не підійшов: ${r.error}.`, "error");
     return;
   }
-  store.save("layout", encode(r.payload));
   $("pasteCode").value = "";
-  clearHash();
-  setLayout(r.payload, "saved");
-  say(`Розкладку «${r.payload.n}» збережено на цьому пристрої.`);
+  if (r.layout) {
+    store.save("layout", encode(r.layout));
+    clearHash();
+    setLayout(r.layout, "saved");
+    say(`Розкладку «${r.layout.n}» збережено на цьому пристрої.`);
+  }
+  if (r.stats) {
+    if (r.stats.d === deviceId()) say("Це статистика з цього ж пристрою — вона вже тут.");
+    else takeStats(r.stats);
+  }
 }
 
 // ---------------------------------------------------------------- вправи
@@ -170,7 +255,7 @@ function quotePool() {
 function lineForWords() {
   const letters = lettersAt(S.order, S.settings.level);
   const focus = S.settings.level > 0 ? letters[letters.length - 1] : null;
-  const weak = weakLetters(S.stats, letters, WEAK_TOP).map((x) => x[0]);
+  const weak = weakLetters(allStats(), letters, WEAK_TOP).map((x) => x[0]);
   return S.ws.line(letters, focus, LINE_CHARS, weak);
 }
 
@@ -310,7 +395,7 @@ function renderMeta() {
   if (m === "words") {
     const letters = lettersAt(S.order, S.settings.level);
     $("lvlText").textContent = `${S.settings.level + 1} / ${levelCount(S.order)}`;
-    const weak = new Set(weakLetters(S.stats, letters, WEAK_TOP).map((x) => x[0]));
+    const weak = new Set(weakLetters(allStats(), letters, WEAK_TOP).map((x) => x[0]));
     const row = document.createDocumentFragment();
     letters.forEach((ch, i) => {
       const b = document.createElement("span");
@@ -391,7 +476,11 @@ function renderSettings() {
   $("punct").checked = S.settings.punct;
   $("autoLevel").checked = S.settings.autoLevel;
   $("showBoard").checked = S.settings.board;
-  const weak = weakLetters(S.stats, null, 8);
+  const weak = weakLetters(allStats(), null, 8);
+  const sources = Object.values(S.imported);
+  $("sources").textContent = sources.length
+    ? `Разом із: ${sources.map((x) => `${x.n} (${Object.values(x.s).reduce((a, r) => a + r.hits + r.misses, 0)} натискань)`).join(", ")}.`
+    : "Лише з цього пристрою.";
   $("weak").textContent = weak.length
     ? weak.map(([ch, acc, ms]) => `${ch} ${acc.toFixed(0)}%${ms ? ` ${Math.round(ms)} мс` : ""}`).join(" · ")
     : `поки мало даних (потрібно від 15 натискань на літеру)`;
@@ -575,9 +664,16 @@ function bind() {
     renderBanner();
     say(`Розкладку «${S.payload.n}» збережено на цьому пристрої.`);
   });
-  $("backDefault").addEventListener("click", () => { clearHash(); setLayout(...baseLayout()); });
+  $("backDefault").addEventListener("click", () => { clearHash(); S.offer = null; setLayout(...baseLayout()); });
   $("copyCode").addEventListener("click", copyCode);
   $("copyCode2").addEventListener("click", copyCode);
+  $("copyStats").addEventListener("click", copyStats);
+  $("takeStats").addEventListener("click", () => {
+    if (S.offer) takeStats(S.offer);
+    S.offer = null;
+    if (S.source !== "test") clearHash();
+    renderBanner();
+  });
   $("applyCode").addEventListener("click", applyPasted);
   $("resetLayout").addEventListener("click", () => {
     store.remove("layout");
@@ -586,9 +682,11 @@ function bind() {
     say("Повернуто стандартну розкладку.");
   });
   $("resetStats").addEventListener("click", () => {
-    if (!window.confirm("Стерти статистику літер для цієї розкладки на цьому пристрої?")) return;
+    if (!window.confirm("Стерти статистику літер для цієї розкладки на цьому пристрої (і отриману з інших)?")) return;
     S.stats = {};
+    S.imported = {};
     store.remove(`stats.${layoutId(S.payload)}`);
+    store.remove(`statsIn.${layoutId(S.payload)}`);
     renderSettings();
     renderMeta();
   });
@@ -686,7 +784,8 @@ async function main() {
   }
   const [payload, source] = baseLayout();
   S.payload = payload;
-  if (codeFromHash(location.hash) !== null) applyHash(true);
+  const h = parseHash(location.hash);
+  if (h.L !== null || h.S !== null) applyHash(true);
   else setLayout(payload, source);
   registerWorker();
 }
