@@ -1354,7 +1354,7 @@ class LayoutBuilderApp():
                 title = tk.Checkbutton(cell, text=knob.title, variable=self.closeness_var,
                                        command=self.on_closeness_toggle, fg=TEXT, selectcolor=SLOT,
                                        activebackground=PANEL, activeforeground=TEXT, bd=0,
-                                       highlightthickness=0, **label_opts)
+                                       highlightthickness=0, takefocus=0, **label_opts)
             else:
                 title = tk.Label(cell, text=knob.title, fg=TEXT, **label_opts)
             title.pack(anchor="w")
@@ -1368,7 +1368,7 @@ class LayoutBuilderApp():
             scale = tk.Scale(self.knob_grid, from_=-knobs.LIMIT, to=knobs.LIMIT, resolution=0.05,
                              orient="horizontal", showvalue=0, length=px(220), sliderlength=px(18), width=px(12),
                              bg=PANEL, fg=TEXT, troughcolor=SLOT, activebackground=ACCENT,
-                             highlightthickness=0, bd=0,
+                             highlightthickness=0, bd=0, takefocus=0,   # клавіатурою поки лише кнопки
                              command=lambda _v, k=knob.id: self._on_knob_move(k))
             scale.set(state["values"].get(knob.id, 0.0))
             scale.grid(row=row, column=2, padx=px(6))

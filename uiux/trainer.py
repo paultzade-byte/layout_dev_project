@@ -26,6 +26,7 @@ from uiux.render import key_cells
 from uiux.toast import Toasts
 from uiux.theme import (ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, FINGER_COLORS, FONT, KEY_TEXT,
                         PANEL, SLOT, TEXT, TEXT_DIM, px, ui_scale)
+from uiux import keynav
 from uiux.widgets import RoundButton
 
 TEXT_SIZES = (14, 16, 18, 20, 22, 24, 28)            # кнопки «Текст − +»
@@ -122,6 +123,7 @@ class TrainerWindow:
         self.translator = trainer.Translator(self.chars, geometry, self.win.tk.call("tk", "windowingsystem"))
         self.win.bind("<KeyPress>", self._on_key)
         self.win.bind("<Escape>", self._on_escape)      # Esc — набір рядка з початку (як ↻)
+        keynav.typing_window(self.win)                   # пробіл — друк, не кнопка у фокусі
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self._new_line()
         self._center(root)
@@ -154,7 +156,8 @@ class TrainerWindow:
         tk.Label(lv, text="Літери", bg=BG, fg=TEXT_DIM, font=(FONT, 10)).pack(side="left")
         self.scale = tk.Scale(lv, from_=0, to=self.levels - 1, orient="horizontal", showvalue=False,
                               length=px(220), bg=BG, fg=TEXT, troughcolor=PANEL, highlightthickness=0,
-                              bd=0, sliderlength=px(18), command=self._on_level)
+                              bd=0, sliderlength=px(18), command=self._on_level,
+                              takefocus=0)      # клавіатурою поки лише кнопки
         self.scale.set(self.level)
         self.scale.pack(side="left", padx=px(8))
         self.letters_label = tk.Label(lv, bg=BG, fg=TEXT, font=(FONT, 10))
@@ -200,7 +203,8 @@ class TrainerWindow:
         self.text_box.pack_propagate(False)
         self.text = tk.Text(self.text_box, height=1, width=1, wrap="word", bg=PANEL, fg=TEXT_DIM, bd=0,
                             font=(FONT, self.text_size), padx=px(TEXT_PAD_X), pady=px(TEXT_PAD_Y),
-                            highlightthickness=0, cursor="arrow", spacing2=px(TEXT_SPACING))
+                            highlightthickness=0, cursor="arrow", spacing2=px(TEXT_SPACING),
+                            takefocus=0)
         self.text.pack(fill="both", expand=True)
         self.text.tag_configure("done", foreground=TEXT)
         self.text.tag_configure("wrong", foreground=DROP_BLOCKED)
@@ -293,7 +297,8 @@ class TrainerWindow:
                 self._new_line(keep_quote=True)      # та сама цитата, лише в новому вигляді
         c = tk.Checkbutton(parent, text=text, variable=var, command=changed, bg=BG, fg=TEXT,
                            selectcolor=PANEL, activebackground=BG, activeforeground=TEXT,
-                           disabledforeground=TEXT_DIM, highlightthickness=0, bd=0, font=(FONT, 10))
+                           disabledforeground=TEXT_DIM, highlightthickness=0, bd=0, font=(FONT, 10),
+                           takefocus=0)
         c.pack(side="left", padx=(0, px(12)))
         tooltip.add(c, lambda: tip if self.mode in TEXT_MODES else tip + "\n(Лише для «Класики» і «Свого тексту».)")
         return c
@@ -666,8 +671,8 @@ class TrainerWindow:
         return "break"
 
     def _on_key(self, event):
-        if event.keysym == "Escape":
-            return
+        if event.keysym in ("Escape", "Tab", "ISO_Left_Tab"):
+            return None                  # Tab / Shift+Tab — штатний перехід між кнопками
         if self.translate:
             ch = trainer.fit(self.translator.translate(event.keycode, event.char, event.state),
                              self.caps.get() and self.mode in TEXT_MODES)
@@ -675,6 +680,8 @@ class TrainerWindow:
             ch = trainer.fit(trainer.as_is(event.char), self.caps.get() and self.mode in TEXT_MODES)
         if ch is None:
             return "break"
+        if self.win.focus_get() is not self.win:
+            self.win.focus_set()         # почав друкувати — рамка фокусу з кнопки зникає
         s = self.session
         just_done, self._just_done = self._just_done, False
         if just_done and ch == " " and s.pos == 0 and s.errors == 0 and not s.text.startswith(" "):

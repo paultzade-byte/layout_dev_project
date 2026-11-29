@@ -18,7 +18,8 @@ from core import trainer
 from uiux import tooltip
 from uiux.theme import ACCENT, BG, BUTTON, BUTTON_HOVER, FONT, KEY_TEXT, PANEL, TEXT, TEXT_DIM, px
 from uiux.toast import Toasts
-from uiux.widgets import _rounded
+from uiux.keynav import KeyNav
+from uiux.widgets import FOCUS, _rounded
 
 LIST_W = 760            # ширина списку, px (до масштабу)
 LIST_ROWS = 16
@@ -29,8 +30,8 @@ BUTTON_TIP = ("Пошук цитати…\nЗа словами з тексту, 
               "одразу йде у «Класику».")
 
 
-class SearchButton(tk.Canvas):
-    """Кнопка з намальованою лупою (коло + ручка), як RoundButton: hover, рука-курсор."""
+class SearchButton(KeyNav, tk.Canvas):
+    """Кнопка з намальованою лупою (коло + ручка), як RoundButton: hover, рука-курсор, клавіатура."""
 
     def __init__(self, parent, command):
         font = (FONT, 9, "bold")      # як малі кнопки тренажера (_button у uiux/trainer.py)
@@ -43,7 +44,14 @@ class SearchButton(tk.Canvas):
         self.bind("<Enter>", lambda e: self._set_hover(True))
         self.bind("<Leave>", lambda e: self._set_hover(False))
         self.bind("<ButtonRelease-1>", self._click)
+        self._keynav_init()
         self._draw()
+
+    def _enabled(self):
+        return bool(self.command)
+
+    def _invoke(self):
+        self.command()
 
     def _set_hover(self, on):
         self._hover = on
@@ -56,8 +64,11 @@ class SearchButton(tk.Canvas):
     def _draw(self):
         w, h = self.w, self.h
         self.delete("all")
-        self.create_polygon(_rounded(0, 0, w, h, min(px(6), h // 2)), smooth=True,
-                            fill=BUTTON_HOVER if self._hover else BUTTON, outline="")
+        focused = getattr(self, "_focused", False)
+        b = px(2) if focused else 0
+        self.create_polygon(_rounded(b / 2, b / 2, w - b / 2, h - b / 2, min(px(6), h // 2)), smooth=True,
+                            fill=BUTTON_HOVER if self._hover or focused else BUTTON,
+                            outline=FOCUS if focused else "", width=b)
         r = h * 0.24
         cx, cy = w / 2 - r * 0.35, h / 2 - r * 0.35
         line = max(2, px(2))
