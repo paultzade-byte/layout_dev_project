@@ -103,6 +103,7 @@ class TrainerWindow:
         self.board_scale = scale if scale in BOARD_SCALES else BOARD_SCALE
         self.done_lines = []        # (cpm, accuracy) завершених рядків цієї сесії
         self.level_lines = []       # ... лише на поточному рівні (для «Сам підвищуй»)
+        self._just_done = False     # рядок щойно завершено: перший зайвий пробіл у новому — не помилка
         self.stats = trainer.load_stats(geometry_name)
         self._merged = True         # поточну сесію вже додано до статистики
         self._sticky_lines = {}     # _layout_key() -> висота тексту в рядках (без стрибків)
@@ -231,7 +232,8 @@ class TrainerWindow:
         self.stats_label.pack(side="left")
         tooltip.add(self.stats_label, "Швидкість — правильних знаків за хвилину (зн/хв). Точність — "
                                       "частка натискань без помилки. «Сесія» — середнє за всі "
-                                      "завершені рядки, відколи відкрито вікно.")
+                                      "завершені рядки, відколи відкрито вікно. Поки новий рядок "
+                                      "не почато — зверху результат попереднього.")
         self.weak_label = tk.Label(w, bg=BG, fg=TEXT_DIM, font=(FONT, 10), anchor="w", justify="left")
         self.weak_label.pack(fill="x", padx=px(16), pady=(0, px(6)), before=bottom)
         tooltip.add(self.weak_label, "Найслабші літери за всі тренування на цій клавіатурі "
@@ -635,7 +637,11 @@ class TrainerWindow:
     def _show_stats(self):
         s = self.session
         now = time.monotonic()
-        line = f"Швидкість: {s.cpm(now):.0f} зн/хв · Точність: {s.accuracy():.0f}%"
+        if s.pos == 0 and s.errors == 0 and self.done_lines:
+            cpm, acc = self.done_lines[-1]       # новий рядок ще не почато — не нулі, а попередній
+            line = f"Останній рядок: {cpm:.0f} зн/хв · {acc:.0f}%"
+        else:
+            line = f"Швидкість: {s.cpm(now):.0f} зн/хв · Точність: {s.accuracy():.0f}%"
         if self.done_lines:
             cpm = sum(c for c, _ in self.done_lines) / len(self.done_lines)
             acc = sum(a for _, a in self.done_lines) / len(self.done_lines)
@@ -654,8 +660,12 @@ class TrainerWindow:
         if ch is None:
             return "break"
         s = self.session
+        just_done, self._just_done = self._just_done, False
+        if just_done and ch == " " and s.pos == 0 and s.errors == 0 and not s.text.startswith(" "):
+            return "break"               # пробіл «за інерцією» після останнього слова рядка
         s.type(ch, time.monotonic())
         if s.done:
+            self._just_done = True
             line = (s.cpm(time.monotonic()), s.accuracy())
             self.done_lines.append(line)
             if self.mode not in TEXT_MODES:          # цитата / свій текст — усі літери, рівень не міряє
