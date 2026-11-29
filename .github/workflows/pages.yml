@@ -1,0 +1,50 @@
+# Веб-тренажер (web/) -> GitHub Pages: https://paultzade-byte.github.io/layout_dev_project/
+# Лише з main і лише коли змінився web/ (або вручну). Спершу тести (node --test, без залежностей),
+# потім у sw.js підставляється хеш коміту (нова версія офлайн-кешу на кожен деплой).
+# Публікується тільки вміст web/ без tests/ — десктопний код на сайт не потрапляє.
+name: Pages (web trainer)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/pages.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Tests
+        run: node --test web/tests/*.test.mjs
+      - name: Build
+        run: |
+          mkdir -p _site
+          cp -r web/. _site/
+          rm -rf _site/tests
+          sed -i "s/__BUILD__/${GITHUB_SHA::12}/" _site/sw.js
+          grep -q "${GITHUB_SHA::12}" _site/sw.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

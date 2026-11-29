@@ -1,0 +1,694 @@
+// Веб-тренажер: старт, режими, ввід, імпорт розкладки з посилання (#L=код).
+// Правило безпеки: дані з URL, сховища і вставленого тексту — лише через textContent,
+// без innerHTML / eval / inline-обробників (CSP і Trusted Types це й так забороняють).
+
+import { codeFromHash, decode, encode, keymap, layoutId, KEYS } from "./codec.js";
+import { Translator, asIs, fit, readKey } from "./input.js";
+import * as store from "./storage.js";
+import {
+  WordSource, Session, makeOrder, levelCount, lettersAt, weakLetters, shouldLevelUp,
+  mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP,
+} from "./trainer.js";
+import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
+
+const $ = (id) => document.getElementById(id);
+const MODES = ["words", "classic", "own"];
+const INPUTS = ["translate", "asis"];
+const SIZES = [18, 20, 22, 24, 27, 30, 34, 38];
+const MAX_OWN = 150_000;      // символів свого тексту, що зберігаємо
+const HISTORY = 200;
+
+const S = {
+  data: null,             // {default, quotes, corpus}
+  payload: null,          // активна розкладка
+  source: "default",      // default | saved | test
+  code: "",               // код активної розкладки
+  order: null,
+  translator: null,
+  levels: null,           // keymap
+  stats: {},
+  session: null,
+  levelLines: [],
+  history: [], hIdx: -1,  // «Класика»
+  chunks: [], cIdx: 0,    // «Свій текст»
+  quote: null,
+  ws: null,
+  timer: null,
+  lastLine: null,         // [зн/хв, точність, помилки] останнього завершеного рядка
+  justDone: false,        // рядок щойно завершено: один пробіл «за інерцією» — не помилка
+  settings: {},
+};
+
+// ---------------------------------------------------------------- налаштування
+function loadSettings() {
+  const s = store.load("settings", {}) || {};
+  S.settings = {
+    mode: store.oneOf(s.mode, MODES, "words"),
+    input: store.oneOf(s.input, INPUTS, "translate"),
+    level: store.int(s.level, 0, 0, 100),
+    autoLevel: store.bool(s.autoLevel, true),
+    caps: store.bool(s.caps, false),
+    punct: store.bool(s.punct, false),
+    size: store.int(s.size, 3, 0, SIZES.length - 1),
+    board: store.bool(s.board, true),
+  };
+}
+const saveSettings = () => store.save("settings", S.settings);
+
+// ---------------------------------------------------------------- повідомлення
+let msgTimer = null;
+function say(text, kind = "info") {
+  const box = $("msg");
+  box.textContent = text;
+  box.dataset.kind = kind;
+  box.hidden = false;
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { box.hidden = true; }, kind === "error" ? 7000 : 3500);
+}
+
+// ---------------------------------------------------------------- розкладка
+function setLayout(payload, source) {
+  S.payload = payload;
+  S.source = source;
+  S.code = encode(payload);
+  S.order = makeOrder(payload, S.data.corpus.unigrams);
+  S.translator = new Translator(payload);
+  S.levels = keymap(payload);
+  S.stats = cleanStats(store.load(`stats.${layoutId(payload)}`, {}));
+  S.levelLines = [];
+  S.lastLine = null;
+  S.justDone = false;
+  S.settings.level = Math.min(S.settings.level, levelCount(S.order) - 1);
+  $("layoutName").textContent = payload.n;
+  $("layoutName2").textContent = payload.n;
+  renderBanner();
+  renderBoard();
+  newLine(true);
+}
+
+function savedLayout() {
+  const code = store.str(store.load("layout", null), null, 4096);
+  if (!code) return null;
+  const r = decode(code);
+  return r.ok ? r.payload : null;
+}
+
+function baseLayout() {
+  const saved = savedLayout();
+  return saved ? [saved, "saved"] : [S.data.default, "default"];
+}
+
+function applyHash(initial) {
+  const code = codeFromHash(location.hash);
+  if (code === null) {
+    if (!initial && S.source === "test") setLayout(...baseLayout());
+    return;
+  }
+  const r = decode(code);
+  if (!r.ok) {
+    clearHash();
+    if (initial || S.source === "test") setLayout(...baseLayout());
+    say(`Посилання з розкладкою не підійшло: ${r.error}. Лишаю твою розкладку.`, "error");
+    return;
+  }
+  setLayout(r.payload, "test");
+}
+
+function clearHash() {
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+}
+
+const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+function renderBanner() {
+  const test = S.source === "test";
+  $("banner").hidden = !test;
+  if (test) $("bannerText").textContent = `Тестова розкладка: ${S.payload.n}`;
+  // iOS: Safari і PWA з домашнього екрана мають різне сховище — підказка, як перенести
+  $("pwaHint").hidden = !(test && !isStandalone());
+  $("resetLayout").disabled = S.source === "default";
+}
+
+async function copyCode() {
+  const out = $("codeOut");
+  out.value = S.code;
+  out.hidden = false;
+  try {
+    await navigator.clipboard.writeText(S.code);
+    say("Код скопійовано. Встав його в «Налаштування → Вставити код» на іншому пристрої чи в PWA.");
+  } catch {
+    out.focus();
+    out.select();
+    say("Не вдалося скопіювати автоматично — код виділено, скопіюй його вручну.");
+  }
+}
+
+function applyPasted() {
+  let text = $("pasteCode").value.trim();
+  const at = text.indexOf("#L=");
+  if (at >= 0) text = text.slice(at + 3);
+  const r = decode(text);
+  if (!r.ok) {
+    say(`Код не підійшов: ${r.error}.`, "error");
+    return;
+  }
+  store.save("layout", encode(r.payload));
+  $("pasteCode").value = "";
+  clearHash();
+  setLayout(r.payload, "saved");
+  say(`Розкладку «${r.payload.n}» збережено на цьому пристрої.`);
+}
+
+// ---------------------------------------------------------------- вправи
+const allLetters = () => S.order.letters;
+const textOfQuote = (q) => quoteText(q.text, S.settings.caps, S.settings.punct);
+
+function quotePool() {
+  return S.data.quotes;
+}
+
+function lineForWords() {
+  const letters = lettersAt(S.order, S.settings.level);
+  const focus = S.settings.level > 0 ? letters[letters.length - 1] : null;
+  const weak = weakLetters(S.stats, letters, WEAK_TOP).map((x) => x[0]);
+  return S.ws.line(letters, focus, LINE_CHARS, weak);
+}
+
+function pickNextQuote() {
+  return pickQuote(quotePool(), (q) => quoteText(q.text), allLetters(), Math.random, S.quote);
+}
+
+// fresh — новий рядок; nav: "prev" | "next" | "restart" | null
+function newLine(fresh = false, nav = null) {
+  const m = S.settings.mode;
+  let text = "";
+  $("source").textContent = "";
+  if (m === "words") {
+    text = nav === "restart" && S.session ? S.session.text.join("") : lineForWords();
+  } else if (m === "classic") {
+    if (nav === "prev" && S.hIdx > 0) S.hIdx -= 1;
+    else if (nav === "next" || fresh || S.hIdx < 0) {
+      if (S.hIdx < S.history.length - 1 && nav === "next") S.hIdx += 1;
+      else if (nav !== "restart" || S.hIdx < 0) {
+        const q = pickNextQuote();
+        if (q) {
+          S.history = S.history.slice(0, S.hIdx + 1).concat([q]).slice(-HISTORY);
+          S.hIdx = S.history.length - 1;
+        }
+      }
+    }
+    S.quote = S.history[S.hIdx] || null;
+    if (S.quote) {
+      text = textOfQuote(S.quote);
+      $("source").textContent = quoteSource(S.quote);
+    } else {
+      text = "";
+      say("Немає цитат, які можна набрати цією розкладкою.", "error");
+    }
+  } else {
+    if (!S.chunks.length) {
+      $("ownRow").open = true;
+      text = "";
+    } else {
+      if (nav === "prev") S.cIdx = Math.max(0, S.cIdx - 1);
+      else if (nav === "next") S.cIdx = (S.cIdx + 1) % S.chunks.length;
+      text = S.chunks[S.cIdx];
+      $("source").textContent = `Уривок ${S.cIdx + 1} з ${S.chunks.length}`;
+    }
+  }
+  S.session = new Session(text);
+  renderText();
+  renderMeta();
+  renderBoardHighlight();
+  updateNav();
+}
+
+function updateNav() {
+  const m = S.settings.mode;
+  $("prev").disabled = m === "words" || (m === "classic" ? S.hIdx <= 0 : S.cIdx <= 0);
+}
+
+const now = () => performance.now() / 1000;
+
+function typeChar(ch) {
+  const s = S.session;
+  if (!s || s.done || ch === null) return;
+  const justDone = S.justDone;
+  S.justDone = false;
+  // пробіл після останнього слова попереднього рядка: без помилки і без старту таймера
+  if (justDone && ch === " " && s.pos === 0 && s.errors === 0 && s.text[0] !== " ") return;
+  s.type(fit(ch, S.settings.mode !== "words" && S.settings.caps), now());
+  renderText();
+  renderBoardHighlight();
+  renderMeta();
+  if (!S.timer) S.timer = setInterval(renderMeta, 500);
+  if (s.done) finishLine();
+}
+
+function finishLine() {
+  clearInterval(S.timer);
+  S.timer = null;
+  const s = S.session;
+  S.lastLine = [s.cpm(now()), s.accuracy(), s.errors];
+  S.justDone = true;
+  renderMeta();
+  mergeStats(S.stats, s);
+  store.save(`stats.${layoutId(S.payload)}`, S.stats);
+  if (S.settings.mode === "words") {
+    S.levelLines.push([s.cpm(now()), s.accuracy()]);
+    if (S.settings.autoLevel && shouldLevelUp(S.levelLines) && S.settings.level < levelCount(S.order) - 1) {
+      S.settings.level += 1;
+      S.levelLines = [];
+      saveSettings();
+      say(`Новий рівень: + «${lettersAt(S.order, S.settings.level).slice(-2).join(" ")}»`);
+    }
+  }
+  if (S.settings.mode === "own") store.save("ownIdx", S.cIdx + 1);
+  setTimeout(() => newLine(false, S.settings.mode === "words" ? null : "next"), 350);
+}
+
+// ---------------------------------------------------------------- рендер
+function renderText() {
+  const box = $("text");
+  const s = S.session;
+  const frag = document.createDocumentFragment();
+  s.text.forEach((ch, i) => {
+    const span = document.createElement("span");
+    span.textContent = ch;
+    if (i < s.pos) span.className = s.wrongAt.has(i) ? "fixed" : "ok";
+    else if (i === s.pos) span.className = s.wrongAt.has(i) ? "cur bad" : "cur";
+    if (ch === " ") span.classList.add("sp");
+    frag.appendChild(span);
+  });
+  box.replaceChildren(frag);
+  box.style.fontSize = `${SIZES[S.settings.size]}px`;
+  if (!s.text.length) {
+    const p = document.createElement("span");
+    p.className = "empty";
+    p.textContent = S.settings.mode === "own" ? "Встав свій текст нижче й натисни «Тренувати»." : "Тексту нема.";
+    box.replaceChildren(p);
+  }
+}
+
+function renderMeta() {
+  const s = S.session;
+  if (!s) return;
+  const t = now();
+  // новий рядок ще не почато — показуємо попередній, а не нулі
+  const last = s.pos === 0 && s.errors === 0 && S.lastLine;
+  const [cpm, acc, errors] = last ? S.lastLine : [s.cpm(t), s.accuracy(), s.errors];
+  $("cpm").textContent = String(Math.round(cpm));
+  $("acc").textContent = `${acc.toFixed(acc === 100 ? 0 : 1)}%`;
+  $("err").textContent = String(errors);
+  $("lastNote").hidden = !last;
+  const m = S.settings.mode;
+  $("levelRow").hidden = m !== "words";
+  $("classicRow").hidden = m !== "classic";
+  $("ownRow").hidden = m !== "own";
+  $("lookRow").hidden = m === "words";
+  document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+  if (m === "words") {
+    const letters = lettersAt(S.order, S.settings.level);
+    $("lvlText").textContent = `${S.settings.level + 1} / ${levelCount(S.order)}`;
+    const weak = new Set(weakLetters(S.stats, letters, WEAK_TOP).map((x) => x[0]));
+    const row = document.createDocumentFragment();
+    letters.forEach((ch, i) => {
+      const b = document.createElement("span");
+      b.textContent = ch;
+      if (S.settings.level > 0 && i === letters.length - 1) b.className = "focus";
+      else if (weak.has(ch)) b.className = "weak";
+      row.appendChild(b);
+    });
+    $("letters").replaceChildren(row);
+  }
+}
+
+const BOARD_ROWS = [
+  ["TLDE", ...KEYS.filter((k) => k.startsWith("AD")), "BKSL"],
+  KEYS.filter((k) => k.startsWith("AC")),
+  KEYS.filter((k) => k.startsWith("AB")),
+];
+const HOMING = new Set(["AC04", "AC07"]);
+
+function renderBoard() {
+  const board = $("board");
+  board.hidden = !S.settings.board;
+  const frag = document.createDocumentFragment();
+  BOARD_ROWS.forEach((keys, r) => {
+    const row = document.createElement("div");
+    row.className = `row r${r}`;
+    for (const key of keys) {
+      const [base, , alt] = S.levels[key];
+      const el = document.createElement("div");
+      el.className = HOMING.has(key) ? "key home" : "key";
+      el.dataset.key = key;
+      const main = document.createElement("span");
+      main.textContent = base;
+      el.appendChild(main);
+      if (alt) {
+        const a = document.createElement("small");
+        a.textContent = alt;
+        el.appendChild(a);
+      }
+      row.appendChild(el);
+    }
+    frag.appendChild(row);
+  });
+  const space = document.createElement("div");
+  space.className = "row r3";
+  const bar = document.createElement("div");
+  bar.className = "key space";
+  bar.dataset.key = "SPACE";
+  space.appendChild(bar);
+  frag.appendChild(space);
+  board.replaceChildren(frag);
+}
+
+function renderBoardHighlight() {
+  const s = S.session;
+  document.querySelectorAll("#board .next").forEach((el) => el.classList.remove("next", "shift"));
+  if (!s || s.done || !S.settings.board) return;
+  const ch = s.text[s.pos];
+  if (ch === " ") {
+    $("board").querySelector('[data-key="SPACE"]')?.classList.add("next");
+    return;
+  }
+  for (const [key, levels] of Object.entries(S.levels)) {
+    const level = levels.indexOf(ch);
+    if (level < 0) continue;
+    const el = $("board").querySelector(`[data-key="${key}"]`);
+    if (el) {
+      el.classList.add("next");
+      if (level % 2 === 1) el.classList.add("shift");
+    }
+    break;
+  }
+}
+
+function renderSettings() {
+  document.querySelectorAll('input[name="input"]').forEach((r) => { r.checked = r.value === S.settings.input; });
+  $("caps").checked = S.settings.caps;
+  $("punct").checked = S.settings.punct;
+  $("autoLevel").checked = S.settings.autoLevel;
+  $("showBoard").checked = S.settings.board;
+  const weak = weakLetters(S.stats, null, 8);
+  $("weak").textContent = weak.length
+    ? weak.map(([ch, acc, ms]) => `${ch} ${acc.toFixed(0)}%${ms ? ` ${Math.round(ms)} мс` : ""}`).join(" · ")
+    : `поки мало даних (потрібно від 15 натискань на літеру)`;
+}
+
+// ---------------------------------------------------------------- ввід
+const sink = () => $("sink");
+const isOwnField = (el) => el && el !== sink() && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+
+function onKeyDown(e) {
+  if (isOwnField(e.target)) return;
+  if (!$("settings").hidden && e.target !== sink()) return;
+  if (e.key === "Escape") { newLine(false, "restart"); e.preventDefault(); return; }
+  const k = readKey(e);
+  if (!k) return;
+  let ch = null;
+  if (S.settings.input === "translate") {
+    ch = S.translator.translate(k);
+  } else if (k.key.length === 1 || k.key === " ") {
+    const chars = asIs(k.key);
+    ch = chars.length === 1 ? chars[0] : (k.key === " " ? " " : null);
+    if (ch === null) { e.preventDefault(); typeChar("\u0000"); return; }   // чужий символ — помилка
+  } else {
+    return;
+  }
+  if (ch === null) return;
+  e.preventDefault();
+  typeChar(ch);
+}
+
+// екранна клавіатура телефона (keyCode 229 / key "Unidentified") приходить через beforeinput
+function onBeforeInput(e) {
+  if (!e.inputType || !e.inputType.startsWith("insert")) {
+    if (e.cancelable) e.preventDefault();
+    return;
+  }
+  const data = e.data ?? "";
+  if (!e.cancelable) return;      // композиція (IME) — розберемо в input
+  e.preventDefault();
+  feedText(data);
+}
+
+function onInput() {
+  const el = sink();
+  if (el.value) {
+    const v = el.value;
+    el.value = "";
+    feedText(v);
+  }
+}
+
+function feedText(data) {
+  for (const c of [...data].slice(0, 64)) {
+    if (S.settings.input === "translate") {
+      const upper = c !== c.toLowerCase();
+      typeChar(c === " " ? " " : S.translator.translate({ code: "", key: c, shift: upper, altgr: false, caps: false }) ?? "\u0000");
+    } else {
+      const chars = asIs(c);
+      typeChar(chars[0] ?? "\u0000");
+    }
+  }
+}
+
+function focusSink() {
+  const el = sink();
+  el.value = "";
+  el.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- свій текст
+function useOwn(text) {
+  const t = text.slice(0, MAX_OWN);
+  S.chunks = textChunks(t, S.settings.caps, S.settings.punct);
+  if (!S.chunks.length) {
+    say("У тексті нема українських літер.", "error");
+    return;
+  }
+  store.save("ownText", t);
+  S.cIdx = 0;
+  store.save("ownIdx", 0);
+  $("ownRow").open = false;
+  newLine(true);
+  focusSink();
+}
+
+function rechunkOwn() {
+  const t = store.str(store.load("ownText", ""), "", MAX_OWN);
+  const fresh = textChunks(t, S.settings.caps, S.settings.punct);
+  S.cIdx = S.chunks.length ? samePlace(S.chunks, S.cIdx, fresh) : Math.min(store.int(store.load("ownIdx", 0), 0, 0, 1e6), Math.max(0, fresh.length - 1));
+  S.chunks = fresh;
+}
+
+// ---------------------------------------------------------------- пошук цитат
+function renderResults() {
+  const list = $("results");
+  const q = $("search").value;
+  if (!q.trim()) { list.replaceChildren(); return; }
+  const found = searchQuotes(quotePool(), q).slice(0, 30);
+  const frag = document.createDocumentFragment();
+  for (const quote of found) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    const t = document.createElement("span");
+    t.textContent = quote.text.length > 90 ? `${quote.text.slice(0, 90)}…` : quote.text;
+    const src = document.createElement("small");
+    src.textContent = quoteSource(quote);
+    b.append(t, src);
+    b.addEventListener("click", () => {
+      S.history = S.history.slice(0, S.hIdx + 1).concat([quote]).slice(-HISTORY);
+      S.hIdx = S.history.length - 1;
+      $("search").value = "";
+      list.replaceChildren();
+      newLine(false, "restart");
+      focusSink();
+    });
+    li.appendChild(b);
+    frag.appendChild(li);
+  }
+  if (!found.length) {
+    const li = document.createElement("li");
+    li.textContent = "Нічого не знайдено.";
+    frag.appendChild(li);
+  }
+  list.replaceChildren(frag);
+}
+
+// ---------------------------------------------------------------- зв'язки
+function bind() {
+  document.addEventListener("keydown", onKeyDown);
+  sink().addEventListener("beforeinput", onBeforeInput);
+  sink().addEventListener("input", onInput);
+  $("stage").addEventListener("click", focusSink);
+  sink().addEventListener("focus", () => document.body.classList.add("typing"));
+  sink().addEventListener("blur", () => document.body.classList.remove("typing"));
+
+  document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+    S.settings.mode = b.dataset.mode;
+    saveSettings();
+    if (S.settings.mode === "own" && !S.chunks.length) rechunkOwn();
+    newLine(true);
+    if (S.settings.mode !== "own" || S.chunks.length) focusSink();
+  }));
+  $("prev").addEventListener("click", () => { newLine(false, "prev"); focusSink(); });
+  $("restart").addEventListener("click", () => { newLine(false, "restart"); focusSink(); });
+  $("next").addEventListener("click", () => { newLine(false, "next"); focusSink(); });
+  $("lvlDown").addEventListener("click", () => changeLevel(-1));
+  $("lvlUp").addEventListener("click", () => changeLevel(1));
+  $("autoLevel").addEventListener("change", (e) => { S.settings.autoLevel = e.target.checked; saveSettings(); });
+
+  const look = (name) => (e) => {
+    S.settings[name] = e.target.checked;
+    saveSettings();
+    if (S.settings.mode === "own") rechunkOwn();
+    newLine(false, "restart");
+  };
+  $("caps").addEventListener("change", look("caps"));
+  $("punct").addEventListener("change", look("punct"));
+
+  $("sizeDown").addEventListener("click", () => changeSize(-1));
+  $("sizeUp").addEventListener("click", () => changeSize(1));
+  $("showBoard").addEventListener("change", (e) => {
+    S.settings.board = e.target.checked;
+    saveSettings();
+    renderBoard();
+    renderBoardHighlight();
+  });
+  document.querySelectorAll('input[name="input"]').forEach((r) => r.addEventListener("change", () => {
+    S.settings.input = r.value;
+    saveSettings();
+  }));
+
+  $("settingsBtn").addEventListener("click", () => toggleSettings());
+  $("layoutBtn").addEventListener("click", () => toggleSettings(true));
+  $("closeSettings").addEventListener("click", () => toggleSettings(false));
+
+  $("keepTest").addEventListener("click", () => {
+    store.save("layout", S.code);
+    clearHash();
+    S.source = "saved";
+    renderBanner();
+    say(`Розкладку «${S.payload.n}» збережено на цьому пристрої.`);
+  });
+  $("backDefault").addEventListener("click", () => { clearHash(); setLayout(...baseLayout()); });
+  $("copyCode").addEventListener("click", copyCode);
+  $("copyCode2").addEventListener("click", copyCode);
+  $("applyCode").addEventListener("click", applyPasted);
+  $("resetLayout").addEventListener("click", () => {
+    store.remove("layout");
+    clearHash();
+    setLayout(S.data.default, "default");
+    say("Повернуто стандартну розкладку.");
+  });
+  $("resetStats").addEventListener("click", () => {
+    if (!window.confirm("Стерти статистику літер для цієї розкладки на цьому пристрої?")) return;
+    S.stats = {};
+    store.remove(`stats.${layoutId(S.payload)}`);
+    renderSettings();
+    renderMeta();
+  });
+
+  $("ownUse").addEventListener("click", () => useOwn($("ownInput").value));
+  $("ownFile").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (file.size > 4_000_000) { say("Файл завеликий (до 4 МБ).", "error"); return; }
+    const buf = await file.arrayBuffer();
+    let text;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { text = new TextDecoder("windows-1251").decode(buf); }
+    useOwn(text.replace(/^﻿/, ""));
+    e.target.value = "";
+  });
+  $("search").addEventListener("input", renderResults);
+  window.addEventListener("hashchange", () => applyHash(false));
+}
+
+function changeLevel(d) {
+  const max = levelCount(S.order) - 1;
+  S.settings.level = Math.max(0, Math.min(max, S.settings.level + d));
+  S.levelLines = [];
+  saveSettings();
+  newLine(true);
+}
+
+function changeSize(d) {
+  S.settings.size = Math.max(0, Math.min(SIZES.length - 1, S.settings.size + d));
+  saveSettings();
+  renderText();
+  document.documentElement.style.setProperty("--board-scale", String(0.85 + S.settings.size * 0.05));
+}
+
+function toggleSettings(open) {
+  const panel = $("settings");
+  const show = open ?? panel.hidden;
+  panel.hidden = !show;
+  if (show) {
+    renderSettings();
+    panel.scrollIntoView({ block: "start" });
+  } else {
+    focusSink();
+  }
+}
+
+// ---------------------------------------------------------------- старт
+async function loadJson(path) {
+  const r = await fetch(path, { credentials: "omit", cache: "no-cache" });
+  if (!r.ok) throw new Error(path);
+  return r.json();
+}
+
+function registerWorker() {
+  if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+  // Trusted Types (CSP require-trusted-types-for): єдиний дозволений URL воркера
+  const policy = window.trustedTypes?.createPolicy("sw", {
+    createScriptURL: (u) => { if (u !== "./sw.js") throw new TypeError("sw url"); return u; },
+  });
+  navigator.serviceWorker.register(policy ? policy.createScriptURL("./sw.js") : "./sw.js", { scope: "./" })
+    .catch(() => { /* без офлайну — не біда */ });
+}
+
+async function main() {
+  if (window.top !== window.self) {     // у чужій рамці не працюємо (frame-ancestors у meta не діє)
+    document.body.replaceChildren();
+    return;
+  }
+  loadSettings();
+  try {
+    const [def, quotes, corpus] = await Promise.all([
+      loadJson("./data/default_layout.json"), loadJson("./data/quotes.json"), loadJson("./data/corpus.json"),
+    ]);
+    const r = decode(encode(def));
+    if (!r.ok) throw new Error("default layout");
+    S.data = {
+      default: r.payload,
+      quotes: Array.isArray(quotes) ? quotes.filter((q) => q && typeof q.text === "string") : [],
+      corpus,
+    };
+  } catch {
+    $("text").textContent = "Не вдалося завантажити дані тренажера. Онови сторінку.";
+    return;
+  }
+  S.ws = new WordSource(quoteWords(S.data.quotes), S.data.corpus.bigrams || {});
+  bind();
+  $("autoLevel").checked = S.settings.autoLevel;
+  $("caps").checked = S.settings.caps;
+  $("punct").checked = S.settings.punct;
+  document.documentElement.style.setProperty("--board-scale", String(0.85 + S.settings.size * 0.05));
+  const saved = store.str(store.load("ownText", ""), "", MAX_OWN);
+  if (saved) {
+    S.chunks = textChunks(saved, S.settings.caps, S.settings.punct);
+    S.cIdx = Math.min(store.int(store.load("ownIdx", 0), 0, 0, 1e6), Math.max(0, S.chunks.length - 1));
+  }
+  const [payload, source] = baseLayout();
+  S.payload = payload;
+  if (codeFromHash(location.hash) !== null) applyHash(true);
+  else setLayout(payload, source);
+  registerWorker();
+}
+
+main();

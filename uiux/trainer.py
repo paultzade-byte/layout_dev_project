@@ -33,6 +33,7 @@ BOARD_SCALES = (0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.8, 0.9, 1.0)   # «Схема
 BOARD_SCALE = 0.65
 MIN_TEXT_PX = 560           # текст не вужчий за це, інакше — по ширині схеми
 TEXT_PAD_X, TEXT_PAD_Y, TEXT_SPACING = 14, 12, 6
+MAX_RESERVE_CHUNKS = 300    # «Свій текст»: висоту рамки міряємо по стількох перших уривках
 MODES = (("words", "Слова", "Слова з цитат української класики (поки мало літер — і псевдослова "
                             "з них). Слова з новою літерою трапляються частіше, а зі слабкими "
                             "(див. «Слабкі літери») — теж частіше."),
@@ -102,10 +103,13 @@ class TrainerWindow:
         self.board_scale = scale if scale in BOARD_SCALES else BOARD_SCALE
         self.done_lines = []        # (cpm, accuracy) завершених рядків цієї сесії
         self.level_lines = []       # ... лише на поточному рівні (для «Сам підвищуй»)
+        self._just_done = False     # рядок щойно завершено: перший зайвий пробіл у новому — не помилка
         self.stats = trainer.load_stats(geometry_name)
         self._merged = True         # поточну сесію вже додано до статистики
+        self._sticky_lines = {}     # _layout_key() -> висота тексту в рядках (без стрибків)
 
         self.win = tk.Toplevel(root)
+        self.win.withdraw()                   # показати вже зібраним і на місці — без стрибка
         self.win.title("Тренування")
         self.win.configure(bg=BG)
         self.win.resizable(False, False)
@@ -118,6 +122,7 @@ class TrainerWindow:
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self._new_line()
         self._center(root)
+        self.win.deiconify()
         self.win.wait_visibility()
         self.win.grab_set()                   # модальне: головне вікно чекає
         self.win.focus_force()
@@ -227,7 +232,8 @@ class TrainerWindow:
         self.stats_label.pack(side="left")
         tooltip.add(self.stats_label, "Швидкість — правильних знаків за хвилину (зн/хв). Точність — "
                                       "частка натискань без помилки. «Сесія» — середнє за всі "
-                                      "завершені рядки, відколи відкрито вікно.")
+                                      "завершені рядки, відколи відкрито вікно. Поки новий рядок "
+                                      "не почато — зверху результат попереднього.")
         self.weak_label = tk.Label(w, bg=BG, fg=TEXT_DIM, font=(FONT, 10), anchor="w", justify="left")
         self.weak_label.pack(fill="x", padx=px(16), pady=(0, px(6)), before=bottom)
         tooltip.add(self.weak_label, "Найслабші літери за всі тренування на цій клавіатурі "
@@ -330,23 +336,51 @@ class TrainerWindow:
         self._render()
 
     def _fit_text(self):
-        """Шрифт, ширина (як схема) і висота тексту — під поточний рядок, без прокрутки."""
+        """Шрифт, ширина (як схема) і висота тексту — без прокрутки. Висота — під найдовший
+        текст режиму (усі цитати, усі уривки свого тексту; у «Словах» — найдовший рядок,
+        відколи відкрито вікно), щоб схема під текстом не стрибала від рядка до рядка."""
+        font = (FONT, self.text_size)
+        # спершу шрифт віджету: поки (FONT, size) ніким не вживаний, Tk шукає його заново на
+        # кожен «font measure» — і 199 цитат на новому розмірі міряються ~20 с замість мілісекунд
+        self.text.config(font=font)
+        lines = max(2, self._count_lines(self.session.text), self._reserved_lines())
+        self._sticky_lines[self._layout_key()] = lines
+        linespace = int(self.win.tk.call("font", "metrics", font, "-linespace"))
+        height = 2 * px(TEXT_PAD_Y) + lines * linespace + (lines - 1) * px(TEXT_SPACING) + px(4)
+        self.text_box.config(width=self.text_px, height=height)
+        self.text_lines = lines
+
+    def _count_lines(self, text: str) -> int:
+        """Скільки рядків займе text (перенос по словах) за поточного шрифту й ширини."""
         # міряємо командами Tk, не tkfont.Font: такі об'єкти, зібрані після закриття вікна,
         # валять процес (див. uiux/widgets.py)
         font = (FONT, self.text_size)
         measure = lambda t: int(self.win.tk.call("font", "measure", font, t))
         width_px = self.text_px - 2 * px(TEXT_PAD_X) - px(4)          # 4 — запас на внутрішні відступи Tk
         lines, cur = 1, 0
-        for word in self.session.text.split(" "):
+        for word in text.split(" "):
             if cur and cur + measure(word) > width_px:
                 lines, cur = lines + 1, 0
             cur += measure(word + " ")
-        lines = max(2, lines)
-        linespace = int(self.win.tk.call("font", "metrics", font, "-linespace"))
-        height = 2 * px(TEXT_PAD_Y) + lines * linespace + (lines - 1) * px(TEXT_SPACING) + px(4)
-        self.text.config(font=(FONT, self.text_size))
-        self.text_box.config(width=self.text_px, height=height)
-        self.text_lines = lines
+        return lines
+
+    def _layout_key(self):
+        own = self.own_file if self.mode == "own" else None
+        return (self.mode, self.text_size, self.text_px, self.caps.get(), self.punct.get(), own)
+
+    def _reserved_lines(self) -> int:
+        """Найбільша висота (у рядках) серед текстів режиму; рахується раз на вигляд."""
+        key = self._layout_key()
+        if key not in self._sticky_lines:
+            if self.mode == "quotes" and self.quote:
+                texts = [trainer.quote_text(q, self.caps.get(), self.punct.get()) for q in self.quotes
+                         if not trainer.missing_letters(q, self.order)]
+            elif self.mode == "own" and self.own_chunks:
+                texts = self.own_chunks[:MAX_RESERVE_CHUNKS]
+            else:
+                texts = []
+            self._sticky_lines[key] = max((self._count_lines(t) for t in texts), default=0)
+        return self._sticky_lines[key]
 
     def _text_tip(self):
         if self.mode == "quotes" and self.quote and trainer.quote_source(self.quote):
@@ -603,7 +637,11 @@ class TrainerWindow:
     def _show_stats(self):
         s = self.session
         now = time.monotonic()
-        line = f"Швидкість: {s.cpm(now):.0f} зн/хв · Точність: {s.accuracy():.0f}%"
+        if s.pos == 0 and s.errors == 0 and self.done_lines:
+            cpm, acc = self.done_lines[-1]       # новий рядок ще не почато — не нулі, а попередній
+            line = f"Останній рядок: {cpm:.0f} зн/хв · {acc:.0f}%"
+        else:
+            line = f"Швидкість: {s.cpm(now):.0f} зн/хв · Точність: {s.accuracy():.0f}%"
         if self.done_lines:
             cpm = sum(c for c, _ in self.done_lines) / len(self.done_lines)
             acc = sum(a for _, a in self.done_lines) / len(self.done_lines)
@@ -622,8 +660,12 @@ class TrainerWindow:
         if ch is None:
             return "break"
         s = self.session
+        just_done, self._just_done = self._just_done, False
+        if just_done and ch == " " and s.pos == 0 and s.errors == 0 and not s.text.startswith(" "):
+            return "break"               # пробіл «за інерцією» після останнього слова рядка
         s.type(ch, time.monotonic())
         if s.done:
+            self._just_done = True
             line = (s.cpm(time.monotonic()), s.accuracy())
             self.done_lines.append(line)
             if self.mode not in TEXT_MODES:          # цитата / свій текст — усі літери, рівень не міряє

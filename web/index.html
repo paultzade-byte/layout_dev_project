@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types sw">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#1f2a37">
+<meta name="description" content="Тренажер друку для оптимізованої української розкладки. Працює офлайн, нічого нікуди не надсилає.">
+<title>Тренажер розкладки</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="stylesheet" href="./css/style.css">
+<script type="module" src="./js/main.js"></script>
+</head>
+<body>
+<header class="bar">
+  <h1>Тренажер</h1>
+  <button id="layoutBtn" type="button" class="chip" title="Розкладка"><span id="layoutName">…</span></button>
+  <button id="settingsBtn" type="button" class="icon" aria-label="Налаштування" title="Налаштування">⚙</button>
+</header>
+
+<div id="msg" role="status" aria-live="polite" hidden></div>
+
+<section id="banner" class="banner" hidden>
+  <p id="bannerText"></p>
+  <div class="buttons">
+    <button id="keepTest" type="button" class="primary">Зберегти</button>
+    <button id="backDefault" type="button">До своєї</button>
+    <button id="copyCode" type="button">Код</button>
+  </div>
+  <p id="pwaHint" class="hint" hidden>Тренажер на домашньому екрані має окреме сховище: «Код» → встав там у «⚙».</p>
+</section>
+
+<nav class="modes" aria-label="Режим">
+  <button type="button" data-mode="words" aria-pressed="true">Слова</button>
+  <button type="button" data-mode="classic" aria-pressed="false">Класика</button>
+  <button type="button" data-mode="own" aria-pressed="false">Свій текст</button>
+</nav>
+
+<section id="levelRow" class="row-ctl">
+  <div class="level">
+    <button id="lvlDown" type="button" aria-label="Рівень нижче">−</button>
+    <span>Рівень <b id="lvlText">1</b></span>
+    <button id="lvlUp" type="button" aria-label="Рівень вище">+</button>
+  </div>
+  <label class="check"><input id="autoLevel" type="checkbox"> Сам підвищуй</label>
+  <div id="letters" class="letters" aria-label="Відкриті літери"></div>
+</section>
+
+<section id="lookRow" class="row-ctl" hidden>
+  <label class="check"><input id="caps" type="checkbox"> Великі</label>
+  <label class="check"><input id="punct" type="checkbox"> Розділові</label>
+</section>
+
+<section id="classicRow" class="row-ctl" hidden>
+  <input id="search" type="search" placeholder="Пошук цитати: слово, автор, твір" autocomplete="off" maxlength="80">
+  <ul id="results" class="results"></ul>
+</section>
+
+<details id="ownRow" class="row-ctl" hidden>
+  <summary>Свій текст: вставити або вибрати .txt</summary>
+  <textarea id="ownInput" rows="4" maxlength="150000" placeholder="Встав сюди текст українською…"></textarea>
+  <div class="buttons">
+    <button id="ownUse" type="button" class="primary">Тренувати</button>
+    <label class="file">Файл .txt<input id="ownFile" type="file" accept=".txt,text/plain"></label>
+  </div>
+  <p class="hint">Текст лишається лише в цьому браузері.</p>
+</details>
+
+<main id="stage">
+  <div id="text" class="text" aria-live="off"></div>
+  <p id="source" class="source"></p>
+  <p id="tapHint" class="hint tap">Торкнись тексту й друкуй</p>
+  <textarea id="sink" aria-label="Поле вводу" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" rows="1"></textarea>
+</main>
+
+<div class="nav">
+  <button id="prev" type="button" aria-label="Попередній" title="Попередній">←</button>
+  <button id="restart" type="button" aria-label="Спочатку" title="Спочатку (Esc)">↻</button>
+  <button id="next" type="button" aria-label="Наступний" title="Наступний">→</button>
+</div>
+
+<div class="metrics" title="Поки новий рядок не почато — тут результат попереднього.">
+  <span id="lastNote" class="last-note" hidden>Останній рядок:</span>
+  <span><b id="cpm">0</b> зн/хв</span>
+  <span><b id="acc">100%</b> точність</span>
+  <span><b id="err">0</b> помилок</span>
+</div>
+
+<div id="board" class="board" aria-hidden="true"></div>
+
+<section id="settings" class="settings" hidden>
+  <div class="settings-head">
+    <h2>Налаштування</h2>
+    <button id="closeSettings" type="button" class="icon" aria-label="Закрити">✕</button>
+  </div>
+
+  <fieldset>
+    <legend>Ввід</legend>
+    <label class="radio"><input type="radio" name="input" value="translate">
+      <span><b>Перекладач</b>: звичайна клавіатура (Bluetooth чи ноут) з будь-якою мовою в системі. Тренажер дивиться, яку клавішу натиснуто, і бере літеру з розкладки.</span></label>
+    <label class="radio"><input type="radio" name="input" value="asis">
+      <span><b>Як є</b>: літери дає сама система чи клавіатура (Corne з прошивкою, екранна клавіатура телефона).</span></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Вигляд</legend>
+    <div class="level">
+      <button id="sizeDown" type="button" aria-label="Менший текст">A−</button>
+      <span>Розмір тексту</span>
+      <button id="sizeUp" type="button" aria-label="Більший текст">A+</button>
+    </div>
+    <label class="check"><input id="showBoard" type="checkbox"> Схема клавіатури</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Розкладка: <span id="layoutName2"></span></legend>
+    <div class="buttons">
+      <button id="copyCode2" type="button">Скопіювати код</button>
+      <button id="resetLayout" type="button">Стандартна</button>
+    </div>
+    <input id="codeOut" type="text" readonly hidden aria-label="Код розкладки">
+    <label for="pasteCode">Вставити код або посилання з десктопної апки:</label>
+    <div class="paste">
+      <input id="pasteCode" type="text" maxlength="2200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="eyJ2Ijox…">
+      <button id="applyCode" type="button" class="primary">Застосувати</button>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Статистика літер (цей пристрій)</legend>
+    <p id="weak" class="weak"></p>
+    <button id="resetStats" type="button">Стерти статистику</button>
+  </fieldset>
+
+  <fieldset class="about">
+    <legend>Про тренажер</legend>
+    <p>Без акаунтів, cookies і аналітики. Сторінка нічого не надсилає: налаштування і статистика лежать лише в цьому браузері. Розкладку з посилання видно тільки у фрагменті адреси (після #), а його браузер на сервер не передає.</p>
+    <p>Після першого відкриття працює без інтернету. На iPhone додай на домашній екран (Поділитися → На початковий екран), тоді Safari не стиратиме дані.</p>
+    <p><a href="./keytest.html">Перевірка клавіатури</a>: що шле твоя клавіатура (для діагностики).</p>
+  </fieldset>
+</section>
+</body>
+</html>

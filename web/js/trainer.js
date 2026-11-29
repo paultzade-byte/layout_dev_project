@@ -1,0 +1,256 @@
+// Логіка вправ — дзеркало core/trainer.py: рівні (порядок відкриття літер),
+// генератор рядків (слова з цитат + псевдослова за біграмами), сесія, статистика.
+
+import { ALPHABET, WORD_PUNCT } from "./text.js";
+import { KEYS } from "./codec.js";
+
+export const STEP = 2;
+export const LINE_CHARS = 55;
+const FOCUS_WEIGHT = 4.0;
+const WEAK_WEIGHT = 2.0;
+export const WEAK_TOP = 3;
+const MIN_REAL_WORDS = 12;
+const MIN_ELAPSED_S = 1.0;
+const PAUSE_S = 3.0;
+const PUNCT_AFTER = { ",": 0.10, ".": 0.07 };
+const PUNCT_FOCUS = 0.30;
+export const MIN_SAMPLES = 15;
+const LEVEL_UP_LINES = 3;
+const LEVEL_UP_ACCURACY = 95.0;
+const LEVEL_UP_SPREAD = 0.2;
+export const STAT_FIELDS = ["hits", "misses", "ms", "timed"];
+
+const IN_ALPHABET = new Set(ALPHABET);
+
+export function choices(rng, items, weights) {
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = rng() * total;
+  for (let i = 0; i < items.length; i++) {
+    r -= weights[i];
+    if (r < 0) return items[i];
+  }
+  return items[items.length - 1];
+}
+
+const randint = (rng, a, b) => a + Math.floor(rng() * (b - a + 1));
+
+// детермінований генератор для тестів
+export function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Порядок літер: домашній ряд (AC..) за частотою, далі решта за частотою разом із , і .,
+// у кінці — AltGr-літери, яких нема на власних клавішах. -> {letters, restLen}
+export function makeOrder(payload, unigrams) {
+  const freq = (ch) => -(unigrams[ch] || 0);
+  const byFreq = (a, b) => freq(a) - freq(b);
+  const home = new Set();
+  const all = new Set();
+  KEYS.forEach((key, i) => {
+    const ch = payload.b[i];
+    if (!IN_ALPHABET.has(ch) && !WORD_PUNCT.includes(ch)) return;
+    all.add(ch);
+    if (key.startsWith("AC") && IN_ALPHABET.has(ch)) home.add(ch);
+  });
+  const homeList = [...home].sort(byFreq);
+  const rest = [...all].filter((c) => !home.has(c)).sort(byFreq);
+  const letters = [...homeList, ...rest];
+  for (const ch of Object.values(payload.g || {})) {
+    if (IN_ALPHABET.has(ch) && !letters.includes(ch)) letters.push(ch);
+  }
+  return { letters, restLen: letters.length - homeList.length };
+}
+
+export const levelCount = (order) => 1 + Math.ceil(order.restLen / STEP);
+
+export function lettersAt(order, level) {
+  const home = order.letters.length - order.restLen;
+  return order.letters.slice(0, Math.min(order.letters.length, home + Math.max(0, level) * STEP));
+}
+
+export class WordSource {
+  constructor(words, bigrams, rng = Math.random) {
+    this.words = words;        // Map слово -> к-сть (з цитат)
+    this.bigrams = bigrams;    // 'аб' -> к-сть
+    this.rng = rng;
+  }
+
+  real(allowed) {
+    const out = [];
+    for (const [w, n] of this.words) if ([...w].every((c) => allowed.has(c))) out.push([w, n]);
+    return out;
+  }
+
+  pseudoWord(allowed, focus = null) {
+    const letters = [...allowed].filter((c) => c !== "'" && !WORD_PUNCT.includes(c)).sort();
+    if (!letters.length) return "";
+    const length = randint(this.rng, 3, 7);
+    let word = focus && letters.includes(focus) && this.rng() < 0.5 ? focus : null;
+    if (word === null) word = choices(this.rng, letters, letters.map((c) => (this.bigrams[" " + c] || 0) + 1));
+    while (word.length < length) {
+      const last = word[word.length - 1];
+      let next = letters.map((c) => (this.bigrams[last + c] || 0) + 1);
+      if (word.length >= 2 && word[word.length - 2] === last) next = next.map((n, i) => (letters[i] === last ? 0 : n));
+      word += choices(this.rng, letters, next);
+    }
+    return word;
+  }
+
+  line(allowedList, focus = null, chars = LINE_CHARS, weak = []) {
+    const allowed = new Set(allowedList);
+    const weakSet = new Set(weak);
+    const marks = Object.entries(PUNCT_AFTER).filter(([m]) => allowed.has(m))
+      .map(([m, p]) => [m, m === focus || weakSet.has(m) ? PUNCT_FOCUS : p]);
+    const weighted = this.real(allowed).map(([w, n]) => [w, n
+      * (focus && w.includes(focus) ? FOCUS_WEIGHT : 1)
+      * ([...w].some((c) => weakSet.has(c)) ? WEAK_WEIGHT : 1)]);
+    const out = [];
+    let length = 0;
+    let last = null;
+    let guard = 0;
+    while (length < chars && guard++ < 1000) {
+      const useReal = weighted.length && (weighted.length >= MIN_REAL_WORDS || this.rng() < 0.3);
+      let w = useReal ? choices(this.rng, weighted.map((x) => x[0]), weighted.map((x) => x[1]))
+        : this.pseudoWord(allowed, focus);
+      if (!w) break;
+      if (w === last && weighted.length > 1) continue;
+      last = w;
+      for (const [m, p] of marks) {
+        if (this.rng() < p) { w += m; break; }
+      }
+      out.push(w);
+      length += w.length + 1;
+    }
+    return out.join(" ");
+  }
+}
+
+// ---------------------------------------------------------------- сесія
+export class Session {
+  constructor(text) {
+    this.text = [...text];
+    this.pos = 0;
+    this.errors = 0;
+    this.wrongAt = new Set();
+    this.hits = {};
+    this.misses = {};
+    this.timeMs = {};
+    this.timed = {};
+    this.started = null;
+    this.finished = null;
+    this.lastOk = null;
+  }
+
+  get done() { return this.pos >= this.text.length; }
+
+  // now — секунди. true — правильний символ (курсор далі); неправильний — курсор стоїть
+  type(ch, now) {
+    if (this.done) return false;
+    if (this.started === null) this.started = now;
+    const want = this.text[this.pos];
+    if (ch === want) {
+      if (ch !== " ") {
+        const key = ch.toLowerCase();
+        if (!this.wrongAt.has(this.pos)) this.hits[key] = (this.hits[key] || 0) + 1;
+        if (this.lastOk !== null && !this.wrongAt.has(this.pos) && now - this.lastOk <= PAUSE_S) {
+          this.timeMs[key] = (this.timeMs[key] || 0) + 1000 * (now - this.lastOk);
+          this.timed[key] = (this.timed[key] || 0) + 1;
+        }
+      }
+      this.lastOk = now;
+      this.pos += 1;
+      if (this.done) this.finished = now;
+      return true;
+    }
+    this.errors += 1;
+    if (!this.wrongAt.has(this.pos) && want !== " ") {
+      const key = want.toLowerCase();
+      this.misses[key] = (this.misses[key] || 0) + 1;
+    }
+    this.wrongAt.add(this.pos);
+    return false;
+  }
+
+  // правильно набраних знаків за хвилину
+  cpm(now) {
+    if (this.started === null || this.pos < 2) return 0;
+    const elapsed = (this.finished ?? now) - this.started;
+    return elapsed >= MIN_ELAPSED_S ? (60 * (this.pos - 1)) / elapsed : 0;
+  }
+
+  accuracy() {
+    const total = this.pos + this.errors;
+    return total ? (100 * this.pos) / total : 100;
+  }
+}
+
+// ---------------------------------------------------------------- статистика
+// Дані зі сховища — недовірені: лише {літера: {hits, misses, ms, timed}} зі скінченних чисел ≥ 0
+export function cleanStats(data) {
+  const out = {};
+  if (!data || typeof data !== "object" || Array.isArray(data)) return out;
+  for (const [ch, rec] of Object.entries(data)) {
+    if ([...ch].length !== 1 || !rec || typeof rec !== "object") continue;
+    const clean = {};
+    let ok = true;
+    for (const f of STAT_FIELDS) {
+      const v = rec[f] ?? 0;
+      if (typeof v !== "number" || !Number.isFinite(v) || v < 0) { ok = false; break; }
+      clean[f] = v;
+    }
+    if (ok) out[ch] = clean;
+  }
+  return out;
+}
+
+export function mergeStats(stats, session) {
+  const chars = new Set([...Object.keys(session.hits), ...Object.keys(session.misses)]);
+  for (const ch of chars) {
+    const rec = stats[ch] || (stats[ch] = { hits: 0, misses: 0, ms: 0, timed: 0 });
+    rec.hits += session.hits[ch] || 0;
+    rec.misses += session.misses[ch] || 0;
+    rec.ms += Math.round(session.timeMs[ch] || 0);
+    rec.timed += session.timed[ch] || 0;
+  }
+  return stats;
+}
+
+// найслабші: [[літера, точність %, середній мс | null]] від найгіршої
+export function weakLetters(stats, letters = null, n = 5) {
+  const out = [];
+  for (const [ch, rec] of Object.entries(stats)) {
+    if (letters && !letters.includes(ch)) continue;
+    const total = (rec.hits || 0) + (rec.misses || 0);
+    if (total < MIN_SAMPLES || ch === " ") continue;
+    out.push([ch, (100 * (rec.hits || 0)) / total, rec.timed ? rec.ms / rec.timed : null]);
+  }
+  const slow = out.map((x) => x[2]).filter((x) => x !== null).sort((a, b) => a - b);
+  const median = slow.length ? slow[Math.floor(slow.length / 2)] : 1;
+  const score = (x) => (100 - x[1]) + (x[2] ? 10 * (x[2] / median - 1) : 0);
+  return out.sort((a, b) => score(b) - score(a)).slice(0, n);
+}
+
+// «Сам підвищуй»: останні 3 рядки рівня з точністю ≥ 95% і стабільною швидкістю
+export function shouldLevelUp(lines) {
+  if (lines.length < LEVEL_UP_LINES) return false;
+  const last = lines.slice(-LEVEL_UP_LINES);
+  const cpms = last.map((x) => x[0]);
+  const mean = cpms.reduce((a, b) => a + b, 0) / cpms.length;
+  return last.every((x) => x[1] >= LEVEL_UP_ACCURACY) && mean > 0
+    && (Math.max(...cpms) - Math.min(...cpms)) / mean <= LEVEL_UP_SPREAD;
+}
+
+// цитата, яку можна набрати літерами розкладки (не та сама, що щойно)
+export function pickQuote(quotes, textOf, letters, rng, last = null) {
+  const allowed = new Set([...letters, " "]);
+  let ok = quotes.filter((q) => [...textOf(q)].every((c) => allowed.has(c)));
+  if (ok.length > 1 && last) ok = ok.filter((q) => q !== last);
+  return ok.length ? ok[Math.floor(rng() * ok.length)] : null;
+}

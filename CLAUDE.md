@@ -105,6 +105,11 @@
   автор тултіпом) і «Свій текст…» (.txt уривками) з «Великі» / «Розділові» (зміна вигляду не міняє цитату / місце в тексті — `keep_quote`, `same_place`);
   розмір тексту/схеми — «− +»; лупа — пошук цитати (`uiux/quote_search.py`, `trainer.search_quotes`: префікси слів, І).
   Стан — WORKLOG «Наступні кроки» -9.
+- `web/` — веб-тренажер для телефона (GitHub Pages, статичний, без залежностей): опис, формат коду v1,
+  безпека — `docs/WEB_TRAINER.md`. Код розкладки — `core/layout_codec.py` (дзеркало `web/js/codec.js`);
+  дані сайту й спільні вектори — `scripts/build_web_data.py` (перезапускати після зміни розкладки «Звичайної»,
+  цитат чи статистики). Тести: `node --test web/tests/*.test.mjs`, браузерний смоук `scripts/web_smoke.py`.
+  Будь-які дані з URL / сховища — лише через textContent (CSP + Trusted Types, тест забороняє innerHTML).
 - `config/stats_files.py` — файли статистики для оптимізатора: список у теці статистики,
   `load()`, підписи. GUI: «Статистика: … ▾» біля CPU (вбудована / файли з теки / «Вибрати
   файл…»; лише українська), вибір у settings.json `statistic_file`, `startup_statistic()`.
@@ -126,7 +131,7 @@ python main.py --geometry generic_105_alpha --iterations 20000   # без GUI
 python ukr_layout.py          # GUI через точку входу exe (--smoke — закрити через 3 с)
 ```
 
-Збірка exe (фаза 6; в одній теці `ukr-layout.exe` + `ukr-stats.exe`): Windows — GitHub Actions `Build Windows` (вручну або тег `v*`;
+Збірка exe (фаза 6; в одній теці `ukr-layout.exe` + `ukr-stats.exe`): Windows — GitHub Actions `Build Windows` (автоматично на кожен пуш/PR, крім змін лише в docs/*.md; вручну або тег `v*` — реліз;
 з гілки: `gh workflow run build-windows.yml --ref ГІЛКА`).
 Локально (Linux, перевірка spec):
 ```bash
