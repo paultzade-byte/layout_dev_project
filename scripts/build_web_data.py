@@ -112,7 +112,37 @@ def vectors(payload: dict, all_quotes: list[dict]) -> dict:
     texts = [{"text": q["text"], "out": {f"{int(c)}{int(p)}": trainer.quote_text(q, c, p)
                                          for c in (False, True) for p in (False, True)}}
              for q in samples]
+    stats_good = [codec.stats_payload({"а": {"hits": 120, "misses": 7, "ms": 21000, "timed": 95},
+                                       "ї": {"hits": 3, "misses": 2, "ms": 900.4, "timed": 2},
+                                       ",": {"hits": 9, "misses": 0, "ms": 0, "timed": 0}},
+                                      "0a1b2c3d", "Комп'ютер"),
+                  codec.stats_payload({}, "ffffffff", "Телефон")]
+    sp = stats_good[0]
+    stats_bad_objs = {
+        "не той тип": {**sp, "t": "x"},
+        "без пристрою": {k: v for k, v in sp.items() if k != "d"},
+        "пристрій не hex": {**sp, "d": "zzzzzzzz"},
+        "чужа літера": {**sp, "s": {"q": [1, 0, 0, 0]}},
+        "від'ємне": {**sp, "s": {"а": [-1, 0, 0, 0]}},
+        "дробове": {**sp, "s": {"а": [1.5, 0, 0, 0]}},
+        "3 числа": {**sp, "s": {"а": [1, 0, 0]}},
+        "bool": {**sp, "s": {"а": [True, 0, 0, 0]}},
+        "завелике": {**sp, "s": {"а": [10 ** 10, 0, 0, 0]}},
+        "script у назві": {**sp, "n": "<img src=x>"},
+        "v2": {**sp, "v": 2},
+        "зайве поле": {**sp, "x": 1},
+    }
+    stats_bad = [{"why": why, "code": _code(obj)} for why, obj in stats_bad_objs.items()]
+    stats_bad.append({"why": "розкладка замість статистики", "code": codec.encode(payload)})
+    for item in stats_bad:
+        try:
+            codec.decode_stats(item["code"])
+        except codec.CodecError:
+            continue
+        raise SystemExit(f"поганий вектор статистики пройшов у Python: {item['why']}")
     return {
+        "stats_good": [{"payload": p, "code": codec.encode_stats(p)} for p in stats_good],
+        "stats_bad": stats_bad,
         "keys": codec.KEYS,
         "good": [{"payload": p, "code": codec.encode(p)} for p in good],
         "bad": bad,
