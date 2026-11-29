@@ -320,6 +320,10 @@
 
 ## Наступні кроки
 
+-13. **Телефон ↔ десктоп (гілка `feat/phone-transfer`, 2026-11-29)** — QR і обмін статистикою зроблено;
+   чекає: автор сканує QR iPhone-камерою з екрана (Linux і Windows, 100/125/150%), переносить статистику
+   туди й назад. Сайт на Pages живий (увімкнено 2026-11-29, деплой з main).
+
 -12. **Веб-тренажер (гілка `feat/web-trainer`, 2026-11-29)** — зроблено локально, не запушено. Далі:
    (а) дозвіл автора на пуш + PR; Pages: Settings → Pages → Source «GitHub Actions», деплой після злиття в main;
    (б) автор на iPhone: `keytest.html` з BT-клавою і з Corne (чи `code` не залежить від мови iOS, Caps Lock,
@@ -505,6 +509,23 @@
    карта, графік прогресу, бібліотека розкладок, експорт SVG/QMK/XKB.
 
 ---
+
+## Сесія 2026-11-29 (вечір) — злиття в main, Pages, QR і статистика (гілка feat/phone-transfer)
+
+- Стек #9 → #10 → #11 автор злив у бази, а не в main; зведено PR #12 (`fix/trainer-window-jumps → main`),
+  CI зелений. PR #13 (`claude/awesome-hypatia-n3se80`) закрито: його файл уже в main дослівно.
+  Pages увімкнено (Source: GitHub Actions), деплой зелений. На GitHub лишилась одна гілка `main`
+  (решта видалена з дозволу автора, вміст перевірено — нічого не загубилось); локально видалено злиті (`-d`).
+  Збій Windows-раннера на main (Tcl `init.tcl` «No error») — інфраструктура, перезапуск.
+- Шпаргалка по git (дерево, ahead/behind, що не в main, `..`/`...`, пастка стеку PR) — артефакт
+  https://claude.ai/artifact/WcFpe8NErPcLRtioDdGtNA.
+- Тренажер → «Телефон» (`uiux/phone.py`): QR (пакет `qrcode==8.2` — requirements, CI, spec
+  hiddenimports `qrcode.image.pil`) з `#L=…&S=…`, «Скопіювати посилання»; «З телефона» — вставити код.
+  Corne: лише статистика (розкладку сайт бере свою, ввід «Як є»).
+- Код статистики v1 (`core/layout_codec.py` ↔ `web/js/codec.js`, вектори `stats_good/bad`): пристрій
+  передає лише свої натискання, одержувач замінює за `d` — без подвоєння (`trainer.save_imported`,
+  `combined_stats`; на сайті `statsIn.<розкладка>`). Тести: pytest кодек 53, тренажер 30 (вкл. вікно
+  «Телефон»), node 26, смоук 34.
 
 ## Сесія 2026-11-29 — веб-тренажер для телефона (гілка feat/web-trainer, worktree ../layout_dev_web)
 
