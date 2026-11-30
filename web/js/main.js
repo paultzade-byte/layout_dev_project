@@ -477,10 +477,13 @@ function reserveStage(text = null) {
   if (grow) reserve.text = height([text]);
   if (key !== reserve.stageKey || grow) {
     // поля, відступи й підказка — з природної висоти рамки
+    // у ландшафті рамку розтягує сітка (колонка з дошкою) — міряємо природну висоту
     const stage = $("stage");
     stage.style.minHeight = "0px";
+    stage.style.alignSelf = "start";
     const h = (el) => el.getBoundingClientRect().height;
     const extra = h(stage) - h(box) - h($("source"));
+    stage.style.alignSelf = "";
     reserve.stageKey = key;
     stage.style.minHeight = `${Math.ceil(extra + reserve.text + reserve.source)}px`;
   }

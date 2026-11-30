@@ -210,10 +210,48 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   .nav button { min-height: 36px; }
   .board { margin-top: 8px; }
 }
-@media (max-width: 600px) {
+@media (max-width: 600px), (orientation: landscape) and (max-height: 520px) {
   .letters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .letters::-webkit-scrollbar { display: none; }
   .letters span { flex: none; }
+}
+
+/* Телефон лежачи: дві колонки — ліворуч текст на всю висоту, праворуч результати, кнопки й дошка;
+   режими — в рядку з шапкою. Дошка займає до ~55% ширини. */
+@media (orientation: landscape) and (max-height: 520px) {
+  body {
+    max-width: none;
+    display: grid; column-gap: 14px;
+    grid-template-columns: minmax(0, 1fr) fit-content(55vw);
+    grid-template-areas:
+      "bar modes" "banner banner" "level level" "ctl look"
+      "stage metrics" "stage nav" "stage board" "settings settings";
+    grid-template-rows: repeat(6, auto) 1fr auto;
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .bar { grid-area: bar; margin-bottom: 6px; }
+  .bar h1 { font-size: 16px; }
+  .modes { grid-area: modes; margin-bottom: 6px; }
+  .modes button { min-height: 34px; padding: 4px 8px; white-space: nowrap; font-size: 15px; }
+  #banner { grid-area: banner; padding: 6px 10px; margin-bottom: 6px; }
+  #levelRow { grid-area: level; flex-wrap: nowrap; }
+  #lookRow { grid-area: look; }
+  #classicRow, #ownRow { grid-area: ctl; }   /* видно лише один з них */
+  #lookRow { justify-content: flex-end; }
+  .row-ctl { margin-bottom: 6px; gap: 4px 12px; }
+  .level button, .check { min-height: 34px; }
+  .check { flex: none; }
+  #levelRow .letters { flex: 1; min-width: 0; width: auto; }
+  main#stage { grid-area: stage; padding: 10px 12px; min-height: 0; }
+  .metrics { grid-area: metrics; }
+  .metrics .last-note { flex-basis: 100%; font-size: 12px; }
+  #banner p.hint { flex-basis: auto; flex: 1 1 260px; }
+  .nav { grid-area: nav; margin: 4px 0; }
+  .nav button { min-height: 34px; }
+  #board { grid-area: board; margin-top: 4px; align-self: start; }
+  .board { --board-w: 55vw; }
+  #settings { grid-area: settings; }
 }
 
 /* невидима лінійка: висота найдовшого тексту режиму (main.js, reserveStage) */
