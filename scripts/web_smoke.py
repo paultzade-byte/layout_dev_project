@@ -130,6 +130,22 @@ try:
     page.goto(f"http://127.0.0.1:{PORT}/evil/frame.html"); page.wait_for_timeout(800)
     inner = page.frame_locator("#f").locator("body").inner_text()
     check(inner.strip()=="", f"site refuses to run in a frame ({inner[:30]!r})")
+    # статистика з комп'ютера в посиланні: банер «Взяти статистику», без подвоєння
+    sg = V["stats_good"][0]
+    page.goto(BASE+"#L="+V["good"][0]["code"]+"&S="+sg["code"]); page.wait_for_timeout(400)
+    check(page.is_visible("#statsOffer") and "Комп'ютер" in page.text_content("#statsOfferText"), "stats offer in banner")
+    page.click("#takeStats"); page.wait_for_timeout(200)
+    page.click("#takeStats") if page.is_visible("#takeStats") else None
+    page.click("#settingsBtn")
+    check("Комп'ютер (141 натискань)" in page.text_content("#sources"), f"imported stats shown once: {page.text_content('#sources')!r}")
+    page.fill("#pasteCode", sg["code"]); page.click("#applyCode"); page.wait_for_timeout(200)
+    check("Комп'ютер (141 натискань)" in page.text_content("#sources"), "pasting the same stats again replaces, not doubles")
+    page.click("#copyStats"); page.wait_for_timeout(200)
+    out = page.input_value("#codeOut")
+    check(len(out) > 20 and out != sg["code"], "copy stats gives own code")
+    bad = [x for x in V["stats_bad"] if x["why"]=="script у назві"][0]["code"]
+    page.goto(BASE+"#S="+bad); page.wait_for_timeout(400)
+    check("пошкоджена" in page.text_content("#msg") and not page.is_visible("#statsOffer"), "bad stats link -> message, no offer")
     # keytest
     page.goto(BASE+"keytest.html"); page.click("#field"); page.keyboard.press("KeyQ")
     check(page.eval_on_selector("#log tbody", "t=>t.rows.length")>=2, "keytest logs events")

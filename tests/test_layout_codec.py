@@ -57,3 +57,55 @@ def test_cli_prints_url(capsys):
     url = capsys.readouterr().out.strip()
     assert url.startswith("http://localhost:8000/#L=")
     assert codec.decode(url.split("#L=")[1])["b"][0] == "ю"
+
+
+@pytest.mark.parametrize("item", VECTORS["stats_good"], ids=lambda i: i["payload"]["n"])
+def test_stats_vectors_roundtrip(item):
+    assert codec.encode_stats(item["payload"]) == item["code"]
+    assert codec.decode_stats(item["code"]) == item["payload"]
+
+
+@pytest.mark.parametrize("item", VECTORS["stats_bad"], ids=lambda i: i["why"])
+def test_stats_bad_vectors_rejected(item):
+    with pytest.raises(codec.CodecError):
+        codec.decode_stats(item["code"])
+
+
+def test_stats_payload_rounds_and_drops_zero_and_foreign():
+    p = codec.stats_payload({"а": {"hits": 1, "misses": 0, "ms": 10.6, "timed": 1},
+                             "б": {"hits": 0, "misses": 0, "ms": 0, "timed": 0}, "q": {"hits": 5}}, "00000000", "X")
+    assert p["s"] == {"а": [1, 0, 11, 1]}
+    assert codec.stats_records(p) == {"а": {"hits": 1, "misses": 0, "ms": 11, "timed": 1}}
+
+
+def test_parse_pasted_link_code_and_garbage():
+    layout = VECTORS["good"][0]["code"]
+    stats = VECTORS["stats_good"][0]["code"]
+    both = codec.parse_pasted(f"https://x/#L={layout}&S={stats}")
+    assert both["layout"]["n"] and both["stats"]["n"] == "Комп'ютер"
+    assert codec.parse_pasted(stats)["stats"] and codec.parse_pasted(stats)["layout"] is None
+    assert codec.parse_pasted(layout)["layout"] and codec.parse_pasted(layout)["stats"] is None
+    for bad in ("", "https://x/#foo=1", "!!!"):
+        with pytest.raises(codec.CodecError):
+            codec.parse_pasted(bad)
+
+
+def test_imported_stats_replace_not_double(tmp_path, monkeypatch):
+    """Перенесення з того самого пристрою вдруге замінює, не додає; combined = свої + чужі."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    rec = {"hits": 10, "misses": 2, "ms": 100, "timed": 5}
+    trainer.save_imported("generic_105_alpha", "aaaaaaaa", "Телефон", {"а": rec})
+    trainer.save_imported("generic_105_alpha", "aaaaaaaa", "Телефон", {"а": rec})
+    imported = trainer.load_imported("generic_105_alpha")
+    assert list(imported) == ["aaaaaaaa"]
+    total = trainer.combined_stats({"а": dict(rec)}, imported)
+    assert total["а"]["hits"] == 20
+    assert trainer.load_stats("generic_105_alpha") == {}          # свої не зачеплені
+    trainer.clear_imported("generic_105_alpha")
+    assert trainer.load_imported("generic_105_alpha") == {}
+
+
+def test_device_id_is_stable(tmp_path, monkeypatch):
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    first = trainer.device_id()
+    assert len(first) == 8 and trainer.device_id() == first

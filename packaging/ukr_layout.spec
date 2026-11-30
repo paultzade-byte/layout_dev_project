@@ -36,7 +36,7 @@ a = Analysis(
     [str(ROOT / "ukr_layout.py")],
     pathex=[str(ROOT), str(ROOT / "scripts" / "zmk")],
     datas=datas,
-    hiddenimports=["PIL._tkinter_finder"],
+    hiddenimports=["PIL._tkinter_finder", "qrcode.image.pil"],   # qrcode бере PIL-фабрику всередині функції
     excludes=["pytest", "playwright", "greenlet", "pyee", "pygments", "dotenv",
               "matplotlib", "scipy", "pandas", "IPython"],
     noarchive=False,

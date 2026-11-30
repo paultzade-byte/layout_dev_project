@@ -103,13 +103,6 @@ export function decode(code) {
   }
 }
 
-// код із фрагмента URL: "#L=..." -> рядок або null
-export function codeFromHash(hash) {
-  if (typeof hash !== "string" || hash.length > MAX_CODE + 3) return hash ? "" : null;
-  const m = /^#L=(.*)$/s.exec(hash);
-  return m ? m[1] : null;
-}
-
 function upper(ch) {
   const up = ch.toUpperCase();
   return [...up].length === 1 ? up : ch;
@@ -142,4 +135,102 @@ export function layoutId(payload) {
     h = Math.imul(h, 0x01000193) >>> 0;
   }
   return h.toString(16).padStart(8, "0");
+}
+
+// ---------------------------------------------------------------- статистика
+// {"v":1,"t":"s","d":"<пристрій 8 hex>","n":"<підпис>","s":{"а":[hits,misses,ms,timed],...}}
+// Кожен пристрій передає лише свої натискання; одержувач тримає їх окремо за `d` і замінює
+// при повторному імпорті — туди-назад нічого не подвоюється (як core/layout_codec.py).
+export const STATS_CHARS = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя',.";
+export const MAX_STATS_CODE = 4096;
+const MAX_COUNT = 1e9;
+const FIELDS = ["hits", "misses", "ms", "timed"];
+
+export function validateStats(data) {
+  const keys = isPlainObject(data) ? Object.keys(data).sort().join(",") : "";
+  if (keys !== "d,n,s,t,v" || data.t !== "s") throw new CodecError("це не код статистики");
+  if (data.v !== VERSION) throw new CodecError("код іншої версії — онови тренажер або десктоп");
+  if (typeof data.d !== "string" || !/^[0-9a-f]{8}$/.test(data.d)) throw new CodecError("биті дані пристрою");
+  const n = data.n;
+  if (typeof n !== "string" || [...n].length < 1 || [...n].length > MAX_NAME || !NAME_OK.test(n) || n !== n.trim()) {
+    throw new CodecError("назва пристрою некоректна");
+  }
+  const s = data.s;
+  if (!isPlainObject(s) || Object.keys(s).length > STATS_CHARS.length) throw new CodecError("биті лічильники");
+  for (const [ch, rec] of Object.entries(s)) {
+    if ([...ch].length !== 1 || !STATS_CHARS.includes(ch) || !Array.isArray(rec) || rec.length !== 4
+      || !rec.every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_COUNT)) {
+      throw new CodecError("биті лічильники");
+    }
+  }
+  return data;
+}
+
+// {літера: {hits, misses, ms, timed}} -> payload (лише літери STATS_CHARS, без нулів)
+export function statsPayload(stats, device, name) {
+  const s = {};
+  for (const ch of STATS_CHARS) {
+    const rec = stats[ch];
+    if (!rec) continue;
+    const vals = FIELDS.map((f) => Math.min(MAX_COUNT, Math.max(0, Math.round(rec[f] || 0))));
+    if (vals.some(Boolean)) s[ch] = vals;
+  }
+  return validateStats({ v: VERSION, t: "s", d: device, n: name, s });
+}
+
+export const statsRecords = (payload) => Object.fromEntries(Object.entries(payload.s)
+  .map(([ch, rec]) => [ch, Object.fromEntries(FIELDS.map((f, i) => [f, rec[i]]))]));
+
+export function encodeStats(payload) {
+  validateStats(payload);
+  const s = {};
+  for (const ch of STATS_CHARS) if (payload.s[ch]) s[ch] = payload.s[ch];
+  return toBase64Url(new TextEncoder().encode(JSON.stringify({ v: payload.v, t: "s", d: payload.d, n: payload.n, s })));
+}
+
+function unpack(code, limit) {
+  if (typeof code !== "string" || !code || code.length > limit) throw new CodecError("код порожній або задовгий");
+  if (!/^[A-Za-z0-9_-]+$/.test(code) || code.length % 4 === 1) throw new CodecError("код пошкоджений");
+  try {
+    const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (code.length % 4)) % 4));
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+  } catch { throw new CodecError("код пошкоджений"); }
+}
+
+const wrap = (fn) => {
+  try { return fn(); } catch (e) { return { ok: false, error: e instanceof CodecError ? e.message : "код пошкоджений" }; }
+};
+
+export const decodeStats = (code) => wrap(() => ({ ok: true, payload: validateStats(unpack(code, MAX_STATS_CODE)) }));
+
+// фрагмент "#L=…&S=…" (будь-яка з частин може бути відсутня) -> {L, S} рядки або null
+export function parseHash(hash) {
+  const out = { L: null, S: null };
+  if (typeof hash !== "string" || !hash.startsWith("#") || hash.length > MAX_CODE + MAX_STATS_CODE + 8) return out;
+  for (const part of hash.slice(1).split("&")) {
+    const at = part.indexOf("=");
+    const key = part.slice(0, at);
+    if (at > 0 && (key === "L" || key === "S")) out[key] = part.slice(at + 1);
+  }
+  return out;
+}
+
+// вставлене людиною: код розкладки, код статистики або посилання -> {ok, layout, stats} | {ok:false, error}
+export function parsePasted(text) {
+  return wrap(() => {
+    const t = String(text || "").trim();
+    let layout = null;
+    let stats = null;
+    if (t.includes("#")) {
+      const h = parseHash(t.slice(t.indexOf("#")));
+      if (h.L !== null) { const r = decode(h.L); if (!r.ok) throw new CodecError(r.error); layout = r.payload; }
+      if (h.S !== null) { const r = decodeStats(h.S); if (!r.ok) throw new CodecError(r.error); stats = r.payload; }
+    } else {
+      const data = unpack(t, MAX_STATS_CODE);
+      if (isPlainObject(data) && data.t === "s") stats = validateStats(data);
+      else layout = validate(data);
+    }
+    if (!layout && !stats) throw new CodecError("тут нема ні розкладки, ні статистики");
+    return { ok: true, layout, stats };
+  });
 }

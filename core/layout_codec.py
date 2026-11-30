@@ -93,25 +93,118 @@ def make_payload(chars: dict[int, str], geometry: dict, name: str = DEFAULT_NAME
 
 
 def encode(payload: dict) -> str:
-    raw = json.dumps(validate(payload), ensure_ascii=False, separators=(",", ":"))
-    return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
+    validate(payload)
+    return _pack({k: payload[k] for k in ("v", "n", "b", "g") if k in payload})
 
 
-def decode(code: str) -> dict:
-    if not isinstance(code, str) or not code or len(code) > MAX_CODE:
+def _unpack(code, limit: int):
+    """base64url -> розібраний JSON (ще не перевірений)."""
+    if not isinstance(code, str) or not code or len(code) > limit:
         raise CodecError("код порожній або задовгий")
     if not all(c.isascii() and (c.isalnum() or c in "-_") for c in code):
         raise CodecError("у коді зайві символи")
     try:
         raw = base64.urlsafe_b64decode(code + "=" * (-len(code) % 4))
-        data = json.loads(raw.decode("utf-8"))
+        return json.loads(raw.decode("utf-8"))
     except (binascii.Error, UnicodeDecodeError, ValueError) as error:
         raise CodecError("код пошкоджений") from error
-    return validate(data)
 
 
-def trainer_url(code: str, base: str = TRAINER_URL) -> str:
-    return f"{base}#L={code}"
+def _pack(data: dict) -> str:
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
+
+
+def decode(code: str) -> dict:
+    return validate(_unpack(code, MAX_CODE))
+
+
+# ----------------------------------------------------------------------
+# Статистика по літерах тренажера: телефон <-> десктоп (копіювати / вставити, або в посиланні #...&S=)
+# {"v":1,"t":"s","d":"<пристрій 8 hex>","n":"<підпис>","s":{"а":[hits,misses,ms,timed],...}}
+# Кожен пристрій передає лише СВОЇ натискання; одержувач тримає їх окремо за `d` і при
+# повторному імпорті замінює — тож ходіння туди-назад нічого не рахує двічі.
+# ----------------------------------------------------------------------
+STATS_CHARS = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя',."
+MAX_STATS_CODE = 4096
+MAX_COUNT = 10 ** 9
+
+
+def _check_device(device) -> str:
+    if not (isinstance(device, str) and len(device) == 8 and all(c in "0123456789abcdef" for c in device)):
+        raise CodecError("биті дані пристрою")
+    return device
+
+
+def validate_stats(data) -> dict:
+    if not isinstance(data, dict) or set(data) != {"v", "t", "d", "n", "s"} or data.get("t") != "s":
+        raise CodecError("це не код статистики")
+    if data["v"] != VERSION or type(data["v"]) is not int:
+        raise CodecError("код іншої версії — онови тренажер або десктоп")
+    _check_device(data["d"])
+    _check_name(data["n"])
+    stats = data["s"]
+    if not isinstance(stats, dict) or len(stats) > len(STATS_CHARS):
+        raise CodecError("биті лічильники")
+    for ch, rec in stats.items():
+        if ch not in STATS_CHARS or not isinstance(rec, list) or len(rec) != 4 or not all(
+                type(v) is int and 0 <= v <= MAX_COUNT for v in rec):
+            raise CodecError("биті лічильники")
+    return data
+
+
+def stats_payload(stats: dict, device: str, name: str) -> dict:
+    """{літера: {hits, misses, ms, timed}} (як у core/trainer) -> payload; лише літери STATS_CHARS."""
+    out = {}
+    for ch in STATS_CHARS:
+        rec = stats.get(ch)
+        if isinstance(rec, dict):
+            vals = [min(MAX_COUNT, max(0, int(round(rec.get(f, 0))))) for f in ("hits", "misses", "ms", "timed")]
+            if any(vals):
+                out[ch] = vals
+    return validate_stats({"v": VERSION, "t": "s", "d": device, "n": name, "s": out})
+
+
+def stats_records(payload: dict) -> dict:
+    """payload -> {літера: {hits, misses, ms, timed}}."""
+    return {ch: dict(zip(("hits", "misses", "ms", "timed"), rec)) for ch, rec in payload["s"].items()}
+
+
+def encode_stats(payload: dict) -> str:
+    validate_stats(payload)
+    ordered = {**payload, "s": {ch: payload["s"][ch] for ch in STATS_CHARS if ch in payload["s"]}}
+    return _pack({k: ordered[k] for k in ("v", "t", "d", "n", "s")})
+
+
+def decode_stats(code: str) -> dict:
+    return validate_stats(_unpack(code, MAX_STATS_CODE))
+
+
+def parse_pasted(text: str) -> dict:
+    """Вставлене людиною: код розкладки, код статистики або посилання з #L=…&S=… ->
+    {"layout": payload | None, "stats": payload | None}; нічого не підійшло -> CodecError."""
+    text = (text or "").strip()
+    found = {"layout": None, "stats": None}
+    if "#" in text:
+        for part in text.split("#", 1)[1].split("&"):
+            key, _, value = part.partition("=")
+            if key == "L":
+                found["layout"] = decode(value)
+            elif key == "S":
+                found["stats"] = decode_stats(value)
+    else:
+        data = _unpack(text, MAX_STATS_CODE)
+        if isinstance(data, dict) and data.get("t") == "s":
+            found["stats"] = validate_stats(data)
+        else:
+            found["layout"] = validate(data)
+    if not found["layout"] and not found["stats"]:
+        raise CodecError("у посиланні нема ні розкладки, ні статистики")
+    return found
+
+
+def trainer_url(code: str, base: str = TRAINER_URL, stats_code: str | None = None) -> str:
+    return f"{base}#L={code}" + (f"&S={stats_code}" if stats_code else "")
 
 
 def main(argv=None) -> int:

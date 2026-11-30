@@ -661,3 +661,50 @@ def test_new_line_shows_last_result_and_forgives_trailing_space(tmp_path, monkey
         tw.close()
     finally:
         root.destroy()
+
+
+@needs_display
+def test_phone_window_qr_url_and_stats_import(tmp_path, monkeypatch):
+    """«Телефон»: QR з розкладкою (і статистикою), вставка коду з телефона — окремо від своїх,
+    повторна вставка не подвоює; Corne — посилання без розкладки."""
+    import tkinter as tk
+    from core import layout_codec as codec, trainer
+    from uiux import app as A, phone
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        tw.stats = {"а": {"hits": 30, "misses": 3, "ms": 4000, "timed": 20}}
+        pw = phone.open_phone(tw)
+        root.update()
+        assert pw.qr.cget("image"), "QR не намальовано"
+        found = codec.parse_pasted(pw.url_text)
+        assert found["layout"]["b"] == [tw.chars[p["id"]] for k in codec.KEYS
+                                        for p in tw.geometry["positions"] if p.get("key") == k]
+        assert found["stats"]["s"]["а"] == [30, 3, 4000, 20]
+        pw.with_stats.set(False)
+        pw._refresh()
+        assert "&S=" not in pw.url_text
+        # з телефона
+        code = codec.encode_stats(codec.stats_payload({"б": {"hits": 50, "misses": 10, "ms": 0, "timed": 0}},
+                                                      "abcdef01", "Телефон"))
+        for _ in range(2):
+            pw.entry.insert(0, code)
+            pw._import()
+        imported = trainer.load_imported("generic_105_alpha")
+        assert imported["abcdef01"]["s"]["б"]["hits"] == 50
+        assert trainer.combined_stats(tw.stats, tw.imported)["б"]["hits"] == 50     # не 100
+        assert "б" not in trainer.load_stats("generic_105_alpha")                     # свої окремо
+        pw.entry.insert(0, "сміття")
+        pw._import()                                                                   # без винятку
+        pw.close()
+        tw.close()
+        tw.geometry, tw.geometry_name = geometry_config("corne_42"), "corne_42"
+        url, has_layout = phone.phone_url(tw, True)
+        assert not has_layout and "#S=" in url and "#L=" not in url
+    finally:
+        root.destroy()

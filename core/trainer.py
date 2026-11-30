@@ -380,6 +380,11 @@ def load_stats(geometry_name: str) -> dict:
     except (OSError, ValueError):
         return {}
     stats = data.get(geometry_name, {}) if isinstance(data, dict) else {}
+    return _clean(stats)
+
+
+def _clean(stats) -> dict:
+    """Лише {літера: {hits, misses, ms, timed}} зі скінченних чисел ≥ 0."""
     if not isinstance(stats, dict):
         return {}
     out = {}
@@ -404,6 +409,76 @@ def save_stats(geometry_name: str, stats: dict) -> None:
         _stats_path().write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     except OSError:
         pass
+
+
+IMPORTED_FILE = "trainer_stats_imported.json"   # статистика з інших пристроїв (веб-тренажер)
+
+
+def device_id() -> str:
+    """Випадковий ідентифікатор цього комп'ютера (settings.json) — щоб телефон тримав його
+    натискання окремо і повторне перенесення їх не подвоювало."""
+    import secrets
+    from config import settings
+    dev = settings.load().get("device_id")
+    if not (isinstance(dev, str) and len(dev) == 8 and all(c in "0123456789abcdef" for c in dev)):
+        dev = secrets.token_hex(4)
+        settings.save(device_id=dev)
+    return dev
+
+
+def load_imported(geometry_name: str) -> dict:
+    """{пристрій: {"n": підпис, "s": {літера: запис}}} — отримане з інших пристроїв для геометрії."""
+    try:
+        data = json.loads((user_data_dir() / IMPORTED_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    devices = data.get(geometry_name) if isinstance(data, dict) else None
+    out = {}
+    for dev, item in (devices or {}).items() if isinstance(devices, dict) else ():
+        if isinstance(item, dict) and isinstance(item.get("n"), str) and isinstance(item.get("s"), dict):
+            out[dev] = {"n": item["n"], "s": _clean(item["s"])}
+    return out
+
+
+def save_imported(geometry_name: str, device: str, name: str, stats: dict) -> None:
+    """Статистика пристрою device для геометрії — ЗАМІНЮЄ попередню з того ж пристрою."""
+    path = user_data_dir() / IMPORTED_FILE
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data = data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        data = {}
+    devices = data.get(geometry_name) if isinstance(data.get(geometry_name), dict) else {}
+    devices[device] = {"n": name, "s": stats}
+    data[geometry_name] = devices
+    try:
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def clear_imported(geometry_name: str) -> None:
+    path = user_data_dir() / IMPORTED_FILE
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if isinstance(data, dict) and data.pop(geometry_name, None) is not None:
+        try:
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def combined_stats(own: dict, imported: dict) -> dict:
+    """Свої + з усіх інших пристроїв (для «слабких літер»); на диск не пишеться."""
+    out = {ch: dict(rec) for ch, rec in own.items()}
+    for item in imported.values():
+        for ch, rec in item["s"].items():
+            acc = out.setdefault(ch, {f: 0 for f in STAT_FIELDS})
+            for f in STAT_FIELDS:
+                acc[f] += rec.get(f, 0)
+    return out
 
 
 def merge_stats(stats: dict, session: "Session") -> dict:

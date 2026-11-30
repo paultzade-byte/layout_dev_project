@@ -26,10 +26,14 @@
 
 <section id="banner" class="banner" hidden>
   <p id="bannerText"></p>
-  <div class="buttons">
+  <div id="layoutButtons" class="buttons">
     <button id="keepTest" type="button" class="primary">Зберегти</button>
     <button id="backDefault" type="button">До своєї</button>
     <button id="copyCode" type="button">Код</button>
+  </div>
+  <div id="statsOffer" class="offer" hidden>
+    <p id="statsOfferText"></p>
+    <button id="takeStats" type="button" class="primary">Взяти статистику</button>
   </div>
   <p id="pwaHint" class="hint" hidden>Тренажер на домашньому екрані має окреме сховище: «Код» → встав там у «⚙».</p>
 </section>
@@ -123,7 +127,7 @@
       <button id="resetLayout" type="button">Стандартна</button>
     </div>
     <input id="codeOut" type="text" readonly hidden aria-label="Код розкладки">
-    <label for="pasteCode">Вставити код або посилання з десктопної апки:</label>
+    <label for="pasteCode">Вставити код розкладки чи статистики або посилання з десктопної апки:</label>
     <div class="paste">
       <input id="pasteCode" type="text" maxlength="2200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="eyJ2Ijox…">
       <button id="applyCode" type="button" class="primary">Застосувати</button>
@@ -133,7 +137,12 @@
   <fieldset>
     <legend>Статистика літер (цей пристрій)</legend>
     <p id="weak" class="weak"></p>
-    <button id="resetStats" type="button">Стерти статистику</button>
+    <p id="sources" class="hint"></p>
+    <div class="buttons">
+      <button id="copyStats" type="button">Скопіювати статистику</button>
+      <button id="resetStats" type="button">Стерти статистику</button>
+    </div>
+    <p class="hint">На комп'ютер: «Скопіювати статистику», перешли собі й встав у десктопній апці (Тренування → Телефон). Код статистики з комп'ютера встав у поле «Вставити код» вище.</p>
   </fieldset>
 
   <fieldset class="about">

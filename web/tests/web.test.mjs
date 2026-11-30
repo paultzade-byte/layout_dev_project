@@ -5,7 +5,10 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { KEYS, decode, encode, keymap, codeFromHash, layoutId, CODE_TO_XKB } from "../js/codec.js";
+import {
+  KEYS, decode, encode, keymap, parseHash, parsePasted, layoutId, CODE_TO_XKB,
+  encodeStats, decodeStats, statsPayload, statsRecords,
+} from "../js/codec.js";
 import { quoteText, quoteWords, searchQuotes, textChunks, normalize } from "../js/text.js";
 import { Translator, asIs, BY_CHAR } from "../js/input.js";
 import {
@@ -51,11 +54,42 @@ test("keymap (Shift / AltGr) matches core/export.keymap", () => {
   assert.deepEqual(keymap(V.good[0].payload), V.keymap);
 });
 
-test("hash parsing", () => {
-  assert.equal(codeFromHash(""), null);
-  assert.equal(codeFromHash("#x"), null);
-  assert.equal(codeFromHash("#L=abc"), "abc");
-  assert.equal(codeFromHash("#L=" + "A".repeat(5000)), "");
+test("hash parsing: L and S in any order, junk ignored", () => {
+  assert.deepEqual(parseHash(""), { L: null, S: null });
+  assert.deepEqual(parseHash("#x"), { L: null, S: null });
+  assert.deepEqual(parseHash("#L=abc"), { L: "abc", S: null });
+  assert.deepEqual(parseHash("#S=q&L=w&z=1"), { L: "w", S: "q" });
+  assert.deepEqual(parseHash("#L=" + "A".repeat(9000)), { L: null, S: null });
+});
+
+test("stats vectors: byte-for-byte with Python", () => {
+  for (const { payload, code } of V.stats_good) {
+    assert.equal(encodeStats(payload), code);
+    const r = decodeStats(code);
+    assert.ok(r.ok, r.error);
+    assert.deepEqual(r.payload, payload);
+  }
+});
+
+test("stats bad vectors rejected", () => {
+  for (const { why, code } of V.stats_bad) assert.equal(decodeStats(code).ok, false, why);
+});
+
+test("stats payload from local records", () => {
+  const p = statsPayload({ а: { hits: 1, misses: 0, ms: 10.6, timed: 1 }, б: { hits: 0, misses: 0, ms: 0, timed: 0 },
+    q: { hits: 5, misses: 0, ms: 0, timed: 0 } }, "00000000", "X");
+  assert.deepEqual(p.s, { а: [1, 0, 11, 1] });
+  assert.deepEqual(statsRecords(p), { а: { hits: 1, misses: 0, ms: 11, timed: 1 } });
+});
+
+test("pasted: link with both, bare codes, garbage", () => {
+  const layout = V.good[0].code;
+  const stats = V.stats_good[0].code;
+  const both = parsePasted(`https://x/#L=${layout}&S=${stats}`);
+  assert.ok(both.ok && both.layout && both.stats);
+  assert.ok(parsePasted(stats).stats && !parsePasted(stats).layout);
+  assert.ok(parsePasted(layout).layout && !parsePasted(layout).stats);
+  for (const bad of ["", "https://x/#foo=1", "!!!", `https://x/#L=${layout}&S=AAAA`]) assert.equal(parsePasted(bad).ok, false, bad);
 });
 
 test("layoutId: stable, differs by content", () => {
