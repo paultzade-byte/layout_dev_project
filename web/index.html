@@ -65,8 +65,11 @@
 </section>
 
 <section id="classicRow" class="row-ctl" hidden>
-  <input id="search" type="search" placeholder="Пошук цитати: слово, автор, твір" autocomplete="off" maxlength="80">
-  <ul id="results" class="results"></ul>
+  <div class="search-box">
+    <input id="search" type="search" placeholder="Пошук цитати: слово, автор, твір" autocomplete="off" maxlength="80" aria-controls="results" aria-expanded="false">
+    <button id="searchClear" type="button" class="clear" aria-label="Очистити пошук" title="Очистити" hidden>✕</button>
+  </div>
+  <ul id="results" class="results" hidden></ul>
 </section>
 
 <details id="ownRow" class="row-ctl" hidden>
