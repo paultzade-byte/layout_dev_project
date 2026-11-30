@@ -3,11 +3,15 @@
 Підтримує те, чим апка користується з tk.Button: command, text, font, bg, fg,
 activebackground, disabledforeground, padx, pady, state; config()/cget()/["state"].
 outline — колір рамки (2 px; None — без рамки), вимкнена кнопка — рамка disabledforeground.
+Клавіатура — uiux.keynav (Tab / стрілки / Enter); у фокусі — світла рамка FOCUS.
 """
 
 import tkinter as tk
 
-from uiux.theme import px
+from uiux.keynav import KeyNav
+from uiux.theme import TEXT, px
+
+FOCUS = TEXT                # рамка кнопки у фокусі клавіатури
 
 _OWN = ("text", "command", "font", "bg", "fg", "activebackground", "disabledforeground",
         "padx", "pady", "state", "radius", "outline")
@@ -18,7 +22,7 @@ def _rounded(x1, y1, x2, y2, r):
             x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
 
 
-class RoundButton(tk.Canvas):
+class RoundButton(KeyNav, tk.Canvas):
     def __init__(self, parent, text="", command=None, font=("TkDefaultFont", 10), bg="#2c313c",
                  fg="#ffffff", activebackground=None, disabledforeground="#888888",
                  padx=16, pady=6, radius=8, parent_bg=None, outline=None):
@@ -31,7 +35,14 @@ class RoundButton(tk.Canvas):
         self.bind("<Enter>", lambda e: self._set_hover(True))
         self.bind("<Leave>", lambda e: self._set_hover(False))
         self.bind("<ButtonRelease-1>", self._click)
+        self._keynav_init()
         self._draw()
+
+    def _enabled(self):
+        return self._o["state"] == "normal" and bool(self._o["command"])
+
+    def _invoke(self):
+        self._o["command"]()
 
     def _set_hover(self, on):
         self._hover = on
@@ -51,9 +62,10 @@ class RoundButton(tk.Canvas):
         super().configure(width=w, height=h)
         self.delete("all")
         normal = o["state"] == "normal"
-        fill = o["activebackground"] if (self._hover and normal) else o["bg"]
-        if o["outline"]:
-            line = o["outline"] if normal else o["disabledforeground"]
+        fill = o["activebackground"] if ((self._hover or getattr(self, "_focused", False)) and normal) else o["bg"]
+        focused = getattr(self, "_focused", False) and normal
+        if o["outline"] or focused:
+            line = FOCUS if focused else o["outline"] if normal else o["disabledforeground"]
             b = px(2)
             self.create_polygon(_rounded(b / 2, b / 2, w - b / 2, h - b / 2, min(px(o["radius"]), h // 2)),
                                 smooth=True, fill=fill, outline=line, width=b)

@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import draw_layers as dl  # noqa: E402
 from studio import keycode_name  # noqa: E402
 
-ORDER = ["GRAPH", "CYR", "GRAPH_ALT", "CYR_S", "DIGITS", "SYMBOL", "FN", "FN_C"]
+ORDER = ["GRAPH", "CYR", "GRAPH_ALT", "CYR_S", "DIGITS", "SYMBOL", "FN", "FN_C", "KAOMOJI"]
 ABOUT = {
     "GRAPH": "База, латиниця.",
     "CYR": "База, кирилиця (розкладка з оптимізатора).",
@@ -28,6 +28,8 @@ ABOUT = {
     "SYMBOL": "Пунктуація. Спільний: де кирилиця друкує інше, воно показане в кутку.",
     "FN": "Медіа, F-клавіші, мишка, мова, Bluetooth.",
     "FN_C": "Умовний: вмикається сам, коли CYR + FN. Перекриває FN у кирилиці.",
+    "KAOMOJI": "Текстові смайлики: ⌫ + ⇥ разом (лівий тхамб, лише на GRAPH) вмикає шар на одне "
+               "натискання. Друкує через Ctrl+Shift+U, тож мова ОС має бути латиниця.",
 }
 LANG = {"GRAPH": "us", "GRAPH_ALT": "us", "CYR": "ua", "CYR_S": "ua"}
 ROWS = [list(range(0, 6)) + [None] + list(range(7, 13)),
@@ -38,6 +40,24 @@ FINGER_L = ["зовн. мізинець", "мізинець", "безіменн�
 ROW_NAME = ["верхній ряд", "домашній ряд", "нижній ряд"]
 THUMB_NAME = {42: "лівий зовн. тхамб", 43: "лівий середній тхамб", 44: "лівий внутр. тхамб",
               45: "правий внутр. тхамб", 46: "правий середній тхамб", 47: "правий зовн. тхамб"}
+# Тексти смайликів шару KAOMOJI: display-name макроса = "km: <ім'я>" (лише ASCII —
+# Zephyr не збирає Unicode у display-name), текст — у генераторі в репо прошивки.
+KAOMOJI_GEN = os.path.expanduser("~/Documents/zmk-eyelash_corne/scripts")
+
+
+def _kaomoji():
+    try:
+        sys.path.insert(0, KAOMOJI_GEN)
+        import gen_kaomoji as g
+        return {e[0]: e[1] for e in g.TOP + g.HOME + g.BOTTOM + g.THUMBS if e}
+    except ImportError:
+        return {}
+    finally:
+        if KAOMOJI_GEN in sys.path:
+            sys.path.remove(KAOMOJI_GEN)
+
+
+KAOMOJI = _kaomoji()
 MODS = {"LSHFT": "Shift", "RSHFT": "Shift", "LCTRL": "Ctrl", "RCTRL": "Ctrl", "LALT": "Alt",
         "RALT": "AltGr", "LGUI": "Win/Cmd", "RGUI": "Win/Cmd"}
 
@@ -74,6 +94,8 @@ def key(b, lang):
     L = dl.lname.get(p1)
     if n in ("Key Press", "No Repeat"):  # No Repeat = &nr, літера без автоповтору
         return dict(tap=lab(p1, lang), kind="key")
+    if n.startswith("km: "):  # макрос-смайлик з gen_kaomoji.py (репо прошивки)
+        return dict(tap=KAOMOJI.get(n[4:], n[4:]), kind="key emo")
     if n == "Transparent":
         return dict(tap="", kind="trans")
     if n == "None":
@@ -98,7 +120,7 @@ def key(b, lang):
         return dict(tap="Esc", hold="FN", kind="lt", layer="FN")
     if n == "Underglow":
         return dict(tap=dl.RGB_LABELS.get(p1, f"RGB{p1}"), kind="key")
-    simple = {"Colon/Semi": ": ⇧;", "Lang CYR": "→ КИР", "Lang LAT": "→ LAT",
+    simple = {"Colon/Semi": ": ⇧;", "ua_comma_dot": ", ⇧.", "Lang CYR": "→ КИР", "Lang LAT": "→ LAT",
               "Lang Toggle": "мова ⇄", "Underglow": "RGB", "Caps Word": "CapsWord",
               "Bootloader": "Boot", "Reset": "Reset", "Key Repeat": "Repeat"}
     if n in simple:
@@ -185,19 +207,19 @@ CSS = """
   --bg: #f4f5f7; --panel: #ffffff; --fg: #1c2230; --muted: #626b7d; --line: #d8dce4;
   --key: #ffffff; --key-edge: #c9ced8; --faint: #b7bdc9; --mark: #d9480f;
   --l-graph: #3b6fd8; --l-cyr: #c2410c; --l-graph-alt: #0f8a7e; --l-cyr-s: #b45309;
-  --l-digits: #7c3aed; --l-symbol: #be185d; --l-fn: #4b5563; --l-fn-c: #6b7280;
+  --l-digits: #7c3aed; --l-symbol: #be185d; --l-fn: #4b5563; --l-fn-c: #6b7280; --l-kaomoji: #a16207;
   --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #11141a; --panel: #181c24; --fg: #e4e8f0; --muted: #9aa3b5; --line: #2a303c;
   --key: #1f2430; --key-edge: #343b4a; --faint: #4a5263; --mark: #ff8a4c;
   --l-graph: #7ea2ff; --l-cyr: #ff9a6b; --l-graph-alt: #4fd1c0; --l-cyr-s: #f6b45a;
-  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; color-scheme: dark } }
+  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; --l-kaomoji: #facc15; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #11141a; --panel: #181c24; --fg: #e4e8f0; --muted: #9aa3b5; --line: #2a303c;
   --key: #1f2430; --key-edge: #343b4a; --faint: #4a5263; --mark: #ff8a4c;
   --l-graph: #7ea2ff; --l-cyr: #ff9a6b; --l-graph-alt: #4fd1c0; --l-cyr-s: #f6b45a;
-  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; color-scheme: dark }
+  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; --l-kaomoji: #facc15; color-scheme: dark }
 body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.5;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 main { max-width: 980px; margin: 0 auto; padding-block: 28px 64px; display: grid; gap: 22px; }
@@ -239,10 +261,10 @@ nav a:focus-visible { outline: 2px solid var(--l-graph); outline-offset: 2px; }
 .none { background: transparent; border-color: transparent; }
 .none::after { content: ""; width: 30%; height: 1px; background: var(--line); }
 .alt { position: absolute; top: 2px; right: 4px; font-size: .72rem; color: var(--l-cyr); }
-.mark { outline: 2px dashed var(--mark); outline-offset: 1px; }
 .flag { position: absolute; bottom: 2px; left: 4px; font: 600 .55rem var(--mono); color: var(--mark); text-transform: uppercase; }
 .legend .alt { position: static; }
 .pad { visibility: hidden; }
+.emo .tap { font-size: .68rem; line-height: 1.15; }
 footer { color: var(--muted); font-size: .82rem; }
 .variants .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .variants input { position: absolute; opacity: 0; pointer-events: none; }
@@ -261,14 +283,16 @@ def variants_html(variants, d):
     if not variants:
         return ""
     import json
-    cyr = []
+    cyr, dumps = [], []
     for code, about, score, path in variants:
         raw = json.load(open(path, encoding="utf-8"))
+        dumps.append(raw)
         cyr.append(next(l for l in raw["layers"] if l["name"] == "CYR")["bindings"])
     first = cyr[0]
     inputs, labels, panels, css = [], [], [], []
     for n, ((code, about, score, path), bb) in enumerate(zip(variants, cyr)):
         vid = f"v-{n}"
+        dl.use(dumps[n])  # id behavior і шарів — свої в кожного дампу (прошивки різні)
         diff = {i for i, b in enumerate(bb) if list(b) != list(first[i])} if n else set()
         rows = []
         for row in ROWS:
@@ -288,6 +312,7 @@ def variants_html(variants, d):
         css.append(f'#{vid}:checked ~ .panels #p-{n} {{ display: grid; }}'
                    f'#{vid}:checked ~ .tabs label[for="{vid}"] {{ border-color: var(--lc); background: var(--panel); box-shadow: inset 0 -2px 0 var(--lc); }}'
                    f'#{vid}:focus-visible ~ .tabs label[for="{vid}"] {{ outline: 2px solid var(--lc); outline-offset: 2px; }}')
+    dl.use(d)  # назад до основного дампу
     return f'''<style>{"".join(css)}</style>
 <section class="layer variants" id="variants" style="--lc: var(--l-cyr)">
   <header><h2><span class="dot"></span>Розкладки CYR</h2><p>Варіанти кириличного шару для порівняння. Щоб повернутись на якийсь, скажи Claude його літеру.</p></header>
