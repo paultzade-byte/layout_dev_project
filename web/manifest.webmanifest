@@ -3,7 +3,6 @@
   "short_name": "Тренажер",
   "description": "Тренажер друку для оптимізованої української розкладки. Офлайн, без акаунтів.",
   "lang": "uk",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#12171d",

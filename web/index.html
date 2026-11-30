@@ -35,7 +35,13 @@
     <p id="statsOfferText"></p>
     <button id="takeStats" type="button" class="primary">Взяти статистику</button>
   </div>
-  <p id="pwaHint" class="hint" hidden>Тренажер на домашньому екрані має окреме сховище: «Код» → встав там у «⚙».</p>
+  <div id="pickBoard" class="offer" hidden>
+    <p>Яка в тебе клавіатура?</p>
+    <button id="pickAnsi" type="button">Звичайна</button>
+    <button id="pickCorne" type="button">Corne</button>
+    <button id="pickCode" type="button">Вставити код</button>
+  </div>
+  <p id="pwaHint" class="hint" hidden>Для тренажера на домашньому екрані: «Зберегти», потім Поділитися → На початковий екран — розкладка поїде з адресою.</p>
 </section>
 
 <nav class="modes" aria-label="Режим">
@@ -127,7 +133,8 @@
     <legend>Розкладка: <span id="layoutName2"></span></legend>
     <div class="buttons">
       <button id="copyCode2" type="button">Скопіювати код</button>
-      <button id="resetLayout" type="button">Стандартна</button>
+      <button id="resetLayout" type="button">Стандартна звичайна</button>
+      <button id="resetCorne" type="button">Стандартна Corne</button>
     </div>
     <input id="codeOut" type="text" readonly hidden aria-label="Код розкладки">
     <label for="pasteCode">Вставити код розкладки чи статистики або посилання з десктопної апки:</label>
@@ -151,7 +158,7 @@
   <fieldset class="about">
     <legend>Про тренажер</legend>
     <p>Без акаунтів, cookies і аналітики. Сторінка нічого не надсилає: налаштування і статистика лежать лише в цьому браузері. Розкладку з посилання видно тільки у фрагменті адреси (після #), а його браузер на сервер не передає.</p>
-    <p>Після першого відкриття працює без інтернету. На iPhone додай на домашній екран (Поділитися → На початковий екран), тоді Safari не стиратиме дані.</p>
+    <p>Після першого відкриття працює без інтернету. На iPhone додай на домашній екран (Поділитися → На початковий екран), тоді Safari не стиратиме дані. Додавай зі сторінки з потрібною розкладкою: вона в адресі й поїде разом з іконкою.</p>
     <p><a href="./keytest.html">Перевірка клавіатури</a>: що шле твоя клавіатура (для діагностики).</p>
   </fieldset>
 </section>
