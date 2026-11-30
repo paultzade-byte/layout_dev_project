@@ -33,6 +33,7 @@ def test_levels_start_from_home_row_and_reach_all(name):
     last = T.letters_at(order, T.level_count(order) - 1)
     assert len(last) == len(order) == len(set(order)) and "'" in order
     assert len(T.letters_at(order, 1)) == len(home) + T.STEP
+    assert "ґ" in order and set(order) >= set(T.ALPHABET)   # ґ: AltGr (звичайна) / CYR_S (Corne)
 
 
 def test_lines_use_only_unlocked_letters_and_focus():

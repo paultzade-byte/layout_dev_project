@@ -90,6 +90,18 @@ def validate(data) -> dict:
     return data
 
 
+def altgr_map(chars: dict[int, str], geometry: dict) -> dict[str, str]:
+    """AltGr-символи розкладки {літера: символ}: `altgr` геометрії (прив'язані до літер, звичайна
+    клавіатура) + `altgr_positions` (прив'язані до позиції, Corne: ґ на шарі CYR_S прошивки лежить
+    на фіксованій клавіші, хоч яка літера там у CYR)."""
+    out = dict(geometry.get("altgr", {}))
+    for pid, value in geometry.get("altgr_positions", {}).items():
+        ch = chars.get(int(pid))
+        if ch:
+            out[ch] = value
+    return out
+
+
 def make_payload(chars: dict[int, str], geometry: dict, name: str = DEFAULT_NAME,
                  geometry_name: str | None = None) -> dict:
     """{position_id: символ} + геометрія -> payload. geometry_name "corne_42" — код Corne (з k),
@@ -99,7 +111,7 @@ def make_payload(chars: dict[int, str], geometry: dict, name: str = DEFAULT_NAME
         if not all(base):
             raise CodecError("на Corne є порожні клавіші — код лише для повної розкладки")
         payload = {"v": VERSION, "n": name, "k": geometry_name, "b": base}
-        altgr = {ch: v for ch, v in geometry.get("altgr", {}).items() if ch in base}
+        altgr = {ch: v for ch, v in altgr_map(chars, geometry).items() if ch in base}
         if altgr:
             payload["g"] = altgr
         return validate(payload)
@@ -108,7 +120,7 @@ def make_payload(chars: dict[int, str], geometry: dict, name: str = DEFAULT_NAME
     if missing:
         raise CodecError(f"геометрія без клавіш {missing[:3]} — код лише для звичайної клавіатури")
     base = [by_key[k] for k in KEYS]
-    altgr = {ch: v for ch, v in geometry.get("altgr", {}).items() if ch in base}
+    altgr = {ch: v for ch, v in altgr_map(chars, geometry).items() if ch in base}
     payload = {"v": VERSION, "n": name, "b": base}
     if altgr:
         payload["g"] = altgr

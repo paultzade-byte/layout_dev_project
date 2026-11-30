@@ -75,9 +75,23 @@ def test_corne_make_payload_roundtrip():
     payload = codec.make_payload(chars, geometry_config("corne_42"), "Corne", "corne_42")
     assert payload["k"] == "corne_42" and payload["b"] == [chars[i] for i in codec.CORNE_IDS]
     code = codec.encode(payload)
-    assert list(codec._unpack(code, codec.MAX_CODE)) == ["v", "n", "k", "b"]       # порядок полів
+    assert list(codec._unpack(code, codec.MAX_CODE)) == ["v", "n", "k", "b", "g"]  # порядок полів
     assert codec.decode(code) == payload
     assert any(item["payload"] == payload for item in VECTORS["good"])
+
+
+def test_corne_g_letter_follows_position():
+    """ґ на Corne прив'язана до позиції (шар CYR_S прошивки, id 10): у коді — AltGr тієї літери,
+    що стоїть на id 10, хоч би яку туди поставив оптимізатор."""
+    from config.main_config import geometry_config, start_layout
+    geometry = geometry_config("corne_42")
+    assert geometry["altgr_positions"] == {"10": "ґ"}
+    chars = {k.position_id: k.char for k in start_layout("corne_42").keys}
+    assert codec.make_payload(chars, geometry, "Corne", "corne_42")["g"] == {chars[10]: "ґ"}
+    chars[10], chars[0] = chars[0], chars[10]
+    assert codec.make_payload(chars, geometry, "Corne", "corne_42")["g"] == {chars[10]: "ґ"}
+    assert codec.altgr_map(chars, geometry_config("generic_105_alpha")) == geometry_config(
+        "generic_105_alpha")["altgr"]                     # звичайна — без змін
     del chars[39]
     with pytest.raises(codec.CodecError):
         codec.make_payload(chars, geometry_config("corne_42"), "Corne", "corne_42")
