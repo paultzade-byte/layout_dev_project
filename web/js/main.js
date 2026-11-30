@@ -307,6 +307,7 @@ function newLine(fresh = false, nav = null) {
     }
   }
   S.session = new Session(text);
+  reserveStage(text);
   renderText();
   renderMeta();
   renderBoardHighlight();
@@ -372,12 +373,110 @@ function renderText() {
   });
   box.replaceChildren(frag);
   box.style.fontSize = `${SIZES[S.settings.size]}px`;
+  reserveStage();
+  scrollText();
   if (!s.text.length) {
     const p = document.createElement("span");
     p.className = "empty";
     p.textContent = S.settings.mode === "own" ? "Встав свій текст нижче й натисни «Тренувати»." : "Тексту нема.";
     box.replaceChildren(p);
   }
+}
+
+// ---------------------------------------------------------------- сталі розміри
+// Дошка під текстом не має стрибати ні під час друку, ні між рядками. Висоту тексту вправи й
+// підпису резервуємо під найдовший текст режиму (міряє невидима «лінійка» тієї ж ширини й шрифту),
+// резерв — min-height рамки #stage, порожнеча — над «Торкнись тексту». Текст вищий за TEXT_LINES
+// рядків не розтягує рамку, а прокручується в ній за курсором. Для «Слів» рядки випадкові — міряємо
+// зразки на поточному й верхньому рівні; резерв лише росте, поки не зміниться режим, ширина чи вигляд.
+const TEXT_LINES = 6;
+const reserve = { key: "", stageKey: "", text: 0, source: 0, line: 0, cap: 0, chunks: null, chunksGen: 0 };
+let ruler = null;
+
+function measure(cls, fontSize, width, texts) {
+  if (!ruler) {
+    ruler = document.createElement("div");
+    ruler.setAttribute("aria-hidden", "true");
+    document.body.appendChild(ruler);
+  }
+  ruler.className = `ruler ${cls}`;
+  ruler.style.width = `${width}px`;
+  ruler.style.fontSize = fontSize;
+  let max = 0;
+  for (const t of texts) {
+    ruler.textContent = t;
+    max = Math.max(max, ruler.getBoundingClientRect().height);
+  }
+  ruler.textContent = "";
+  return max;
+}
+
+function wordSamples() {
+  const out = [];
+  for (const lv of new Set([S.settings.level, levelCount(S.order) - 1])) {
+    const letters = lettersAt(S.order, lv);
+    const focus = lv > 0 ? letters[letters.length - 1] : null;
+    for (let i = 0; i < 30; i++) out.push(S.ws.line(letters, focus, LINE_CHARS));
+  }
+  return out;
+}
+
+function stageTexts() {
+  const m = S.settings.mode;
+  if (m === "classic") return { texts: quotePool().map(textOfQuote), sources: quotePool().map(quoteSource) };
+  if (m === "own") {
+    const n = S.chunks.length;
+    return { texts: [...S.chunks].sort((a, b) => b.length - a.length).slice(0, 40), sources: [`Уривок ${n} з ${n}`] };
+  }
+  return { texts: wordSamples(), sources: [""] };
+}
+
+// text — щойно вибраний текст: якщо він вищий за резерв, резерв підростає (до TEXT_LINES рядків)
+function reserveStage(text = null) {
+  const box = $("text");
+  const width = box.clientWidth;
+  if (!S.order || !width) return;
+  const font = `${SIZES[S.settings.size]}px`;
+  if (reserve.chunks !== S.chunks) {     // новий «Свій текст» — новий масив уривків
+    reserve.chunks = S.chunks;
+    reserve.chunksGen += 1;
+  }
+  const key = [S.settings.mode, S.settings.size, S.settings.caps, S.settings.punct, width,
+    S.settings.mode === "own" ? reserve.chunksGen : "", S.code].join("|");
+  const height = (texts) => Math.min(reserve.cap, Math.ceil(measure("text", font, width, texts)));
+  if (key !== reserve.key) {
+    reserve.key = key;
+    reserve.line = measure("text", font, width, ["аі\nаі"]) - measure("text", font, width, ["аі"]);
+    reserve.cap = Math.ceil(TEXT_LINES * reserve.line);
+    const { texts, sources } = stageTexts();
+    const current = text ?? (S.session ? S.session.text.join("") : "");
+    reserve.text = height(current ? texts.concat([current]) : texts);
+    reserve.source = Math.ceil(measure("source", "", $("source").clientWidth || width, sources));
+    box.style.maxHeight = `${reserve.cap}px`;
+  }
+  const grow = text ? height([text]) > reserve.text : false;
+  if (grow) reserve.text = height([text]);
+  if (key !== reserve.stageKey || grow) {
+    // поля, відступи й підказка — з природної висоти рамки
+    const stage = $("stage");
+    stage.style.minHeight = "0px";
+    const h = (el) => el.getBoundingClientRect().height;
+    const extra = h(stage) - h(box) - h($("source"));
+    reserve.stageKey = key;
+    stage.style.minHeight = `${Math.ceil(extra + reserve.text + reserve.source)}px`;
+  }
+}
+
+// довгий текст: прокрутка в рамці цілими рядками, щоб під рядком курсора було видно ще один
+function scrollText() {
+  const box = $("text");
+  const cur = box.querySelector(".cur");
+  if (!reserve.line || box.scrollHeight <= box.clientHeight) { box.scrollTop = 0; return; }
+  if (!cur) return;            // рядок дописано: лишаємо, як є, до нового тексту
+  const row = Math.round((cur.offsetTop - box.offsetTop) / reserve.line);
+  const first = Math.round(box.scrollTop / reserve.line);
+  const want = Math.min(Math.max(first, row - (TEXT_LINES - 2)), row);
+  box.scrollTop = Math.max(0, want * reserve.line);
 }
 
 function renderMeta() {
@@ -390,7 +489,7 @@ function renderMeta() {
   $("cpm").textContent = String(Math.round(cpm));
   $("acc").textContent = `${acc.toFixed(acc === 100 ? 0 : 1)}%`;
   $("err").textContent = String(errors);
-  $("lastNote").hidden = !last;
+  $("lastNote").classList.toggle("off", !last);
   const m = S.settings.mode;
   $("levelRow").hidden = m !== "words";
   $("classicRow").hidden = m !== "classic";
@@ -401,11 +500,13 @@ function renderMeta() {
     const letters = lettersAt(S.order, S.settings.level);
     $("lvlText").textContent = `${S.settings.level + 1} / ${levelCount(S.order)}`;
     const weak = new Set(weakLetters(allStats(), letters, WEAK_TOP).map((x) => x[0]));
+    // усі літери, ще закриті — блідо: висота рядка не змінюється з рівнем (дошка не стрибає)
     const row = document.createDocumentFragment();
-    letters.forEach((ch, i) => {
+    allLetters().forEach((ch, i) => {
       const b = document.createElement("span");
       b.textContent = ch;
-      if (S.settings.level > 0 && i === letters.length - 1) b.className = "focus";
+      if (i >= letters.length) b.className = "closed";
+      else if (S.settings.level > 0 && i === letters.length - 1) b.className = "focus";
       else if (weak.has(ch)) b.className = "weak";
       row.appendChild(b);
     });
@@ -830,6 +931,12 @@ async function main() {
   const h = parseHash(location.hash);
   if (h.L !== null || h.S !== null) applyHash(true);
   else setLayout(payload, source);
+  // поворот / зміна вікна: перемір раз після серії подій, курсор — знову в рамці
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { reserveStage(); scrollText(); }, 120);
+  });
   registerWorker();
 }
 
