@@ -16,12 +16,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from config.main_config import geometry_config          # noqa: E402
+from config.main_config import geometry_config, start_layout  # noqa: E402
 from config.paths import CONFIG_DIR                      # noqa: E402
 from core import export, layout_codec as codec, trainer  # noqa: E402
 
 GEOMETRY = "generic_105_alpha"
 DEFAULT_NAME = "Звичайна A"
+CORNE = "corne_42"
+CORNE_NAME = "Corne"
 WEB = ROOT / "web"
 
 
@@ -34,6 +36,21 @@ def default_payload() -> dict:
     geometry = geometry_config(GEOMETRY)
     chars = export.load_chars(CONFIG_DIR / geometry["start_layout"])
     return codec.make_payload(chars, geometry, DEFAULT_NAME)
+
+
+def corne_payload() -> dict:
+    """Стартова розкладка Corne (як у GUI: start_layout, без нього — `default` позицій)."""
+    chars = {k.position_id: k.char for k in start_layout(CORNE).keys}
+    return codec.make_payload(chars, geometry_config(CORNE), CORNE_NAME, CORNE)
+
+
+def corne_grid() -> tuple[list[dict], list[dict]]:
+    """(клавіші з літерами в порядку CORNE_IDS, великі пальці role mod) — для звірки сітки на сайті."""
+    positions = geometry_config(CORNE)["positions"]
+    by_id = {p["id"]: p for p in positions}
+    cell = lambda p: {"id": p["id"], "row": p["row"], "col": p["col"], "hand": p["hand"]}  # noqa: E731
+    return ([cell(by_id[i]) for i in codec.CORNE_IDS],
+            [cell(p) for p in positions if p.get("role") == "mod"])
 
 
 def corpus() -> dict:
@@ -68,9 +85,26 @@ def _code(obj) -> str:
 
 
 def vectors(payload: dict, all_quotes: list[dict]) -> dict:
+    corne = corne_payload()
+    cb = corne["b"]
     good = [payload, {**{k: v for k, v in payload.items() if k != "g"}, "n": "Без AltGr"},
-            {**payload, "n": "Назва з пробілом і ' апострофом"}]
+            {**payload, "n": "Назва з пробілом і ' апострофом"},
+            corne, {**corne, "n": "Corne з AltGr", "g": {cb[0]: "ґ"}}]
     base = payload["b"]
+    no_k = {k: v for k, v in corne.items() if k != "k"}
+    corne_bad = {
+        "k невідомий": {**corne, "k": "ergodox"},
+        "k не рядок": {**corne, "k": 42},
+        "k null": {**corne, "k": None},
+        "k масив": {**corne, "k": ["corne_42"]},
+        "Corne 33 клавіші": {**corne, "b": cb[:-1]},
+        "Corne 35 клавіш": {**corne, "b": cb + ["ї" if "ї" not in cb else "ґ"]},
+        "звичайна з k corne_42": {**payload, "k": CORNE},
+        "Corne без k (34 клавіші)": no_k,
+        "Corne дубль": {**corne, "b": [cb[1]] + cb[1:]},
+        "Corne порожня клавіша": {**corne, "b": [""] + cb[1:]},
+        "k звичайної явно": {**payload, "k": "generic_105_alpha"},
+    }
     bad_objs = {
         "v2": {**payload, "v": 2},
         "v як рядок": {**payload, "v": "1"},
@@ -94,7 +128,7 @@ def vectors(payload: dict, all_quotes: list[dict]) -> dict:
         "пробіл на клавіші": {**payload, "b": [" "] + base[1:]},
     }
     bad = [{"why": why, "code": code} for code, why in BAD.items()]
-    bad += [{"why": why, "code": _code(obj)} for why, obj in bad_objs.items()]
+    bad += [{"why": why, "code": _code(obj)} for why, obj in {**bad_objs, **corne_bad}.items()]
     bad.append({"why": "задовгий", "code": "A" * (codec.MAX_CODE + 1)})
     for item in bad:
         try:
@@ -140,10 +174,14 @@ def vectors(payload: dict, all_quotes: list[dict]) -> dict:
         except codec.CodecError:
             continue
         raise SystemExit(f"поганий вектор статистики пройшов у Python: {item['why']}")
+    grid, thumbs = corne_grid()
     return {
         "stats_good": [{"payload": p, "code": codec.encode_stats(p)} for p in stats_good],
         "stats_bad": stats_bad,
         "keys": codec.KEYS,
+        "corne_ids": codec.CORNE_IDS,
+        "corne_grid": grid,
+        "corne_thumbs": thumbs,
         "good": [{"payload": p, "code": codec.encode(p)} for p in good],
         "bad": bad,
         "keymap": export.keymap(chars, {**geometry, "altgr": payload.get("g", {})}),

@@ -1,8 +1,11 @@
 """Розкладка -> код для веб-тренажера (web/) і назад. Формат v1 — docs/WEB_TRAINER.md.
 
 Код — base64url (без =) від компактного JSON:
-    {"v":1,"n":"назва","b":[35 символів у порядку KEYS],"g":{"о":"'",...}}
-b — символ без модифікатора на кожній фізичній клавіші звичайної клавіатури,
+    {"v":1,"n":"назва","k":"corne_42","b":[символи у порядку клавіш],"g":{"о":"'",...}}
+k — клавіатура (необов'язкове): без k — звичайна, b — 35 символів у порядку KEYS
+(старі коди не змінились); "corne_42" — Corne, b — 34 символи в порядку CORNE_IDS
+(id позицій geometry.json без role "mod"). Інші k — помилка.
+b — символ без модифікатора на кожній клавіші,
 g — AltGr-символи (як `altgr` у geometry.json). Shift і Shift+AltGr не
 передаються: їх виводять ті самі правила, що й експорт в ОС (core/export.py),
 тож URL коротший, а сайт і десктоп не розходяться. Посилання —
@@ -27,6 +30,11 @@ VERSION = 1
 # Фізичні клавіші звичайної клавіатури (xkb), порядок заморожений для v1
 KEYS = ([f"AD{i:02d}" for i in range(1, 13)] + [f"AC{i:02d}" for i in range(1, 12)]
         + [f"AB{i:02d}" for i in range(1, 11)] + ["BKSL", "TLDE"])
+# Corne 42 (geometry.json layouts.corne_42): позиції з літерами (не role "mod"), за зростанням id
+CORNE_IDS = list(range(32)) + [38, 39]
+# k -> порядок клавіш у b (None — поля k нема, звичайна клавіатура)
+KINDS = {None: KEYS, "corne_42": CORNE_IDS}
+FIELDS = ("v", "n", "k", "b", "g")      # дозволені поля і їх порядок у JSON при encode
 MAX_CODE = 2048          # довжина коду (і фрагмента) — більше не декодуємо
 MAX_NAME = 32
 MAX_ALTGR = 12
@@ -57,14 +65,18 @@ def _check_name(name) -> str:
 
 def validate(data) -> dict:
     """Перевіряє розібраний JSON коду; повертає його ж або кидає CodecError."""
-    if not isinstance(data, dict) or set(data) - {"v", "n", "b", "g"}:
+    if not isinstance(data, dict) or set(data) - set(FIELDS):
         raise CodecError("це не код розкладки")
     if data.get("v") != VERSION or type(data.get("v")) is not int:
         raise CodecError("код іншої версії — онови тренажер або десктоп")
     _check_name(data.get("n"))
+    kind = data.get("k")
+    if "k" in data and (not isinstance(kind, str) or kind not in KINDS):
+        raise CodecError("невідома клавіатура")
+    order = KINDS[kind]
     base = data.get("b")
-    if not isinstance(base, list) or len(base) != len(KEYS):
-        raise CodecError(f"має бути рівно {len(KEYS)} клавіш")
+    if not isinstance(base, list) or len(base) != len(order):
+        raise CodecError(f"має бути рівно {len(order)} клавіш")
     if not all(_is_symbol(ch) for ch in base):
         raise CodecError("на клавіші має бути рівно один видимий символ")
     if len(set(base)) != len(base):
@@ -78,8 +90,19 @@ def validate(data) -> dict:
     return data
 
 
-def make_payload(chars: dict[int, str], geometry: dict, name: str = DEFAULT_NAME) -> dict:
-    """{position_id: символ} + геометрія з полями key (generic_105_alpha) -> payload."""
+def make_payload(chars: dict[int, str], geometry: dict, name: str = DEFAULT_NAME,
+                 geometry_name: str | None = None) -> dict:
+    """{position_id: символ} + геометрія -> payload. geometry_name "corne_42" — код Corne (з k),
+    інакше — звичайна клавіатура за полями key (generic_105_alpha)."""
+    if geometry_name == "corne_42":
+        base = [chars.get(i) for i in CORNE_IDS]
+        if not all(base):
+            raise CodecError("на Corne є порожні клавіші — код лише для повної розкладки")
+        payload = {"v": VERSION, "n": name, "k": geometry_name, "b": base}
+        altgr = {ch: v for ch, v in geometry.get("altgr", {}).items() if ch in base}
+        if altgr:
+            payload["g"] = altgr
+        return validate(payload)
     by_key = {p["key"]: chars.get(p["id"]) for p in geometry["positions"] if p.get("key")}
     missing = [k for k in KEYS if not by_key.get(k)]
     if missing:
@@ -94,7 +117,7 @@ def make_payload(chars: dict[int, str], geometry: dict, name: str = DEFAULT_NAME
 
 def encode(payload: dict) -> str:
     validate(payload)
-    return _pack({k: payload[k] for k in ("v", "n", "b", "g") if k in payload})
+    return _pack({k: payload[k] for k in FIELDS if k in payload})
 
 
 def _unpack(code, limit: int):
@@ -218,7 +241,8 @@ def main(argv=None) -> int:
     parser.add_argument("--base", default=TRAINER_URL, help="адреса тренажера (локально: http://localhost:8000/)")
     args = parser.parse_args(argv)
     try:
-        payload = make_payload(load_chars(args.layout), geometry_config(args.geometry), args.name)
+        payload = make_payload(load_chars(args.layout), geometry_config(args.geometry), args.name,
+                               args.geometry)
     except ValueError as error:
         print(f"Помилка: {error}", file=sys.stderr)
         return 1
