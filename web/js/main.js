@@ -96,6 +96,7 @@ function setLayout(payload, source) {
   renderBoard();
   renderSettings();
   newLine(true);
+  scheduleFit();
 }
 
 function savedLayout() {
@@ -238,6 +239,7 @@ function renderBanner() {
   // iOS: Safari і PWA з домашнього екрана мають різне сховище — PWA забере розкладку з адреси
   $("pwaHint").hidden = !(test && !isStandalone());
   $("resetLayout").disabled = S.source === "default";
+  scheduleFit();
 }
 
 function copyCode() {
@@ -401,10 +403,12 @@ function renderText() {
 // ---------------------------------------------------------------- сталі розміри
 // Дошка під текстом не має стрибати ні під час друку, ні між рядками. Висоту тексту вправи й
 // підпису резервуємо під найдовший текст режиму (міряє невидима «лінійка» тієї ж ширини й шрифту),
-// резерв — min-height рамки #stage, порожнеча — над «Торкнись тексту». Текст вищий за TEXT_LINES
+// резерв — min-height рамки #stage, порожнеча — над «Торкнись тексту». Текст вищий за textLines
 // рядків не розтягує рамку, а прокручується в ній за курсором. Для «Слів» рядки випадкові — міряємо
 // зразки на поточному й верхньому рівні; резерв лише росте, поки не зміниться режим, ширина чи вигляд.
-const TEXT_LINES = 6;
+const MAX_TEXT_LINES = 6;
+const MIN_TEXT_LINES = 3;
+let textLines = MAX_TEXT_LINES;   // менше — коли екран низький (fitScreen)
 const reserve = { key: "", stageKey: "", text: 0, source: 0, line: 0, cap: 0, chunks: null, chunksGen: 0 };
 let ruler = null;
 
@@ -446,7 +450,7 @@ function stageTexts() {
   return { texts: wordSamples(), sources: [""] };
 }
 
-// text — щойно вибраний текст: якщо він вищий за резерв, резерв підростає (до TEXT_LINES рядків)
+// text — щойно вибраний текст: якщо він вищий за резерв, резерв підростає (до textLines рядків)
 function reserveStage(text = null) {
   const box = $("text");
   const width = box.clientWidth;
@@ -457,12 +461,12 @@ function reserveStage(text = null) {
     reserve.chunksGen += 1;
   }
   const key = [S.settings.mode, S.settings.size, S.settings.caps, S.settings.punct, width,
-    S.settings.mode === "own" ? reserve.chunksGen : "", S.code].join("|");
+    S.settings.mode === "own" ? reserve.chunksGen : "", S.code, textLines].join("|");
   const height = (texts) => Math.min(reserve.cap, Math.ceil(measure("text", font, width, texts)));
   if (key !== reserve.key) {
     reserve.key = key;
     reserve.line = measure("text", font, width, ["аі\nаі"]) - measure("text", font, width, ["аі"]);
-    reserve.cap = Math.ceil(TEXT_LINES * reserve.line);
+    reserve.cap = Math.ceil(textLines * reserve.line);
     const { texts, sources } = stageTexts();
     const current = text ?? (S.session ? S.session.text.join("") : "");
     reserve.text = height(current ? texts.concat([current]) : texts);
@@ -490,8 +494,78 @@ function scrollText() {
   if (!cur) return;            // рядок дописано: лишаємо, як є, до нового тексту
   const row = Math.round((cur.offsetTop - box.offsetTop) / reserve.line);
   const first = Math.round(box.scrollTop / reserve.line);
-  const want = Math.min(Math.max(first, row - (TEXT_LINES - 2)), row);
+  const want = Math.min(Math.max(first, row - (textLines - 2)), row);
   box.scrollTop = Math.max(0, want * reserve.line);
+}
+
+// ---------------------------------------------------------------- під екран
+// Усе (без налаштувань) має влазити у висоту вікна без прокрутки сторінки: спершу менше рядків тексту
+// (до MIN_TEXT_LINES, далі текст прокручується в рамці), потім менші клавіші дошки (--k-fit, не менше
+// MIN_K). Кожен крок лишаємо, лише якщо він справді зменшив перевищення (у ландшафті текст і дошка
+// стоять поруч — зменшувати треба ту колонку, що вища). Перемір — лише на зміну вікна, режиму, вигляду,
+// банера, розкладки, не під час друку: дошка не стрибає.
+const MIN_K = 24;
+const FLOW_SKIP = new Set(["settings", "msg"]);
+
+function flowOverflow() {
+  let bottom = 0;
+  for (const el of document.body.children) {
+    if (el.hidden || FLOW_SKIP.has(el.id) || el.classList.contains("ruler") || el.tagName === "SCRIPT") continue;
+    const r = el.getBoundingClientRect();
+    if (r.height) bottom = Math.max(bottom, r.bottom + window.scrollY);
+  }
+  return Math.ceil(bottom + parseFloat(getComputedStyle(document.body).paddingBottom) - window.innerHeight);
+}
+
+function fitScreen() {
+  if (!S.order || !S.data) return;
+  const root = document.documentElement.style;
+  root.removeProperty("--k-fit");
+  textLines = MAX_TEXT_LINES;
+  reserveStage();
+  let over = flowOverflow();
+  let textUseful = true;
+  for (let i = 0; i < 16 && over > 0; i++) {
+    if (textUseful && textLines > MIN_TEXT_LINES) {
+      textLines -= 1;
+      reserveStage();
+      const now = flowOverflow();
+      if (now < over) { over = now; continue; }
+      textLines += 1;
+      reserveStage();
+      textUseful = false;
+    }
+    const key = S.settings.board ? $("board").querySelector(".key") : null;
+    if (!key) break;
+    const k = key.getBoundingClientRect().width;
+    if (k <= MIN_K) break;
+    // висота дошки ≈ perK·k: Corne — 4 ряди по 1.1k, звичайна — 3 ряди по 1.1k + пробіл 0.7k
+    const perK = isCorne(S.payload) ? 4.4 : 4.0;
+    const next = Math.max(MIN_K, Math.min(k - 1, Math.floor(k - over / perK)));
+    root.setProperty("--k-fit", `${next}px`);
+    reserveStage();
+    const now = flowOverflow();
+    if (now >= over) { root.setProperty("--k-fit", `${k}px`); reserveStage(); break; }
+    over = now;
+  }
+  scrollText();
+  showFocusLetter();
+}
+
+let fitFrame = 0;
+function scheduleFit() {
+  cancelAnimationFrame(fitFrame);
+  fitFrame = requestAnimationFrame(fitScreen);
+}
+
+// рядок літер в один рядок на телефоні: останні відкриті (з новою) видно, за ними — пара закритих
+function showFocusLetter() {
+  const row = $("letters");
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const open = row.querySelectorAll("span:not(.closed)");
+  const last = open[open.length - 1];
+  const next = last ? last.offsetLeft + last.offsetWidth + 2 * (last.offsetWidth + 3) : 0;
+  row.scrollLeft = Math.max(0, next - row.clientWidth);
 }
 
 function renderMeta() {
@@ -526,6 +600,7 @@ function renderMeta() {
       row.appendChild(b);
     });
     $("letters").replaceChildren(row);
+    showFocusLetter();
   }
 }
 
@@ -780,6 +855,7 @@ function bind() {
     saveSettings();
     if (S.settings.mode === "own" && !S.chunks.length) rechunkOwn();
     newLine(true);
+    scheduleFit();
     if (S.settings.mode !== "own" || S.chunks.length) focusSink();
   }));
   $("prev").addEventListener("click", () => { newLine(false, "prev"); focusSink(); });
@@ -805,6 +881,7 @@ function bind() {
     saveSettings();
     renderBoard();
     renderBoardHighlight();
+    scheduleFit();
   });
   document.querySelectorAll('input[name="input"]').forEach((r) => r.addEventListener("change", () => {
     if (isCorne(S.payload)) { renderSettings(); return; }
@@ -872,6 +949,7 @@ function bind() {
     e.target.value = "";
   });
   $("search").addEventListener("input", renderResults);
+  $("ownRow").addEventListener("toggle", scheduleFit);
   window.addEventListener("hashchange", () => applyHash(false));
 }
 
@@ -898,6 +976,7 @@ function changeSize(d) {
   saveSettings();
   renderText();
   document.documentElement.style.setProperty("--board-scale", String(0.85 + S.settings.size * 0.05));
+  scheduleFit();
 }
 
 function toggleSettings(open) {
@@ -976,8 +1055,10 @@ async function main() {
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { reserveStage(); scrollText(); }, 120);
+    resizeTimer = setTimeout(fitScreen, 120);
   });
+  // iOS у PWA не завжди шле resize при повороті
+  window.screen?.orientation?.addEventListener?.("change", () => setTimeout(fitScreen, 200));
   registerWorker();
 }
 

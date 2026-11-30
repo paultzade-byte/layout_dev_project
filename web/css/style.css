@@ -73,9 +73,11 @@ button.icon { min-width: 40px; padding: 6px; font-size: 20px; line-height: 1; }
   background: var(--card); border: 1px solid var(--accent); border-radius: var(--radius);
   padding: 10px 12px; margin-bottom: 10px;
 }
-.banner p { margin: 0 0 8px; font-weight: 600; }
-.banner .buttons button { min-height: 34px; padding: 4px 10px; font-size: 14px; }
-.banner p.hint { font-weight: 400; margin: 8px 0 0; }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.banner p { margin: 0; font-weight: 600; }
+.banner button { min-height: 34px; padding: 4px 10px; font-size: 14px; }
+.banner p.hint { font-weight: 400; flex-basis: 100%; font-size: 13px; line-height: 1.3; }
+.banner .offer { flex-basis: 100%; margin-top: 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
@@ -89,7 +91,7 @@ button.icon { min-width: 40px; padding: 6px; font-size: 20px; line-height: 1; }
 .radio { align-items: flex-start; margin: 4px 0; }
 .radio input { margin-top: 2px; }
 
-.letters { display: flex; flex-wrap: wrap; gap: 3px; width: 100%; }
+.letters { display: flex; flex-wrap: wrap; gap: 3px; width: 100%; position: relative; }
 .letters span {
   min-width: 24px; text-align: center; padding: 2px 4px; border-radius: 6px;
   background: var(--key); font-weight: 600;
@@ -155,7 +157,8 @@ body.typing .tap { visibility: hidden; }
 .board .row { display: flex; gap: 4px; }
 .board .r1 { margin-left: calc(var(--k) * .55); }
 .board .r2 { margin-left: calc(var(--k) * 1.05); margin-right: calc(var(--k) * 1.5); }
-.board { --k: min(calc((100vw - 40px) / 14 - 4px), calc(44px * var(--board-scale))); }
+/* --k-fit — обмеження за висотою екрана (main.js, fitScreen); --board-w — ширина під дошку */
+.board { --board-w: 100vw; --k: min(calc((var(--board-w) - 40px) / 14 - 4px), calc(44px * var(--board-scale)), var(--k-fit, 999px)); }
 .board .key {
   position: relative; width: var(--k); height: calc(var(--k) * 1.1); border-radius: 6px;
   background: var(--key); border: 1px solid var(--line);
@@ -167,7 +170,7 @@ body.typing .tap { visibility: hidden; }
 .board .next { background: var(--focus); color: #222; border-color: var(--focus); }
 /* Corne: 6 + проміжок + 6 колонок; 13,6 ширини клавіші й 12 проміжків мають влізти в телефон */
 .board .corne {
-  --k: min(calc((100vw - 40px - 36px) / 13.6), calc(44px * var(--board-scale)));
+  --k: min(calc((var(--board-w) - 40px - 36px) / 13.6), calc(44px * var(--board-scale)), var(--k-fit, 999px));
   display: grid; gap: 3px; grid-template-columns: repeat(6, var(--k)) calc(var(--k) * .6) repeat(6, var(--k));
 }
 .board .corne .key { font-size: calc(var(--k) * .5); }
@@ -192,6 +195,27 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   .bar h1 { font-size: 20px; }
   .metrics .last-note { flex-basis: auto; font-size: 14px; }
 }
+/* Телефон стоячи: щільніші кнопки, літери рівня — одним рядком з прокруткою (main.js тримає
+   нову літеру видимою), щоб текст і дошка влазили в екран без прокрутки сторінки. */
+@media (max-width: 600px) {
+  body { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .bar { margin-bottom: 6px; }
+  .modes { margin-bottom: 6px; }
+  .modes button { min-height: 36px; padding: 4px 6px; white-space: nowrap; font-size: 15px; }
+  .row-ctl { gap: 4px 12px; margin-bottom: 6px; }
+  .level button, .check { min-height: 36px; }
+  .level button { padding: 4px 10px; }
+  main#stage { padding: 10px 12px; }
+  .nav { margin: 6px 0; }
+  .nav button { min-height: 36px; }
+  .board { margin-top: 8px; }
+}
+@media (max-width: 600px) {
+  .letters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .letters::-webkit-scrollbar { display: none; }
+  .letters span { flex: none; }
+}
+
 /* невидима лінійка: висота найдовшого тексту режиму (main.js, reserveStage) */
 .ruler { position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none; margin: 0; }
 
