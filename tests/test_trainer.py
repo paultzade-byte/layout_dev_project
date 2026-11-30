@@ -666,7 +666,7 @@ def test_new_line_shows_last_result_and_forgives_trailing_space(tmp_path, monkey
 @needs_display
 def test_phone_window_qr_url_and_stats_import(tmp_path, monkeypatch):
     """«Телефон»: QR з розкладкою (і статистикою), вставка коду з телефона — окремо від своїх,
-    повторна вставка не подвоює; Corne — посилання без розкладки."""
+    повторна вставка не подвоює; неповна Corne — посилання без розкладки."""
     import tkinter as tk
     from core import layout_codec as codec, trainer
     from uiux import app as A, phone
@@ -704,7 +704,28 @@ def test_phone_window_qr_url_and_stats_import(tmp_path, monkeypatch):
         pw.close()
         tw.close()
         tw.geometry, tw.geometry_name = geometry_config("corne_42"), "corne_42"
+        tw.chars = {}                                   # неповна Corne — лише статистика
         url, has_layout = phone.phone_url(tw, True)
         assert not has_layout and "#S=" in url and "#L=" not in url
     finally:
         root.destroy()
+
+
+def test_phone_url_corne_carries_layout():
+    """Corne: посилання «Телефон» з #L=, код з k=corne_42 і літерами в порядку CORNE_IDS."""
+    from core import layout_codec as codec
+    from uiux import phone
+    chars = _chars("corne_42")
+    tw = SimpleNamespace(stats={"а": {"hits": 5, "misses": 1, "ms": 900, "timed": 4}}, chars=chars,
+                         geometry=geometry_config("corne_42"), geometry_name="corne_42")
+    url, has_layout = phone.phone_url(tw, True)
+    assert has_layout and url.startswith(codec.TRAINER_URL + "#L=") and "&S=" in url
+    found = codec.parse_pasted(url)
+    assert found["layout"]["k"] == "corne_42"
+    assert found["layout"]["b"] == [chars[i] for i in codec.CORNE_IDS]
+    assert found["stats"]["s"]["а"] == [5, 1, 900, 4]
+    # звичайна клавіатура — як і було, без k
+    ansi = SimpleNamespace(stats={}, chars=_chars("generic_105_alpha"),
+                           geometry=geometry_config("generic_105_alpha"), geometry_name="generic_105_alpha")
+    url, has_layout = phone.phone_url(ansi, True)
+    assert has_layout and "k" not in codec.parse_pasted(url)["layout"]

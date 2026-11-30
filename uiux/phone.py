@@ -4,7 +4,8 @@
 
 Згори — QR з посиланням `TRAINER_URL#L=<розкладка>[&S=<статистика>]` (core/layout_codec):
 камера телефона відкриває сайт уже з цією розкладкою, а статистику там можна взяти кнопкою.
-Corne розкладку в посиланні не передає (на сайті лише звичайна клавіатура), тільки статистику.
+Для Corne у коді є `k: "corne_42"` (core/layout_codec): сайт малює сітку Corne і сам вмикає ввід
+«Як є» (прошивка шле літери). Лише якщо розкладка неповна (порожні клавіші) — тільки статистика.
 Знизу — «З телефона»: вставити код зі сайту (⚙ → «Скопіювати статистику») — натискання телефона
 лягають окремо (trainer.save_imported) і при повторному перенесенні замінюються, не подвоюються.
 Поки вікно відкрите, тренажер чекає (grab), як і з пошуком цитат.
@@ -47,8 +48,8 @@ def phone_url(tw, with_stats: bool) -> tuple[str, bool]:
         if payload["s"]:
             stats_code = codec.encode_stats(payload)
     try:
-        layout = codec.encode(codec.make_payload(tw.chars, tw.geometry, LAYOUT_NAME))
-    except codec.CodecError:                       # Corne — лише статистика
+        layout = codec.encode(codec.make_payload(tw.chars, tw.geometry, LAYOUT_NAME, tw.geometry_name))
+    except codec.CodecError:                       # неповна розкладка — лише статистика
         return codec.TRAINER_URL + (f"#S={stats_code}" if stats_code else ""), False
     return codec.trainer_url(layout, stats_code=stats_code), True
 
@@ -136,12 +137,16 @@ class PhoneWindow:
         self.url.delete(0, "end")
         self.url.insert(0, url)
         self.url.config(state="readonly")
-        if has_layout:
+        if has_layout and self.tw.geometry_name == "corne_42":
+            self.hint.config(text="Наведи камеру телефона на код: тренажер відкриється з розкладкою "
+                                  "Corne з дошки. Друкуй з Corne по Bluetooth — вона сама шле літери "
+                                  "(ввід «Як є»).")
+        elif has_layout:
             self.hint.config(text="Наведи камеру телефона на код: тренажер відкриється з розкладкою "
                                   "з дошки. Друкуй з Bluetooth-клавіатури (режим «Перекладач»).")
         else:
-            self.hint.config(text="Corne сама шле літери, тож розкладка в посиланні не потрібна: на "
-                                  "телефоні вибери ⚙ → «Як є».")
+            self.hint.config(text="На дошці є порожні клавіші, тож розкладки в посиланні нема — лише "
+                                  "статистика. Заповни всі клавіші, щоб передати й розкладку.")
         image = qr_image(url, px(QR_PX))
         if image is None:
             self.qr.config(image="", text="Нема пакета qrcode —\nскопіюй посилання нижче", fg="black",
