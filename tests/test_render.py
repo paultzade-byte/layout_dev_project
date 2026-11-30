@@ -44,6 +44,19 @@ def test_altgr_legends_in_svg():
         assert f">{render.escape(extra)}</text>" in svg
 
 
+def test_corne_g_on_position_in_svg():
+    """Corne: ґ (шар CYR_S прошивки) — дрібно на клавіші id 10, хоч яка там літера."""
+    from config.main_config import geometry_config, start_layout
+    name = "corne_42"
+    keys = start_layout(name).keys
+    cells = render._cells(keys, geometry_config(name), name)
+    marked = [c for c in cells if c["altgr"]]
+    assert [c["altgr"] for c in marked] == ["ґ"]
+    on10 = next(k.char for k in keys if k.position_id == 10)
+    assert marked[0]["label"] == on10
+    assert ">ґ</text>" in render.render_svg(keys, geometry_config(name), name)
+
+
 def test_key_cells_scale_for_hidpi():
     """GUI на екрані з масштабом Windows 150%: клавіші й проміжки — у 1.5 раза більші."""
     from config.main_config import geometry_config
