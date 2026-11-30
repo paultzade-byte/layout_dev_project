@@ -3,7 +3,7 @@
     python scripts/build_web_data.py          # перезаписує web/data/ і web/tests/vectors.json
 
 Усе береться з тих самих файлів, що й у десктопі: розкладка «Звичайної»
-(start_layout у geometry.json), цитати config/quotes_uk.json, частоти літер і
+(start_layout у geometry.json) і Corne, цитати config/quotes_uk.json, частоти літер і
 біграм config/statistic.json. Запускати після зміни будь-якого з них.
 """
 
@@ -194,6 +194,7 @@ def main() -> int:
     payload = default_payload()
     all_quotes = quotes()
     _dump(WEB / "data" / "default_layout.json", payload)
+    _dump(WEB / "data" / "default_corne.json", corne_payload())   # «Стандартна Corne» на сайті
     _dump(WEB / "data" / "quotes.json", all_quotes)
     _dump(WEB / "data" / "corpus.json", corpus())
     _dump(WEB / "tests" / "vectors.json", vectors(payload, all_quotes))

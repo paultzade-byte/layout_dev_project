@@ -13,6 +13,7 @@ import {
   mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP,
 } from "./trainer.js";
 import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
+import { startLayout, ownHash } from "./start.js";
 
 const $ = (id) => document.getElementById(id);
 const MODES = ["words", "classic", "own"];
@@ -22,7 +23,8 @@ const MAX_OWN = 150_000;      // символів свого тексту, що 
 const HISTORY = 200;
 
 const S = {
-  data: null,             // {default, quotes, corpus}
+  data: null,             // {default, corne, quotes, corpus}
+  ask: false,             // PWA без розкладки: спитати «Звичайна чи Corne?»
   payload: null,          // активна розкладка
   source: "default",      // default | saved | test
   code: "",               // код активної розкладки
@@ -94,6 +96,7 @@ function setLayout(payload, source) {
   renderBoard();
   renderSettings();
   newLine(true);
+  scheduleFit();
 }
 
 function savedLayout() {
@@ -127,10 +130,17 @@ function applyHash(initial) {
     if (!r.ok) say(`Статистика в посиланні пошкоджена: ${r.error}.`, "error");
     else if (r.payload.d !== deviceId()) S.offer = r.payload;   // взяти — лише кнопкою
   }
-  if (!layout && !S.offer) clearHash();
-  if (layout) setLayout(layout, "test");
-  else if (initial || S.source === "test") setLayout(...baseLayout());
-  else renderBanner();
+  if (layout) {
+    const st = startLayout({ hashLayout: layout, saved: savedLayout(), standalone: isStandalone(), def: S.data.default });
+    if (st.save) store.save("layout", encode(st.payload));
+    S.ask = false;
+    setLayout(st.payload, st.source);
+  } else if (initial || S.source === "test") {
+    setLayout(...baseLayout());
+  } else {
+    renderBanner();
+  }
+  syncHash();
 }
 
 // ---------------------------------------------------------------- статистика з інших пристроїв
@@ -204,15 +214,20 @@ function copyStats() {
   copyText(encodeStats(payload), "Код статистики скопійовано. Перешли собі й встав на комп'ютері: Тренування → Телефон → «З телефона».");
 }
 
-function clearHash() {
-  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+// Адреса = своя розкладка (#L=код; стандартна — без фрагмента), щоб «На початковий екран» забрав її
+// в PWA. Тестову з посилання й нерозібрану статистику (#S=) не чіпаємо.
+function syncHash() {
+  if (S.source === "test" || S.offer) return;
+  const want = ownHash(S.source, S.code);
+  if (location.hash !== want) history.replaceState(null, "", location.pathname + location.search + want);
 }
 
 const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
 function renderBanner() {
   const test = S.source === "test";
-  $("banner").hidden = !test && !S.offer;
+  $("banner").hidden = !test && !S.offer && !S.ask;
+  $("pickBoard").hidden = !S.ask;
   $("bannerText").textContent = test ? `Тестова розкладка: ${S.payload.n}` : "";
   $("bannerText").hidden = !test;
   $("layoutButtons").hidden = !test;
@@ -221,9 +236,10 @@ function renderBanner() {
     const presses = Object.values(S.offer.s).reduce((a, r) => a + r[0] + r[1], 0);
     $("statsOfferText").textContent = `Статистика з «${S.offer.n}»: ${presses} натискань.`;
   }
-  // iOS: Safari і PWA з домашнього екрана мають різне сховище — підказка, як перенести
+  // iOS: Safari і PWA з домашнього екрана мають різне сховище — PWA забере розкладку з адреси
   $("pwaHint").hidden = !(test && !isStandalone());
   $("resetLayout").disabled = S.source === "default";
+  scheduleFit();
 }
 
 function copyCode() {
@@ -239,8 +255,9 @@ function applyPasted() {
   $("pasteCode").value = "";
   if (r.layout) {
     store.save("layout", encode(r.layout));
-    clearHash();
+    S.ask = false;
     setLayout(r.layout, "saved");
+    syncHash();
     say(`Розкладку «${r.layout.n}» збережено на цьому пристрої.`);
   }
   if (r.stats) {
@@ -386,10 +403,12 @@ function renderText() {
 // ---------------------------------------------------------------- сталі розміри
 // Дошка під текстом не має стрибати ні під час друку, ні між рядками. Висоту тексту вправи й
 // підпису резервуємо під найдовший текст режиму (міряє невидима «лінійка» тієї ж ширини й шрифту),
-// резерв — min-height рамки #stage, порожнеча — над «Торкнись тексту». Текст вищий за TEXT_LINES
+// резерв — min-height рамки #stage, порожнеча — над «Торкнись тексту». Текст вищий за textLines
 // рядків не розтягує рамку, а прокручується в ній за курсором. Для «Слів» рядки випадкові — міряємо
 // зразки на поточному й верхньому рівні; резерв лише росте, поки не зміниться режим, ширина чи вигляд.
-const TEXT_LINES = 6;
+const MAX_TEXT_LINES = 6;
+const MIN_TEXT_LINES = 3;
+let textLines = MAX_TEXT_LINES;   // менше — коли екран низький (fitScreen)
 const reserve = { key: "", stageKey: "", text: 0, source: 0, line: 0, cap: 0, chunks: null, chunksGen: 0 };
 let ruler = null;
 
@@ -431,7 +450,7 @@ function stageTexts() {
   return { texts: wordSamples(), sources: [""] };
 }
 
-// text — щойно вибраний текст: якщо він вищий за резерв, резерв підростає (до TEXT_LINES рядків)
+// text — щойно вибраний текст: якщо він вищий за резерв, резерв підростає (до textLines рядків)
 function reserveStage(text = null) {
   const box = $("text");
   const width = box.clientWidth;
@@ -442,12 +461,12 @@ function reserveStage(text = null) {
     reserve.chunksGen += 1;
   }
   const key = [S.settings.mode, S.settings.size, S.settings.caps, S.settings.punct, width,
-    S.settings.mode === "own" ? reserve.chunksGen : "", S.code].join("|");
+    S.settings.mode === "own" ? reserve.chunksGen : "", S.code, textLines].join("|");
   const height = (texts) => Math.min(reserve.cap, Math.ceil(measure("text", font, width, texts)));
   if (key !== reserve.key) {
     reserve.key = key;
     reserve.line = measure("text", font, width, ["аі\nаі"]) - measure("text", font, width, ["аі"]);
-    reserve.cap = Math.ceil(TEXT_LINES * reserve.line);
+    reserve.cap = Math.ceil(textLines * reserve.line);
     const { texts, sources } = stageTexts();
     const current = text ?? (S.session ? S.session.text.join("") : "");
     reserve.text = height(current ? texts.concat([current]) : texts);
@@ -458,10 +477,13 @@ function reserveStage(text = null) {
   if (grow) reserve.text = height([text]);
   if (key !== reserve.stageKey || grow) {
     // поля, відступи й підказка — з природної висоти рамки
+    // у ландшафті рамку розтягує сітка (колонка з дошкою) — міряємо природну висоту
     const stage = $("stage");
     stage.style.minHeight = "0px";
+    stage.style.alignSelf = "start";
     const h = (el) => el.getBoundingClientRect().height;
     const extra = h(stage) - h(box) - h($("source"));
+    stage.style.alignSelf = "";
     reserve.stageKey = key;
     stage.style.minHeight = `${Math.ceil(extra + reserve.text + reserve.source)}px`;
   }
@@ -475,8 +497,78 @@ function scrollText() {
   if (!cur) return;            // рядок дописано: лишаємо, як є, до нового тексту
   const row = Math.round((cur.offsetTop - box.offsetTop) / reserve.line);
   const first = Math.round(box.scrollTop / reserve.line);
-  const want = Math.min(Math.max(first, row - (TEXT_LINES - 2)), row);
+  const want = Math.min(Math.max(first, row - (textLines - 2)), row);
   box.scrollTop = Math.max(0, want * reserve.line);
+}
+
+// ---------------------------------------------------------------- під екран
+// Усе (без налаштувань) має влазити у висоту вікна без прокрутки сторінки: спершу менше рядків тексту
+// (до MIN_TEXT_LINES, далі текст прокручується в рамці), потім менші клавіші дошки (--k-fit, не менше
+// MIN_K). Кожен крок лишаємо, лише якщо він справді зменшив перевищення (у ландшафті текст і дошка
+// стоять поруч — зменшувати треба ту колонку, що вища). Перемір — лише на зміну вікна, режиму, вигляду,
+// банера, розкладки, не під час друку: дошка не стрибає.
+const MIN_K = 24;
+const FLOW_SKIP = new Set(["settings", "msg"]);
+
+function flowOverflow() {
+  let bottom = 0;
+  for (const el of document.body.children) {
+    if (el.hidden || FLOW_SKIP.has(el.id) || el.classList.contains("ruler") || el.tagName === "SCRIPT") continue;
+    const r = el.getBoundingClientRect();
+    if (r.height) bottom = Math.max(bottom, r.bottom + window.scrollY);
+  }
+  return Math.ceil(bottom + parseFloat(getComputedStyle(document.body).paddingBottom) - window.innerHeight);
+}
+
+function fitScreen() {
+  if (!S.order || !S.data) return;
+  const root = document.documentElement.style;
+  root.removeProperty("--k-fit");
+  textLines = MAX_TEXT_LINES;
+  reserveStage();
+  let over = flowOverflow();
+  let textUseful = true;
+  for (let i = 0; i < 16 && over > 0; i++) {
+    if (textUseful && textLines > MIN_TEXT_LINES) {
+      textLines -= 1;
+      reserveStage();
+      const now = flowOverflow();
+      if (now < over) { over = now; continue; }
+      textLines += 1;
+      reserveStage();
+      textUseful = false;
+    }
+    const key = S.settings.board ? $("board").querySelector(".key") : null;
+    if (!key) break;
+    const k = key.getBoundingClientRect().width;
+    if (k <= MIN_K) break;
+    // висота дошки ≈ perK·k: Corne — 4 ряди по 1.1k, звичайна — 3 ряди по 1.1k + пробіл 0.7k
+    const perK = isCorne(S.payload) ? 4.4 : 4.0;
+    const next = Math.max(MIN_K, Math.min(k - 1, Math.floor(k - over / perK)));
+    root.setProperty("--k-fit", `${next}px`);
+    reserveStage();
+    const now = flowOverflow();
+    if (now >= over) { root.setProperty("--k-fit", `${k}px`); reserveStage(); break; }
+    over = now;
+  }
+  scrollText();
+  showFocusLetter();
+}
+
+let fitFrame = 0;
+function scheduleFit() {
+  cancelAnimationFrame(fitFrame);
+  fitFrame = requestAnimationFrame(fitScreen);
+}
+
+// рядок літер в один рядок на телефоні: останні відкриті (з новою) видно, за ними — пара закритих
+function showFocusLetter() {
+  const row = $("letters");
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const open = row.querySelectorAll("span:not(.closed)");
+  const last = open[open.length - 1];
+  const next = last ? last.offsetLeft + last.offsetWidth + 2 * (last.offsetWidth + 3) : 0;
+  row.scrollLeft = Math.max(0, next - row.clientWidth);
 }
 
 function renderMeta() {
@@ -511,6 +603,7 @@ function renderMeta() {
       row.appendChild(b);
     });
     $("letters").replaceChildren(row);
+    showFocusLetter();
   }
 }
 
@@ -765,6 +858,7 @@ function bind() {
     saveSettings();
     if (S.settings.mode === "own" && !S.chunks.length) rechunkOwn();
     newLine(true);
+    scheduleFit();
     if (S.settings.mode !== "own" || S.chunks.length) focusSink();
   }));
   $("prev").addEventListener("click", () => { newLine(false, "prev"); focusSink(); });
@@ -790,6 +884,7 @@ function bind() {
     saveSettings();
     renderBoard();
     renderBoardHighlight();
+    scheduleFit();
   });
   document.querySelectorAll('input[name="input"]').forEach((r) => r.addEventListener("change", () => {
     if (isCorne(S.payload)) { renderSettings(); return; }
@@ -803,27 +898,37 @@ function bind() {
 
   $("keepTest").addEventListener("click", () => {
     store.save("layout", S.code);
-    clearHash();
     S.source = "saved";
+    syncHash();
     renderBanner();
     say(`Розкладку «${S.payload.n}» збережено на цьому пристрої.`);
   });
-  $("backDefault").addEventListener("click", () => { clearHash(); S.offer = null; setLayout(...baseLayout()); });
+  $("backDefault").addEventListener("click", () => { S.offer = null; setLayout(...baseLayout()); syncHash(); });
   $("copyCode").addEventListener("click", copyCode);
   $("copyCode2").addEventListener("click", copyCode);
   $("copyStats").addEventListener("click", copyStats);
   $("takeStats").addEventListener("click", () => {
     if (S.offer) takeStats(S.offer);
     S.offer = null;
-    if (S.source !== "test") clearHash();
+    syncHash();
     renderBanner();
   });
   $("applyCode").addEventListener("click", applyPasted);
   $("resetLayout").addEventListener("click", () => {
     store.remove("layout");
-    clearHash();
+    S.offer = null;
     setLayout(S.data.default, "default");
+    syncHash();
     say("Повернуто стандартну розкладку.");
+  });
+  $("resetCorne").addEventListener("click", () => useBuiltIn(S.data.corne));
+  $("pickAnsi").addEventListener("click", () => useBuiltIn(S.data.default));
+  $("pickCorne").addEventListener("click", () => useBuiltIn(S.data.corne));
+  $("pickCode").addEventListener("click", () => {
+    S.ask = false;
+    renderBanner();
+    toggleSettings(true);
+    $("pasteCode").focus();
   });
   $("resetStats").addEventListener("click", () => {
     if (!window.confirm("Стерти статистику літер для цієї розкладки на цьому пристрої (і отриману з інших)?")) return;
@@ -847,7 +952,18 @@ function bind() {
     e.target.value = "";
   });
   $("search").addEventListener("input", renderResults);
+  $("ownRow").addEventListener("toggle", scheduleFit);
   window.addEventListener("hashchange", () => applyHash(false));
+}
+
+// вбудована розкладка (Звичайна / Corne) як своя: у сховище й в адресу
+function useBuiltIn(payload) {
+  store.save("layout", encode(payload));
+  S.ask = false;
+  S.offer = null;
+  setLayout(payload, "saved");
+  syncHash();
+  say(`Розкладка «${payload.n}». Змінити — ⚙ → Розкладка.`);
 }
 
 function changeLevel(d) {
@@ -863,6 +979,7 @@ function changeSize(d) {
   saveSettings();
   renderText();
   document.documentElement.style.setProperty("--board-scale", String(0.85 + S.settings.size * 0.05));
+  scheduleFit();
 }
 
 function toggleSettings(open) {
@@ -901,13 +1018,16 @@ async function main() {
   }
   loadSettings();
   try {
-    const [def, quotes, corpus] = await Promise.all([
-      loadJson("./data/default_layout.json"), loadJson("./data/quotes.json"), loadJson("./data/corpus.json"),
+    const [def, corne, quotes, corpus] = await Promise.all([
+      loadJson("./data/default_layout.json"), loadJson("./data/default_corne.json"),
+      loadJson("./data/quotes.json"), loadJson("./data/corpus.json"),
     ]);
     const r = decode(encode(def));
-    if (!r.ok) throw new Error("default layout");
+    const rc = decode(encode(corne));
+    if (!r.ok || !rc.ok) throw new Error("default layout");
     S.data = {
       default: r.payload,
+      corne: rc.payload,
       quotes: Array.isArray(quotes) ? quotes.filter((q) => q && typeof q.text === "string") : [],
       corpus,
     };
@@ -926,17 +1046,22 @@ async function main() {
     S.chunks = textChunks(saved, S.settings.caps, S.settings.punct);
     S.cIdx = Math.min(store.int(store.load("ownIdx", 0), 0, 0, 1e6), Math.max(0, S.chunks.length - 1));
   }
-  const [payload, source] = baseLayout();
-  S.payload = payload;
   const h = parseHash(location.hash);
   if (h.L !== null || h.S !== null) applyHash(true);
-  else setLayout(payload, source);
+  else {
+    const st = startLayout({ hashLayout: null, saved: savedLayout(), standalone: isStandalone(), def: S.data.default });
+    S.ask = st.ask;
+    setLayout(st.payload, st.source);
+    syncHash();
+  }
   // поворот / зміна вікна: перемір раз після серії подій, курсор — знову в рамці
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { reserveStage(); scrollText(); }, 120);
+    resizeTimer = setTimeout(fitScreen, 120);
   });
+  // iOS у PWA не завжди шле resize при повороті
+  window.screen?.orientation?.addEventListener?.("change", () => setTimeout(fitScreen, 200));
   registerWorker();
 }
 
