@@ -1,5 +1,5 @@
 """Смоук веб-тренажера в справжньому Chrome (Playwright): CSP, ввід, імпорт посилання, шкідливе
-посилання, «Вставити код», офлайн, «Як є», рамка, keytest. Скріни — у теку OUT.
+посилання, «Вставити код», офлайн, «Як є», рамка, keytest, дошка не стрибає під час друку. Скріни — у теку OUT.
 
     .venv/bin/python scripts/web_smoke.py [OUT]      # потрібні playwright і google-chrome
 """
@@ -19,6 +19,75 @@ X2C = {"BKSL":"Backslash","TLDE":"Backquote","AD11":"BracketLeft","AD12":"Bracke
 for i,c in enumerate("QWERTYUIOP"): X2C[f"AD{i+1:02d}"]=f"Key{c}"
 for i,c in enumerate("ASDFGHJKL"): X2C[f"AC{i+1:02d}"]=f"Key{c}"
 for i,c in enumerate("ZXCVBNM"): X2C[f"AB{i+1:02d}"]=f"Key{c}"
+QUOTES = json.loads((WEB/"data/quotes.json").read_text())
+# дошка під час друку не зсувається: позиція й розмір #board у координатах документа
+BOX_JS = """()=>{const r=document.getElementById('board').getBoundingClientRect();
+  return [r.top+scrollY, r.left+scrollX, r.height, r.width]}"""
+PARTS_JS = """()=>['banner','levelRow','lookRow','classicRow','text','source','stage','letters','lvlText']
+  .map(id=>{const e=document.getElementById(id);return id+'='+(e?Math.round(e.getBoundingClientRect().height*10)/10+'x'+Math.round(e.getBoundingClientRect().width):'-')})
+  .concat(['metrics='+document.querySelector('.metrics').getBoundingClientRect().height]).join(' ')"""
+def board_still(b, cdump, w, h, tag):
+    """Друк кількох рядків (з помилками й без, перехід рядка, рівень, «Класика» з довгою й короткою
+    цитатою, Corne): після кожного символу #board має стояти на місці (top/left/height/width)."""
+    ctx = b.new_context(viewport={"width":w,"height":h}, device_scale_factor=2, has_touch=w<500)
+    pg = ctx.new_page()
+    pg.goto(BASE); pg.wait_for_selector("#text span")
+    pg.click("#settingsBtn"); pg.check('input[name="input"][value="asis"]'); pg.click("#closeSettings")
+    pg.click('[data-mode="words"]'); pg.wait_for_timeout(100)
+    moved = []
+    state = {"base": None, "where": ""}
+    def look(what):
+        box = pg.evaluate(BOX_JS)
+        if state["base"] is None:
+            state["base"], state["parts"] = box, pg.evaluate(PARTS_JS)
+        elif any(abs(a-c) > 0.01 for a, c in zip(box, state["base"])) and len(moved) < 3:
+            moved.append(f"{state['where']} {what}: {[round(x,1) for x in state['base']]} -> {[round(x,1) for x in box]}"
+                         f"\n        before: {state['parts']}\n        after:  {pg.evaluate(PARTS_JS)}")
+    def rebase(where):
+        state["base"] = None; state["where"] = where; look("start")
+    def type_line(errors=0, per_char=True):
+        pg.focus("#sink")
+        t = "".join(pg.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)"))
+        bad = set(range(3, len(t), max(1, len(t)//(errors+1)))) if errors else set()
+        i = 0
+        while i < len(t):
+            if i in bad:
+                pg.keyboard.insert_text("q"); look(f"error at {i}"); bad.discard(i)
+            step = 1 if per_char else 7
+            pg.keyboard.insert_text(t[i:i+step]); i += step
+            look(f"char {i}/{len(t)}")
+        pg.wait_for_timeout(450); look("next line")
+        pg.wait_for_timeout(600); look("idle")
+        return t
+    rebase(f"{tag} words")
+    type_line()
+    type_line(errors=3)
+    type_line(errors=1, per_char=False)
+    pg.click("#lvlUp"); look("level up"); pg.click("#lvlUp"); look("level up 2")
+    type_line(errors=2, per_char=False)
+    # «Класика»: найдовша й найкоротша цитата через пошук (список результатів — дія користувача, не друк)
+    pg.click('[data-mode="classic"]'); pg.wait_for_timeout(100)
+    rebase(f"{tag} classic")
+    by_len = sorted(QUOTES, key=lambda q: len(q["text"]))
+    for q in (by_len[-1], by_len[0], by_len[-2], by_len[1]):
+        query = " ".join(q["text"].split()[:4])
+        pg.fill("#search", query); pg.wait_for_timeout(50)
+        pg.locator("#results button").first.click(); pg.wait_for_timeout(50)
+        look(f"picked {len(q['text'])}-char quote")
+        type_line(errors=1, per_char=len(q["text"]) < 100)
+    # Corne
+    pg.goto(BASE+"#L="+cdump); pg.wait_for_selector("#board .corne"); pg.wait_for_timeout(200)
+    pg.click('[data-mode="words"]'); pg.wait_for_timeout(100)
+    rebase(f"{tag} corne words")
+    type_line(); type_line(errors=2, per_char=False)
+    pg.click('[data-mode="classic"]'); pg.wait_for_timeout(100)
+    rebase(f"{tag} corne classic")
+    type_line(errors=1, per_char=False); type_line(per_char=False)
+    sw = pg.evaluate("document.documentElement.scrollWidth")
+    check(sw <= w, f"{tag}: no horizontal scroll ({sw})")
+    pg.screenshot(path=str(SCR/f"{tag}_still_corne.png"), full_page=True)
+    ctx.close()
+    check(not moved, f"{tag}: board stays put while typing" + "".join("\n      " + m for m in moved))
 PORT=8765
 srv = subprocess.Popen([sys.executable,"-m","http.server",str(PORT),"-d",str(SCR/"site"),"-b","127.0.0.1"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 time.sleep(0.8)
@@ -180,6 +249,8 @@ try:
     page.goto(BASE+"keytest.html"); page.click("#field"); page.keyboard.press("KeyQ")
     check(page.eval_on_selector("#log tbody", "t=>t.rows.length")>=2, "keytest logs events")
     check(not [l for l in logs if "pageerror" in l or "violat" in l.lower()], f"no errors overall: {logs}")
+    board_still(b, ccode, 390, 844, "phone")
+    board_still(b, ccode, 1280, 900, "desktop")
     # десктоп-вигляд
     d = b.new_page(viewport={"width":1280,"height":900}); d.goto(BASE); d.wait_for_selector("#text span"); d.wait_for_timeout(300)
     d.screenshot(path=str(SCR/"desktop.png"), full_page=True)
