@@ -407,6 +407,8 @@ function renderText() {
 // рядків не розтягує рамку, а прокручується в ній за курсором. Для «Слів» рядки випадкові — міряємо
 // зразки на поточному й верхньому рівні; резерв лише росте, поки не зміниться режим, ширина чи вигляд.
 const MAX_TEXT_LINES = 6;
+const WORDS_TEXT_LINES = 3;   // «Слова»: рядки короткі й випадкові — вікно менше
+const maxTextLines = () => (S.settings.mode === "words" ? WORDS_TEXT_LINES : MAX_TEXT_LINES);
 const MIN_TEXT_LINES = 3;
 let textLines = MAX_TEXT_LINES;   // менше — коли екран низький (fitScreen)
 const reserve = { key: "", stageKey: "", text: 0, source: 0, line: 0, cap: 0, chunks: null, chunksGen: 0 };
@@ -524,7 +526,7 @@ function fitScreen() {
   if (!S.order || !S.data) return;
   const root = document.documentElement.style;
   root.removeProperty("--k-fit");
-  textLines = MAX_TEXT_LINES;
+  textLines = maxTextLines();
   reserveStage();
   let over = flowOverflow();
   let textUseful = true;
@@ -552,23 +554,12 @@ function fitScreen() {
     over = now;
   }
   scrollText();
-  showFocusLetter();
 }
 
 let fitFrame = 0;
 function scheduleFit() {
   cancelAnimationFrame(fitFrame);
   fitFrame = requestAnimationFrame(fitScreen);
-}
-
-// рядок літер в один рядок на телефоні: останні відкриті (з новою) видно, за ними — пара закритих
-function showFocusLetter() {
-  const row = $("letters");
-  if (!row || row.scrollWidth <= row.clientWidth) return;
-  const open = row.querySelectorAll("span:not(.closed)");
-  const last = open[open.length - 1];
-  const next = last ? last.offsetLeft + last.offsetWidth + 2 * (last.offsetWidth + 3) : 0;
-  row.scrollLeft = Math.max(0, next - row.clientWidth);
 }
 
 function renderMeta() {
@@ -587,6 +578,7 @@ function renderMeta() {
   $("classicRow").hidden = m !== "classic";
   $("ownRow").hidden = m !== "own";
   $("lookRow").hidden = m === "words";
+  placeSize(m);
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
   if (m === "words") {
     const letters = lettersAt(S.order, S.settings.level);
@@ -603,7 +595,6 @@ function renderMeta() {
       row.appendChild(b);
     });
     $("letters").replaceChildren(row);
-    showFocusLetter();
   }
 }
 
@@ -941,8 +932,8 @@ function bind() {
   $("caps").addEventListener("change", look("caps"));
   $("punct").addEventListener("change", look("punct"));
 
-  $("sizeDown").addEventListener("click", () => changeSize(-1));
-  $("sizeUp").addEventListener("click", () => changeSize(1));
+  $("sizeDown").addEventListener("click", () => { changeSize(-1); focusSink(); });
+  $("sizeUp").addEventListener("click", () => { changeSize(1); focusSink(); });
   $("showBoard").addEventListener("change", (e) => {
     S.settings.board = e.target.checked;
     saveSettings();
@@ -1057,8 +1048,25 @@ function changeSize(d) {
   S.settings.size = Math.max(0, Math.min(SIZES.length - 1, S.settings.size + d));
   saveSettings();
   renderText();
-  document.documentElement.style.setProperty("--board-scale", String(0.85 + S.settings.size * 0.05));
+  syncSize();
   scheduleFit();
+}
+
+// − A + стоїть праворуч від рівня («Слова») або від «Великі / Розділові» (цитати, свій текст)
+function placeSize(mode) {
+  const box = $("sizeBox");
+  if (mode === "words") {
+    if (box.parentElement !== $("levelRow")) $("levelRow").insertBefore(box, $("letters"));
+  } else if (box.parentElement !== $("lookRow")) {
+    $("lookRow").appendChild(box);
+  }
+}
+
+// − A + на головній: розмір тексту й дошки; на межах кнопка неактивна
+function syncSize() {
+  document.documentElement.style.setProperty("--board-scale", String(0.85 + S.settings.size * 0.05));
+  $("sizeDown").disabled = S.settings.size <= 0;
+  $("sizeUp").disabled = S.settings.size >= SIZES.length - 1;
 }
 
 function toggleSettings(open) {
@@ -1119,7 +1127,7 @@ async function main() {
   $("autoLevel").checked = S.settings.autoLevel;
   $("caps").checked = S.settings.caps;
   $("punct").checked = S.settings.punct;
-  document.documentElement.style.setProperty("--board-scale", String(0.85 + S.settings.size * 0.05));
+  syncSize();
   const saved = store.str(store.load("ownText", ""), "", MAX_OWN);
   if (saved) {
     S.chunks = textChunks(saved, S.settings.caps, S.settings.punct);

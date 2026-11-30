@@ -56,6 +56,12 @@
     <span>Рівень <b id="lvlText">1</b></span>
     <button id="lvlUp" type="button" aria-label="Рівень вище">+</button>
   </div>
+  <div id="sizeBox" class="size" role="group" aria-label="Розмір тексту">
+    <button id="sizeDown" type="button" aria-label="Менший текст" title="Менший текст">−</button>
+    <span aria-hidden="true">A</span>
+    <button id="sizeUp" type="button" aria-label="Більший текст" title="Більший текст">+</button>
+  </div>
+  <!-- у «Класиці» і «Своєму тексті» #sizeBox переїжджає в #lookRow (main.js, placeSize) -->
   <div id="letters" class="letters" aria-label="Літери: відкриті й ще закриті"></div>
 </section>
 
@@ -123,17 +129,12 @@
 
   <fieldset>
     <legend>Вигляд</legend>
-    <div class="level">
-      <button id="sizeDown" type="button" aria-label="Менший текст">A−</button>
-      <span>Розмір тексту</span>
-      <button id="sizeUp" type="button" aria-label="Більший текст">A+</button>
-    </div>
     <label class="check"><input id="showBoard" type="checkbox"> Схема клавіатури</label>
   </fieldset>
 
   <fieldset>
     <legend>Слова</legend>
-    <label class="check"><input id="autoLevel" type="checkbox"> Сам підвищуй рівень</label>
+    <label class="check"><input id="autoLevel" type="checkbox"> Автопідвищення</label>
     <p class="hint">Новий рівень — нова літера, коли кілька рядків поспіль швидкі й точні.</p>
   </fieldset>
 
