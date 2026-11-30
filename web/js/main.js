@@ -390,7 +390,7 @@ function renderText() {
 // рядків не розтягує рамку, а прокручується в ній за курсором. Для «Слів» рядки випадкові — міряємо
 // зразки на поточному й верхньому рівні; резерв лише росте, поки не зміниться режим, ширина чи вигляд.
 const TEXT_LINES = 6;
-const reserve = { key: "", stageKey: "", text: 0, source: 0, line: 0, cap: 0 };
+const reserve = { key: "", stageKey: "", text: 0, source: 0, line: 0, cap: 0, chunks: null, chunksGen: 0 };
 let ruler = null;
 
 function measure(cls, fontSize, width, texts) {
@@ -437,15 +437,20 @@ function reserveStage(text = null) {
   const width = box.clientWidth;
   if (!S.order || !width) return;
   const font = `${SIZES[S.settings.size]}px`;
+  if (reserve.chunks !== S.chunks) {     // новий «Свій текст» — новий масив уривків
+    reserve.chunks = S.chunks;
+    reserve.chunksGen += 1;
+  }
   const key = [S.settings.mode, S.settings.size, S.settings.caps, S.settings.punct, width,
-    S.settings.mode === "own" ? S.chunks.length : "", S.code].join("|");
+    S.settings.mode === "own" ? reserve.chunksGen : "", S.code].join("|");
   const height = (texts) => Math.min(reserve.cap, Math.ceil(measure("text", font, width, texts)));
   if (key !== reserve.key) {
     reserve.key = key;
     reserve.line = measure("text", font, width, ["аі\nаі"]) - measure("text", font, width, ["аі"]);
     reserve.cap = Math.ceil(TEXT_LINES * reserve.line);
     const { texts, sources } = stageTexts();
-    reserve.text = height(texts);
+    const current = text ?? (S.session ? S.session.text.join("") : "");
+    reserve.text = height(current ? texts.concat([current]) : texts);
     reserve.source = Math.ceil(measure("source", "", $("source").clientWidth || width, sources));
     box.style.maxHeight = `${reserve.cap}px`;
   }
@@ -466,7 +471,8 @@ function reserveStage(text = null) {
 function scrollText() {
   const box = $("text");
   const cur = box.querySelector(".cur");
-  if (!cur || !reserve.line || box.scrollHeight <= box.clientHeight) { box.scrollTop = 0; return; }
+  if (!reserve.line || box.scrollHeight <= box.clientHeight) { box.scrollTop = 0; return; }
+  if (!cur) return;            // рядок дописано: лишаємо, як є, до нового тексту
   const row = Math.round((cur.offsetTop - box.offsetTop) / reserve.line);
   const first = Math.round(box.scrollTop / reserve.line);
   const want = Math.min(Math.max(first, row - (TEXT_LINES - 2)), row);
@@ -925,7 +931,12 @@ async function main() {
   const h = parseHash(location.hash);
   if (h.L !== null || h.S !== null) applyHash(true);
   else setLayout(payload, source);
-  window.addEventListener("resize", () => reserveStage());
+  // поворот / зміна вікна: перемір раз після серії подій, курсор — знову в рамці
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { reserveStage(); scrollText(); }, 120);
+  });
   registerWorker();
 }
 

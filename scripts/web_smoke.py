@@ -79,6 +79,15 @@ def board_still(b, cdump, w, h, tag):
         pg.locator("#results button").first.click(); pg.wait_for_timeout(50)
         look(f"picked {len(q['text'])}-char quote")
         type_line(errors=1, per_char=len(q["text"]) < 100)
+    # поворот телефона / зміна вікна посеред довгої цитати: курсор знову в рамці
+    q = by_len[-1]
+    pg.fill("#search", " ".join(q["text"].split()[:4])); pg.locator("#results button").first.click()
+    pg.focus("#sink")
+    t = "".join(pg.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)"))
+    for i in range(0, len(t)-3, 7): pg.keyboard.insert_text(t[i:min(i+7, len(t)-3)])
+    for vw, vh in ((h, w), (w, h)):
+        pg.set_viewport_size({"width": vw, "height": vh}); pg.wait_for_timeout(300)
+        check(pg.evaluate(CUR_JS), f"{tag}: cursor visible after resize to {vw}x{vh}")
     # Corne
     pg.goto(BASE+"#L="+cdump); pg.wait_for_selector("#board .corne"); pg.wait_for_timeout(200)
     pg.click('[data-mode="words"]'); pg.wait_for_timeout(100)
