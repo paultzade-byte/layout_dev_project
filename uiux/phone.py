@@ -25,8 +25,8 @@ DESKTOP_NAME = "Комп'ютер"        # підпис статистики з
 LAYOUT_NAME = "З комп'ютера"       # назва розкладки в банері «Тестова розкладка»
 
 
-def qr_image(text: str, size: int, border: int = 4):
-    """PIL-картинка QR (корекція M, рамка border модулів, модуль ≥ 4 px) — None, якщо нема qrcode."""
+def qr_image(text: str, size: int, border: int = 4, min_box: int = 4):
+    """PIL-картинка QR (корекція M, рамка border модулів, модуль ≥ min_box px) — None, якщо нема qrcode."""
     try:
         import qrcode
         from qrcode.constants import ERROR_CORRECT_M
@@ -35,7 +35,7 @@ def qr_image(text: str, size: int, border: int = 4):
     qr = qrcode.QRCode(error_correction=ERROR_CORRECT_M, border=border)
     qr.add_data(text)
     qr.make(fit=True)
-    box = max(4, size // (qr.modules_count + 2 * border))
+    box = max(min_box, size // (qr.modules_count + 2 * border))
     qr.box_size = box
     return qr.make_image(fill_color="black", back_color="white").get_image().convert("RGB")
 
@@ -69,6 +69,7 @@ class PhoneWindow:
         self._photo = None
         self._qr_size = px(QR_PX)
         self._qr_border = 4      # 2 — крайній засіб, коли й модуль 4 px не влазить по висоті
+        self._qr_min_box = 4     # 3 — останній (екран 768 px: бракує кількох px і з рамкою 2)
         self._build()
         self.toasts = Toasts(self.win)
         self._refresh()
@@ -149,7 +150,7 @@ class PhoneWindow:
         else:
             self.hint.config(text="На дошці є порожні клавіші, тож розкладки в посиланні нема — лише "
                                   "статистика. Заповни всі клавіші, щоб передати й розкладку.")
-        image = qr_image(url, self._qr_size, self._qr_border)
+        image = qr_image(url, self._qr_size, self._qr_border, self._qr_min_box)
         if image is None:
             self.qr.config(image="", text="Нема пакета qrcode —\nскопіюй посилання нижче", fg="black",
                            font=(FONT, 11), width=30, height=8)
@@ -198,8 +199,8 @@ class PhoneWindow:
 
     def _fit_qr(self):
         """Вікно вище за екран — QR дрібніший: від фактичної висоти картинки (розмір кратний модулю),
-        модуль ≥ 4 px; і цього мало — рамка QR 2 модулі замість 4."""
-        for _ in range(4):
+        модуль ≥ 4 px; і цього мало — рамка QR 2 модулі замість 4, далі — модуль 3 px."""
+        for _ in range(6):
             self.win.update_idletasks()
             over = self.win.winfo_reqheight() - widgets.screen_room(self.win)
             if over <= 0 or self._photo is None:
@@ -207,10 +208,13 @@ class PhoneWindow:
             height = self._photo.height()
             self._qr_size = max(1, height - over)
             self._refresh()
-            if self._photo.height() >= height:          # модуль уже 4 px
-                if self._qr_border <= 2:
+            if self._photo.height() >= height:          # модуль уже мінімальний
+                if self._qr_border > 2:
+                    self._qr_border = 2
+                elif self._qr_min_box > 3:
+                    self._qr_min_box = 3
+                else:
                     return
-                self._qr_border = 2
                 self._refresh()
 
     def _center(self):
