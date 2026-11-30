@@ -107,8 +107,28 @@ button.icon { min-width: 40px; padding: 6px; font-size: 20px; line-height: 1; }
   width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card);
   font-size: 16px;
 }
-.results { list-style: none; margin: 0; padding: 0; width: 100%; max-height: 50vh; overflow: auto; }
+/* пошук цитат: свій хрестик (вбудований у type=search на iOS ледь видно) */
+.search-box { position: relative; width: 100%; }
+#search { padding-right: 44px; }
+#search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.search-box .clear {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  min-height: 0; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted); font-size: 18px; line-height: 1;
+}
+.search-box .clear:hover { background: var(--key); color: var(--fg); }
+/* знайдені цитати — шар поверх сторінки (main.js: openResults / placeResults) */
+#classicRow { position: relative; }
+.results {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20;
+  list-style: none; margin: 0; padding: 4px 6px; max-height: 60vh; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .28);
+}
 .results li { margin: 4px 0; }
+.results li.none { padding: 8px; color: var(--muted); }
+html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .results button { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; }
 .results small { color: var(--muted); }
 details.row-ctl { display: block; }
@@ -240,6 +260,7 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   #levelRow { grid-area: level; flex-wrap: nowrap; }
   #lookRow { grid-area: look; }
   #classicRow, #ownRow { grid-area: ctl; }   /* видно лише один з них */
+  .results { right: auto; width: min(560px, calc(100vw - 32px)); }
   #lookRow { justify-content: flex-end; }
   .row-ctl { margin-bottom: 6px; gap: 4px 12px; }
   .check { min-height: 34px; }

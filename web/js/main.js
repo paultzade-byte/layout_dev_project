@@ -813,7 +813,7 @@ function rechunkOwn() {
 function renderResults() {
   const list = $("results");
   const q = $("search").value;
-  if (!q.trim()) { list.replaceChildren(); return; }
+  if (!q.trim()) { closeResults(); return; }
   const found = searchQuotes(quotePool(), q).slice(0, 30);
   const frag = document.createDocumentFragment();
   for (const quote of found) {
@@ -829,7 +829,8 @@ function renderResults() {
       S.history = S.history.slice(0, S.hIdx + 1).concat([quote]).slice(-HISTORY);
       S.hIdx = S.history.length - 1;
       $("search").value = "";
-      list.replaceChildren();
+      syncSearchClear();
+      closeResults();
       newLine(false, "restart");
       focusSink();
     });
@@ -839,9 +840,71 @@ function renderResults() {
   if (!found.length) {
     const li = document.createElement("li");
     li.textContent = "Нічого не знайдено.";
+    li.className = "none";
     frag.appendChild(li);
   }
   list.replaceChildren(frag);
+  list.scrollTop = 0;
+  openResults();
+}
+
+// Список знайдених — шар поверх сторінки: сторінка під ним стоїть (html.locked, на iOS ще й
+// touchmove поза списком), прокручується лише список. ↑↓ — по результатах, Esc / тап поза — закрити.
+const resultsOpen = () => !$("results").hidden;
+const syncSearchClear = () => { $("searchClear").hidden = !$("search").value; };
+
+function placeResults() {
+  const list = $("results");
+  if (list.hidden) return;
+  const top = $("search").getBoundingClientRect().bottom;
+  list.style.maxHeight = `${Math.max(120, Math.floor(window.innerHeight - top - 12))}px`;
+}
+
+function openResults() {
+  $("results").hidden = false;
+  $("search").setAttribute("aria-expanded", "true");
+  document.documentElement.classList.add("locked");
+  placeResults();
+}
+
+function closeResults() {
+  const list = $("results");
+  list.replaceChildren();
+  list.hidden = true;
+  $("search").setAttribute("aria-expanded", "false");
+  document.documentElement.classList.remove("locked");
+}
+
+function resultButtons() {
+  return [...$("results").querySelectorAll("button")];
+}
+
+function onSearchKey(e) {
+  if (e.key === "ArrowDown" && resultsOpen()) {
+    resultButtons()[0]?.focus();
+    e.preventDefault();
+  } else if (e.key === "Escape") {
+    if (resultsOpen()) closeResults();
+    else $("search").blur();
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}
+
+function onResultsKey(e) {
+  const buttons = resultButtons();
+  const i = buttons.indexOf(document.activeElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const j = i + (e.key === "ArrowDown" ? 1 : -1);
+    if (j < 0) $("search").focus();
+    else buttons[Math.min(j, buttons.length - 1)]?.focus();
+    e.preventDefault();
+  } else if (e.key === "Escape") {
+    closeResults();
+    $("search").focus();
+    e.preventDefault();
+  }
+  e.stopPropagation();   // не друкувати в тренажер, поки фокус у списку
 }
 
 // ---------------------------------------------------------------- зв'язки
@@ -855,6 +918,7 @@ function bind() {
 
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
     S.settings.mode = b.dataset.mode;
+    closeResults();
     saveSettings();
     if (S.settings.mode === "own" && !S.chunks.length) rechunkOwn();
     newLine(true);
@@ -951,7 +1015,22 @@ function bind() {
     useOwn(text.replace(/^﻿/, ""));
     e.target.value = "";
   });
-  $("search").addEventListener("input", renderResults);
+  $("search").addEventListener("input", () => { syncSearchClear(); renderResults(); });
+  $("searchClear").addEventListener("click", () => {
+    $("search").value = "";
+    syncSearchClear();
+    closeResults();
+    $("search").focus();
+  });
+  $("search").addEventListener("click", () => { if ($("search").value.trim() && !resultsOpen()) renderResults(); });
+  $("search").addEventListener("keydown", onSearchKey);
+  $("results").addEventListener("keydown", onResultsKey);
+  document.addEventListener("pointerdown", (e) => {
+    if (resultsOpen() && !e.target.closest("#results, #search")) closeResults();
+  });
+  document.addEventListener("touchmove", (e) => {
+    if (resultsOpen() && !e.target.closest("#results")) e.preventDefault();
+  }, { passive: false });
   $("ownRow").addEventListener("toggle", scheduleFit);
   window.addEventListener("hashchange", () => applyHash(false));
 }
@@ -1058,7 +1137,7 @@ async function main() {
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(fitScreen, 120);
+    resizeTimer = setTimeout(() => { fitScreen(); placeResults(); }, 120);
   });
   // iOS у PWA не завжди шле resize при повороті
   window.screen?.orientation?.addEventListener?.("change", () => setTimeout(fitScreen, 200));
