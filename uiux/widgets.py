@@ -41,6 +41,14 @@ def _fit(win, x, y, anchor) -> tuple[int, int]:
                          px(SCREEN_BOTTOM), anchor)
 
 
+def _anchor(win, x: int, y: int, w: int, h: int) -> tuple[int, int]:
+    """Точка прямокутника x,y,w,h, найближча до центру екрана: на екрані, якщо прямокутник хоч
+    частково на ньому (тоді вікно притискаємо до екрана), і поза ним — лише коли весь прямокутник
+    на іншому моніторі (тоді позицію не чіпаємо, див. fit_on_screen)."""
+    sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+    return min(max(sw // 2, x), x + max(0, w - 1)), min(max(sh // 2, y), y + max(0, h - 1))
+
+
 def place_over(win, over, y=None) -> None:
     """Поставити Toplevel win по центру вікна over (y — свій верх, None — центр і по вертикалі),
     але цілком у межах екрана. Розмір — з reqwidth/reqheight (після update_idletasks)."""
@@ -51,7 +59,8 @@ def place_over(win, over, y=None) -> None:
     x = cx - w // 2
     if y is None:
         y = cy - h // 2
-    x, y = _fit(win, x, y, (cx, cy))
+    anchor = _anchor(win, over.winfo_rootx(), over.winfo_rooty(), over.winfo_width(), over.winfo_height())
+    x, y = _fit(win, x, y, anchor)
     win.geometry(f"+{x}+{y}")
 
 
@@ -59,7 +68,7 @@ def keep_on_screen(win) -> None:
     """Вікно змінило розмір на місці — підсунути, щоб і далі цілком було на екрані."""
     win.update_idletasks()
     x, y = win.winfo_x(), win.winfo_y()           # рамка вікна (як у geometry), не вміст
-    anchor = (x + win.winfo_width() // 2, y + win.winfo_height() // 2)
+    anchor = _anchor(win, x, y, win.winfo_width(), win.winfo_height())
     nx, ny = _fit(win, x, y, anchor)
     if (nx, ny) != (x, y):
         win.geometry(f"+{nx}+{ny}")

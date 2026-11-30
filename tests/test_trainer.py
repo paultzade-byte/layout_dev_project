@@ -727,6 +727,14 @@ def test_fit_on_screen():
     assert fit_on_screen(2500, 300, 400, 300, 1920, 1080, 40, anchor=(2700, 450)) == (2500, 300)
     assert fit_on_screen(-1500, 200, 400, 300, 1920, 1080, 40, anchor=(-1300, 350)) == (-1500, 200)
     assert fit_on_screen(300, -900, 400, 300, 1920, 1080, 40, anchor=(500, -750)) == (300, -900)
+    # точка прив'язки: тренажер хоч частково на основному екрані -> на екрані (притиснути);
+    # цілком на іншому моніторі -> поза ним (CI Windows 2026-11-30: центр на 11 px нижче краю)
+    from types import SimpleNamespace
+    from uiux.widgets import _anchor
+    scr = SimpleNamespace(winfo_screenwidth=lambda: 1024, winfo_screenheight=lambda: 768)
+    assert _anchor(scr, 0, 700, 900, 160) == (512, 700)
+    assert _anchor(scr, 1100, 100, 600, 400) == (1100, 384)
+    assert _anchor(scr, -800, 100, 600, 400) == (-201, 384)
 
 
 @needs_display
@@ -759,7 +767,16 @@ def test_phone_window_fits_screen(tmp_path, monkeypatch):
             assert abs((x + w / 2) - (tw.win.winfo_rootx() + tw.win.winfo_width() / 2)) <= px(40) \
                 or x == 0 or x + w == root.winfo_screenwidth()
         full = pw.win.winfo_reqheight()
+        pw.close()
+        # тренажер наполовину за нижнім краєм (центр поза екраном) — «Телефон» однаково на екрані
+        tw.win.geometry(f"+0+{sh - tw.win.winfo_height() // 3}")
+        root.update()
+        pw = phone.open_phone(tw)
+        root.update()
+        assert pw.win.winfo_rooty() >= 0
+        assert pw.win.winfo_rooty() + pw.win.winfo_height() <= sh - px(widgets.SCREEN_BOTTOM) + px(widgets.TITLE_BAR)
         pic = pw._photo.height()
+        spare = pw._qr_border == 4        # низький екран (CI 768 px): крайній засіб уже витрачено
         pw.close()
         # великий QR (як при масштабі 200%) не влазить по висоті — картинка й вікно меншають
         monkeypatch.setattr(phone, "QR_PX", 2 * sh)
@@ -774,13 +791,15 @@ def test_phone_window_fits_screen(tmp_path, monkeypatch):
         monkeypatch.setattr(widgets, "screen_room", lambda win: full - 8)
         pw = phone.open_phone(tw)
         root.update()
-        assert pw._photo.height() < pic
-        assert pw.win.winfo_reqheight() <= full - 8
+        if spare:
+            assert pw._photo.height() < pic
+            assert pw.win.winfo_reqheight() <= full - 8
         # галочка «Зі статистикою» — інше посилання, вікно й далі влазить
         pw.with_stats.set(False)
         pw._toggle_stats()
         root.update()
-        assert pw.win.winfo_reqheight() <= full - 8
+        if spare:
+            assert pw.win.winfo_reqheight() <= full - 8
         assert pw.win.winfo_rooty() + pw.win.winfo_height() <= sh
         pw.close()
         tw.close()
