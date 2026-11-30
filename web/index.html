@@ -51,7 +51,7 @@
     <button id="lvlUp" type="button" aria-label="Рівень вище">+</button>
   </div>
   <label class="check"><input id="autoLevel" type="checkbox"> Сам підвищуй</label>
-  <div id="letters" class="letters" aria-label="Відкриті літери"></div>
+  <div id="letters" class="letters" aria-label="Літери: відкриті й ще закриті"></div>
 </section>
 
 <section id="lookRow" class="row-ctl" hidden>
@@ -88,10 +88,12 @@
 </div>
 
 <div class="metrics" title="Поки новий рядок не почато — тут результат попереднього.">
-  <span id="lastNote" class="last-note" hidden>Останній рядок:</span>
-  <span><b id="cpm">0</b> зн/хв</span>
-  <span><b id="acc">100%</b> точність</span>
-  <span><b id="err">0</b> помилок</span>
+  <span id="lastNote" class="last-note off">Останній рядок:</span>
+  <span class="nums">
+    <span><b id="cpm">0</b> зн/хв</span>
+    <span><b id="acc">100%</b> точність</span>
+    <span><b id="err">0</b> помилок</span>
+  </span>
 </div>
 
 <div id="board" class="board" aria-hidden="true"></div>

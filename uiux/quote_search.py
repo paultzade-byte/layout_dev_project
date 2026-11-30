@@ -19,7 +19,7 @@ from uiux import tooltip
 from uiux.theme import ACCENT, BG, BUTTON, BUTTON_HOVER, FONT, KEY_TEXT, PANEL, TEXT, TEXT_DIM, px
 from uiux.toast import Toasts
 from uiux.keynav import KeyNav
-from uiux.widgets import FOCUS, _rounded
+from uiux.widgets import FOCUS, _rounded, place_over
 
 LIST_W = 760            # ширина списку, px (до масштабу)
 LIST_ROWS = 16
@@ -338,11 +338,7 @@ class QuoteSearch:
         return "break"
 
     def _center(self):
-        self.win.update_idletasks()
-        top = self.tw.win
-        x = top.winfo_rootx() + (top.winfo_width() - self.win.winfo_reqwidth()) // 2
-        y = top.winfo_rooty() + px(40)
-        self.win.geometry(f"+{max(0, x)}+{max(0, y)}")
+        place_over(self.win, self.tw.win, y=self.tw.win.winfo_rooty() + px(40))
 
     def close(self):
         try:
