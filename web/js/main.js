@@ -941,8 +941,8 @@ function bind() {
   $("caps").addEventListener("change", look("caps"));
   $("punct").addEventListener("change", look("punct"));
 
-  $("sizeDown").addEventListener("click", () => changeSize(-1));
-  $("sizeUp").addEventListener("click", () => changeSize(1));
+  $("sizeDown").addEventListener("click", () => { changeSize(-1); focusSink(); });
+  $("sizeUp").addEventListener("click", () => { changeSize(1); focusSink(); });
   $("showBoard").addEventListener("change", (e) => {
     S.settings.board = e.target.checked;
     saveSettings();
@@ -1057,8 +1057,15 @@ function changeSize(d) {
   S.settings.size = Math.max(0, Math.min(SIZES.length - 1, S.settings.size + d));
   saveSettings();
   renderText();
-  document.documentElement.style.setProperty("--board-scale", String(0.85 + S.settings.size * 0.05));
+  syncSize();
   scheduleFit();
+}
+
+// − A + на головній: розмір тексту й дошки; на межах кнопка неактивна
+function syncSize() {
+  document.documentElement.style.setProperty("--board-scale", String(0.85 + S.settings.size * 0.05));
+  $("sizeDown").disabled = S.settings.size <= 0;
+  $("sizeUp").disabled = S.settings.size >= SIZES.length - 1;
 }
 
 function toggleSettings(open) {
@@ -1119,7 +1126,7 @@ async function main() {
   $("autoLevel").checked = S.settings.autoLevel;
   $("caps").checked = S.settings.caps;
   $("punct").checked = S.settings.punct;
-  document.documentElement.style.setProperty("--board-scale", String(0.85 + S.settings.size * 0.05));
+  syncSize();
   const saved = store.str(store.load("ownText", ""), "", MAX_OWN);
   if (saved) {
     S.chunks = textChunks(saved, S.settings.caps, S.settings.punct);

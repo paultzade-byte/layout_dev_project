@@ -162,8 +162,12 @@ body.typing .tap { visibility: hidden; }
   opacity: 0; resize: none; font-size: 16px; /* 16px — щоб iOS не збільшував сторінку */
 }
 
-.nav { display: flex; justify-content: center; gap: 12px; margin: 10px 0; }
-.nav button { min-width: 64px; font-size: 20px; }
+.nav { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 10px 0; }
+.nav button { min-width: 56px; font-size: 20px; }
+/* розмір тексту: − A + праворуч від стрілок */
+.nav .size { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
+.nav .size button { min-width: 36px; padding-left: 0; padding-right: 0; }
+.nav .size span { font-weight: 700; font-size: 18px; min-width: 1.2em; text-align: center; }
 /* Рядок результатів має сталу висоту й ширину: «Останній рядок:» ховаємо через visibility (місце
    лишається), числа — табличні цифри з мінімальною шириною, три числа не переносяться. */
 .metrics { display: flex; justify-content: center; align-items: baseline; gap: 0 18px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
