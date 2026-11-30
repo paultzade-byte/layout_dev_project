@@ -27,7 +27,7 @@ from uiux.toast import Toasts
 from uiux.theme import (ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, FINGER_COLORS, FONT, KEY_TEXT,
                         PANEL, SLOT, TEXT, TEXT_DIM, px, ui_scale)
 from uiux import keynav
-from uiux.widgets import RoundButton
+from uiux.widgets import RoundButton, place_over
 
 TEXT_SIZES = (14, 16, 18, 20, 22, 24, 28)            # кнопки «Текст − +»
 TEXT_SIZE = 18
@@ -712,9 +712,8 @@ class TrainerWindow:
     def _center(self, root):
         self.win.update_idletasks()
         top = root.winfo_toplevel()
-        x = top.winfo_rootx() + (top.winfo_width() - self.win.winfo_reqwidth()) // 2
         y = top.winfo_rooty() + max(0, (top.winfo_height() - self.win.winfo_reqheight()) // 3)
-        self.win.geometry(f"+{max(0, x)}+{max(0, y)}")
+        place_over(self.win, top, y=y)
 
     def close(self):
         self._merge_session()

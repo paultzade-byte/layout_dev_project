@@ -13,6 +13,35 @@ from uiux.theme import TEXT, px
 
 FOCUS = TEXT                # рамка кнопки у фокусі клавіатури
 
+SCREEN_BOTTOM = 40          # запас знизу екрана (панель задач), px до масштабування
+TITLE_BAR = 32              # заголовок вікна від віконного менеджера (не входить у reqheight)
+
+
+def fit_on_screen(x: int, y: int, w: int, h: int, sw: int, sh: int, bottom: int = 0) -> tuple[int, int]:
+    """Лівий верхній кут вікна w×h, зсунутий так, щоб воно цілком влазило в екран sw×sh
+    (знизу — запас bottom). Не влазить — притискається до лівого / верхнього краю."""
+    x = max(0, min(x, sw - w))
+    y = max(0, min(y, sh - bottom - h))
+    return x, y
+
+
+def screen_room(win) -> int:
+    """Скільки висоти вміст вікна може зайняти на екрані (без заголовка й панелі задач)."""
+    return win.winfo_screenheight() - px(SCREEN_BOTTOM) - px(TITLE_BAR)
+
+
+def place_over(win, over, y=None) -> None:
+    """Поставити Toplevel win по центру вікна over (y — свій верх, None — центр і по вертикалі),
+    але цілком у межах екрана. Розмір — з reqwidth/reqheight (після update_idletasks)."""
+    win.update_idletasks()
+    w, h = win.winfo_reqwidth(), win.winfo_reqheight() + px(TITLE_BAR)
+    x = over.winfo_rootx() + (over.winfo_width() - w) // 2
+    if y is None:
+        y = over.winfo_rooty() + (over.winfo_height() - h) // 2
+    x, y = fit_on_screen(x, y, w, h, win.winfo_screenwidth(), win.winfo_screenheight(), px(SCREEN_BOTTOM))
+    win.geometry(f"+{x}+{y}")
+
+
 _OWN = ("text", "command", "font", "bg", "fg", "activebackground", "disabledforeground",
         "padx", "pady", "state", "radius", "outline")
 

@@ -712,6 +712,59 @@ def test_phone_window_qr_url_and_stats_import(tmp_path, monkeypatch):
         root.destroy()
 
 
+def test_fit_on_screen():
+    """Позиція вікна: влазить — без змін; біля правого / нижнього краю — зсув усередину
+    (з запасом знизу); вище / ширше за екран — притиснуте до лівого / верхнього краю."""
+    from uiux.widgets import fit_on_screen
+    assert fit_on_screen(100, 100, 400, 300, 1920, 1080, 40) == (100, 100)
+    assert fit_on_screen(1800, 900, 400, 300, 1920, 1080, 40) == (1520, 740)
+    assert fit_on_screen(-50, -20, 400, 300, 1920, 1080, 40) == (0, 0)
+    assert fit_on_screen(100, 500, 400, 1200, 1920, 1080, 40) == (100, 0)
+    assert fit_on_screen(300, 0, 2500, 300, 1920, 1080, 40) == (0, 0)
+
+
+@needs_display
+def test_phone_window_fits_screen(tmp_path, monkeypatch):
+    """«Телефон»: вікно цілком на екрані (навіть на низькому — QR дрібнішає) і по центру тренажера по x."""
+    import tkinter as tk
+    from uiux import app as A, phone, widgets
+    from uiux.theme import px
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        sh = root.winfo_screenheight()
+        tw.win.geometry(f"+0+{max(0, sh - 200)}")        # тренажер біля нижнього краю
+        root.update()
+        pw = phone.open_phone(tw)
+        root.update()
+        win = pw.win
+        x, y = win.winfo_rootx(), win.winfo_rooty()
+        w, h = win.winfo_width(), win.winfo_height()
+        assert x >= 0 and y >= 0
+        assert x + w <= root.winfo_screenwidth()
+        assert y + h <= sh - px(widgets.SCREEN_BOTTOM) + px(widgets.TITLE_BAR)
+        if w < root.winfo_screenwidth():
+            assert abs((x + w / 2) - (tw.win.winfo_rootx() + tw.win.winfo_width() / 2)) <= px(40) \
+                or x == 0 or x + w == root.winfo_screenwidth()
+        pw.close()
+        # великий QR (як при масштабі 200%) не влазить по висоті — дрібнішає, модуль ≥ 4 px
+        monkeypatch.setattr(phone, "QR_PX", 2 * sh)
+        pw = phone.open_phone(tw)
+        root.update()
+        assert pw._qr_size < px(phone.QR_PX)
+        assert pw.win.winfo_reqheight() <= widgets.screen_room(pw.win)
+        assert pw.win.winfo_rooty() + pw.win.winfo_height() <= sh
+        pw.close()
+        tw.close()
+    finally:
+        root.destroy()
+
+
 def test_phone_url_corne_carries_layout():
     """Corne: посилання «Телефон» з #L=, код з k=corne_42 і літерами в порядку CORNE_IDS."""
     from core import layout_codec as codec

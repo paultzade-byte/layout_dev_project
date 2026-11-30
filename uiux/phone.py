@@ -16,7 +16,7 @@ from __future__ import annotations
 import tkinter as tk
 
 from core import layout_codec as codec, trainer
-from uiux import tooltip
+from uiux import tooltip, widgets
 from uiux.theme import BG, FONT, PANEL, TEXT, TEXT_DIM, px
 from uiux.toast import Toasts
 
@@ -67,6 +67,7 @@ class PhoneWindow:
         self.win.transient(tw.win)
         self.with_stats = tk.BooleanVar(value=True)
         self._photo = None
+        self._qr_size = px(QR_PX)
         self._build()
         self.toasts = Toasts(self.win)
         self._refresh()
@@ -147,7 +148,7 @@ class PhoneWindow:
         else:
             self.hint.config(text="На дошці є порожні клавіші, тож розкладки в посиланні нема — лише "
                                   "статистика. Заповни всі клавіші, щоб передати й розкладку.")
-        image = qr_image(url, px(QR_PX))
+        image = qr_image(url, self._qr_size)
         if image is None:
             self.qr.config(image="", text="Нема пакета qrcode —\nскопіюй посилання нижче", fg="black",
                            font=(FONT, 11), width=30, height=8)
@@ -195,11 +196,13 @@ class PhoneWindow:
         self.toasts.show(f"Додано: {stats['n']}, {presses} натискань.")
 
     def _center(self):
+        """По центру тренажера, цілком на екрані; вікно вище за екран — QR дрібніший (модуль ≥ 4 px)."""
         self.win.update_idletasks()
-        top = self.tw.win
-        x = top.winfo_rootx() + (top.winfo_width() - self.win.winfo_reqwidth()) // 2
-        y = top.winfo_rooty() + px(30)
-        self.win.geometry(f"+{max(0, x)}+{max(0, y)}")
+        over = self.win.winfo_reqheight() - widgets.screen_room(self.win)
+        if over > 0:
+            self._qr_size = max(1, self._qr_size - over)
+            self._refresh()
+        widgets.place_over(self.win, self.tw.win)
 
     def close(self):
         try:
