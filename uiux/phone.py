@@ -25,17 +25,17 @@ DESKTOP_NAME = "Комп'ютер"        # підпис статистики з
 LAYOUT_NAME = "З комп'ютера"       # назва розкладки в банері «Тестова розкладка»
 
 
-def qr_image(text: str, size: int):
-    """PIL-картинка QR (корекція M, рамка 4 модулі, модуль ≥ 4 px) — None, якщо нема qrcode."""
+def qr_image(text: str, size: int, border: int = 4):
+    """PIL-картинка QR (корекція M, рамка border модулів, модуль ≥ 4 px) — None, якщо нема qrcode."""
     try:
         import qrcode
         from qrcode.constants import ERROR_CORRECT_M
     except ImportError:
         return None
-    qr = qrcode.QRCode(error_correction=ERROR_CORRECT_M, border=4)
+    qr = qrcode.QRCode(error_correction=ERROR_CORRECT_M, border=border)
     qr.add_data(text)
     qr.make(fit=True)
-    box = max(4, size // (qr.modules_count + 8))
+    box = max(4, size // (qr.modules_count + 2 * border))
     qr.box_size = box
     return qr.make_image(fill_color="black", back_color="white").get_image().convert("RGB")
 
@@ -68,6 +68,7 @@ class PhoneWindow:
         self.with_stats = tk.BooleanVar(value=True)
         self._photo = None
         self._qr_size = px(QR_PX)
+        self._qr_border = 4      # 2 — крайній засіб, коли й модуль 4 px не влазить по висоті
         self._build()
         self.toasts = Toasts(self.win)
         self._refresh()
@@ -91,7 +92,7 @@ class PhoneWindow:
         row = tk.Frame(w, bg=BG)
         row.pack(fill="x", padx=pad)
         self.check = tk.Checkbutton(row, text="Зі статистикою літер", variable=self.with_stats,
-                                    command=self._refresh, bg=BG, fg=TEXT, selectcolor=PANEL,
+                                    command=self._toggle_stats, bg=BG, fg=TEXT, selectcolor=PANEL,
                                     activebackground=BG, activeforeground=TEXT, font=(FONT, 10),
                                     highlightthickness=0, bd=0)
         self.check.pack(side="left")
@@ -148,7 +149,7 @@ class PhoneWindow:
         else:
             self.hint.config(text="На дошці є порожні клавіші, тож розкладки в посиланні нема — лише "
                                   "статистика. Заповни всі клавіші, щоб передати й розкладку.")
-        image = qr_image(url, self._qr_size)
+        image = qr_image(url, self._qr_size, self._qr_border)
         if image is None:
             self.qr.config(image="", text="Нема пакета qrcode —\nскопіюй посилання нижче", fg="black",
                            font=(FONT, 11), width=30, height=8)
@@ -195,14 +196,32 @@ class PhoneWindow:
         presses = sum(r[0] + r[1] for r in stats["s"].values())
         self.toasts.show(f"Додано: {stats['n']}, {presses} натискань.")
 
-    def _center(self):
-        """По центру тренажера, цілком на екрані; вікно вище за екран — QR дрібніший (модуль ≥ 4 px)."""
-        self.win.update_idletasks()
-        over = self.win.winfo_reqheight() - widgets.screen_room(self.win)
-        if over > 0:
-            self._qr_size = max(1, self._qr_size - over)
+    def _fit_qr(self):
+        """Вікно вище за екран — QR дрібніший: від фактичної висоти картинки (розмір кратний модулю),
+        модуль ≥ 4 px; і цього мало — рамка QR 2 модулі замість 4."""
+        for _ in range(4):
+            self.win.update_idletasks()
+            over = self.win.winfo_reqheight() - widgets.screen_room(self.win)
+            if over <= 0 or self._photo is None:
+                return
+            height = self._photo.height()
+            self._qr_size = max(1, height - over)
             self._refresh()
+            if self._photo.height() >= height:          # модуль уже 4 px
+                if self._qr_border <= 2:
+                    return
+                self._qr_border = 2
+                self._refresh()
+
+    def _center(self):
+        """По центру тренажера, цілком на екрані (QR дрібнішає, якщо вікно вище за екран)."""
+        self._fit_qr()
         widgets.place_over(self.win, self.tw.win)
+
+    def _toggle_stats(self):
+        self._refresh()                 # інше посилання — інша щільність QR і висота вікна
+        self._fit_qr()
+        widgets.keep_on_screen(self.win)
 
     def close(self):
         try:

@@ -17,9 +17,14 @@ SCREEN_BOTTOM = 40          # запас знизу екрана (панель �
 TITLE_BAR = 32              # заголовок вікна від віконного менеджера (не входить у reqheight)
 
 
-def fit_on_screen(x: int, y: int, w: int, h: int, sw: int, sh: int, bottom: int = 0) -> tuple[int, int]:
+def fit_on_screen(x: int, y: int, w: int, h: int, sw: int, sh: int, bottom: int = 0,
+                  anchor: tuple[int, int] | None = None) -> tuple[int, int]:
     """Лівий верхній кут вікна w×h, зсунутий так, щоб воно цілком влазило в екран sw×sh
-    (знизу — запас bottom). Не влазить — притискається до лівого / верхнього краю."""
+    (знизу — запас bottom). Не влазить — притискається до лівого / верхнього краю.
+    anchor — точка, біля якої ставимо вікно (центр батьківського): якщо вона поза sw×sh, це
+    інший монітор (на Windows winfo_screenwidth/height — лише основний) — позицію не чіпаємо."""
+    if anchor is not None and not (0 <= anchor[0] < sw and 0 <= anchor[1] < sh):
+        return x, y
     x = max(0, min(x, sw - w))
     y = max(0, min(y, sh - bottom - h))
     return x, y
@@ -30,16 +35,34 @@ def screen_room(win) -> int:
     return win.winfo_screenheight() - px(SCREEN_BOTTOM) - px(TITLE_BAR)
 
 
+def _fit(win, x, y, anchor) -> tuple[int, int]:
+    w, h = win.winfo_reqwidth(), win.winfo_reqheight() + px(TITLE_BAR)
+    return fit_on_screen(x, y, w, h, win.winfo_screenwidth(), win.winfo_screenheight(),
+                         px(SCREEN_BOTTOM), anchor)
+
+
 def place_over(win, over, y=None) -> None:
     """Поставити Toplevel win по центру вікна over (y — свій верх, None — центр і по вертикалі),
     але цілком у межах екрана. Розмір — з reqwidth/reqheight (після update_idletasks)."""
     win.update_idletasks()
     w, h = win.winfo_reqwidth(), win.winfo_reqheight() + px(TITLE_BAR)
-    x = over.winfo_rootx() + (over.winfo_width() - w) // 2
+    cx = over.winfo_rootx() + over.winfo_width() // 2
+    cy = over.winfo_rooty() + over.winfo_height() // 2
+    x = cx - w // 2
     if y is None:
-        y = over.winfo_rooty() + (over.winfo_height() - h) // 2
-    x, y = fit_on_screen(x, y, w, h, win.winfo_screenwidth(), win.winfo_screenheight(), px(SCREEN_BOTTOM))
+        y = cy - h // 2
+    x, y = _fit(win, x, y, (cx, cy))
     win.geometry(f"+{x}+{y}")
+
+
+def keep_on_screen(win) -> None:
+    """Вікно змінило розмір на місці — підсунути, щоб і далі цілком було на екрані."""
+    win.update_idletasks()
+    x, y = win.winfo_x(), win.winfo_y()           # рамка вікна (як у geometry), не вміст
+    anchor = (x + win.winfo_width() // 2, y + win.winfo_height() // 2)
+    nx, ny = _fit(win, x, y, anchor)
+    if (nx, ny) != (x, y):
+        win.geometry(f"+{nx}+{ny}")
 
 
 _OWN = ("text", "command", "font", "bg", "fg", "activebackground", "disabledforeground",

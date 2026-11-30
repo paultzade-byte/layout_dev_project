@@ -721,6 +721,12 @@ def test_fit_on_screen():
     assert fit_on_screen(-50, -20, 400, 300, 1920, 1080, 40) == (0, 0)
     assert fit_on_screen(100, 500, 400, 1200, 1920, 1080, 40) == (100, 0)
     assert fit_on_screen(300, 0, 2500, 300, 1920, 1080, 40) == (0, 0)
+    # тренажер на основному моніторі біля краю — обрізаємо; на другому (Windows: поза sw×sh,
+    # зокрема ліворуч / вище з від'ємними координатами) — лишаємо по центру тренажера
+    assert fit_on_screen(1800, 900, 400, 300, 1920, 1080, 40, anchor=(1900, 1000)) == (1520, 740)
+    assert fit_on_screen(2500, 300, 400, 300, 1920, 1080, 40, anchor=(2700, 450)) == (2500, 300)
+    assert fit_on_screen(-1500, 200, 400, 300, 1920, 1080, 40, anchor=(-1300, 350)) == (-1500, 200)
+    assert fit_on_screen(300, -900, 400, 300, 1920, 1080, 40, anchor=(500, -750)) == (300, -900)
 
 
 @needs_display
@@ -738,7 +744,8 @@ def test_phone_window_fits_screen(tmp_path, monkeypatch):
         tw = ui.on_train()
         root.update()
         sh = root.winfo_screenheight()
-        tw.win.geometry(f"+0+{max(0, sh - 200)}")        # тренажер біля нижнього краю
+        # тренажер біля нижнього краю (центр ще на екрані, інакше це «інший монітор»)
+        tw.win.geometry(f"+0+{max(0, sh - tw.win.winfo_height() // 2 - 20)}")
         root.update()
         pw = phone.open_phone(tw)
         root.update()
@@ -751,13 +758,29 @@ def test_phone_window_fits_screen(tmp_path, monkeypatch):
         if w < root.winfo_screenwidth():
             assert abs((x + w / 2) - (tw.win.winfo_rootx() + tw.win.winfo_width() / 2)) <= px(40) \
                 or x == 0 or x + w == root.winfo_screenwidth()
+        full = pw.win.winfo_reqheight()
+        pic = pw._photo.height()
         pw.close()
-        # великий QR (як при масштабі 200%) не влазить по висоті — дрібнішає, модуль ≥ 4 px
+        # великий QR (як при масштабі 200%) не влазить по висоті — картинка й вікно меншають
         monkeypatch.setattr(phone, "QR_PX", 2 * sh)
         pw = phone.open_phone(tw)
         root.update()
-        assert pw._qr_size < px(phone.QR_PX)
         assert pw.win.winfo_reqheight() <= widgets.screen_room(pw.win)
+        assert pw._photo.height() < px(phone.QR_PX)
+        assert pw.win.winfo_rooty() + pw.win.winfo_height() <= sh
+        pw.close()
+        monkeypatch.setattr(phone, "QR_PX", 360)
+        # модуль уже 4 px (100%), а бракує ще кілька px — рамка QR 2 модулі замість 4
+        monkeypatch.setattr(widgets, "screen_room", lambda win: full - 8)
+        pw = phone.open_phone(tw)
+        root.update()
+        assert pw._photo.height() < pic
+        assert pw.win.winfo_reqheight() <= full - 8
+        # галочка «Зі статистикою» — інше посилання, вікно й далі влазить
+        pw.with_stats.set(False)
+        pw._toggle_stats()
+        root.update()
+        assert pw.win.winfo_reqheight() <= full - 8
         assert pw.win.winfo_rooty() + pw.win.winfo_height() <= sh
         pw.close()
         tw.close()
