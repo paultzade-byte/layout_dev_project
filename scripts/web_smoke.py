@@ -26,6 +26,9 @@ BOX_JS = """()=>{const r=document.getElementById('board').getBoundingClientRect(
 PARTS_JS = """()=>['banner','levelRow','lookRow','classicRow','text','source','stage','letters','lvlText']
   .map(id=>{const e=document.getElementById(id);return id+'='+(e?Math.round(e.getBoundingClientRect().height*10)/10+'x'+Math.round(e.getBoundingClientRect().width):'-')})
   .concat(['metrics='+document.querySelector('.metrics').getBoundingClientRect().height]).join(' ')"""
+CUR_JS = """()=>{const c=document.querySelector('#text .cur');if(!c)return true;
+  const r=c.getBoundingClientRect(),b=document.getElementById('text').getBoundingClientRect();
+  return r.top>=b.top-1&&r.bottom<=b.bottom+1}"""
 def board_still(b, cdump, w, h, tag):
     """Друк кількох рядків (з помилками й без, перехід рядка, рівень, «Класика» з довгою й короткою
     цитатою, Corne): після кожного символу #board має стояти на місці (top/left/height/width)."""
@@ -34,10 +37,11 @@ def board_still(b, cdump, w, h, tag):
     pg.goto(BASE); pg.wait_for_selector("#text span")
     pg.click("#settingsBtn"); pg.check('input[name="input"][value="asis"]'); pg.click("#closeSettings")
     pg.click('[data-mode="words"]'); pg.wait_for_timeout(100)
-    moved = []
+    moved = []; unseen = []
     state = {"base": None, "where": ""}
     def look(what):
         box = pg.evaluate(BOX_JS)
+        if not pg.evaluate(CUR_JS) and len(unseen) < 3: unseen.append(f"{state['where']} {what}")
         if state["base"] is None:
             state["base"], state["parts"] = box, pg.evaluate(PARTS_JS)
         elif any(abs(a-c) > 0.01 for a, c in zip(box, state["base"])) and len(moved) < 3:
@@ -87,6 +91,7 @@ def board_still(b, cdump, w, h, tag):
     check(sw <= w, f"{tag}: no horizontal scroll ({sw})")
     pg.screenshot(path=str(SCR/f"{tag}_still_corne.png"), full_page=True)
     ctx.close()
+    check(not unseen, f"{tag}: cursor stays visible in the text box {unseen}")
     check(not moved, f"{tag}: board stays put while typing" + "".join("\n      " + m for m in moved))
 PORT=8765
 srv = subprocess.Popen([sys.executable,"-m","http.server",str(PORT),"-d",str(SCR/"site"),"-b","127.0.0.1"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
