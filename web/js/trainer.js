@@ -2,7 +2,7 @@
 // генератор рядків (слова з цитат + псевдослова за біграмами), сесія, статистика.
 
 import { ALPHABET, WORD_PUNCT } from "./text.js";
-import { KEYS } from "./codec.js";
+import { keysOf, isHomeKey } from "./codec.js";
 
 export const STEP = 2;
 export const LINE_CHARS = 55;
@@ -46,18 +46,18 @@ export function seeded(seed) {
   };
 }
 
-// Порядок літер: домашній ряд (AC..) за частотою, далі решта за частотою разом із , і .,
+// Порядок літер: домашній ряд (AC.. або ряд 1 на Corne) за частотою, далі решта за частотою разом із , і .,
 // у кінці — AltGr-літери, яких нема на власних клавішах. -> {letters, restLen}
 export function makeOrder(payload, unigrams) {
   const freq = (ch) => -(unigrams[ch] || 0);
   const byFreq = (a, b) => freq(a) - freq(b);
   const home = new Set();
   const all = new Set();
-  KEYS.forEach((key, i) => {
+  keysOf(payload).forEach((key, i) => {
     const ch = payload.b[i];
     if (!IN_ALPHABET.has(ch) && !WORD_PUNCT.includes(ch)) return;
     all.add(ch);
-    if (key.startsWith("AC") && IN_ALPHABET.has(ch)) home.add(ch);
+    if (isHomeKey(key) && IN_ALPHABET.has(ch)) home.add(ch);
   });
   const homeList = [...home].sort(byFreq);
   const rest = [...all].filter((c) => !home.has(c)).sort(byFreq);

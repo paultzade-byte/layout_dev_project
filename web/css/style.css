@@ -153,6 +153,14 @@ body.typing .tap { visibility: hidden; }
 .board .home::after { content: ""; position: absolute; bottom: 4px; width: 30%; height: 2px; border-radius: 1px; background: var(--muted); }
 .board .space { width: calc(var(--k) * 6); height: calc(var(--k) * .7); }
 .board .next { background: var(--focus); color: #222; border-color: var(--focus); }
+/* Corne: 6 + проміжок + 6 колонок; 13,6 ширини клавіші й 12 проміжків мають влізти в телефон */
+.board .corne {
+  --k: min(calc((100vw - 40px - 36px) / 13.6), calc(44px * var(--board-scale)));
+  display: grid; gap: 3px; grid-template-columns: repeat(6, var(--k)) calc(var(--k) * .6) repeat(6, var(--k));
+}
+.board .corne .key { font-size: calc(var(--k) * .5); }
+.board .corne .mod { background: transparent; border-style: dashed; color: var(--muted); font-weight: 400; }
+.board .corne .mod.next { background: var(--focus); color: #222; border-style: solid; }
 .board .next.shift { box-shadow: 0 0 0 2px var(--accent); }
 
 .settings {

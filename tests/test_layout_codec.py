@@ -46,10 +46,74 @@ def test_url_uses_fragment():
     assert url.startswith(codec.TRAINER_URL) and url.endswith("#L=" + code)
 
 
-def test_corne_geometry_is_refused():
+def test_corne_geometry_without_name_is_refused():
+    """Без geometry_name — як раніше, лише звичайна клавіатура; порожня Corne — теж помилка."""
     from config.main_config import geometry_config
     with pytest.raises(codec.CodecError):
         codec.make_payload({}, geometry_config("corne_42"))
+    with pytest.raises(codec.CodecError):
+        codec.make_payload({}, geometry_config("corne_42"), geometry_name="corne_42")
+
+
+def test_corne_ids_are_non_mod_positions():
+    from config.main_config import geometry_config
+    positions = geometry_config("corne_42")["positions"]
+    assert codec.CORNE_IDS == sorted(p["id"] for p in positions if p.get("role") != "mod")
+    assert VECTORS["corne_ids"] == codec.CORNE_IDS
+    by_id = {p["id"]: p for p in positions}
+    assert [c["id"] for c in VECTORS["corne_grid"]] == codec.CORNE_IDS
+    for cell in VECTORS["corne_grid"] + VECTORS["corne_thumbs"]:
+        p = by_id[cell["id"]]
+        assert (cell["row"], cell["col"], cell["hand"]) == (p["row"], p["col"], p["hand"])
+    assert sorted(c["id"] for c in VECTORS["corne_thumbs"]) == sorted(
+        p["id"] for p in positions if p.get("role") == "mod")
+
+
+def test_corne_make_payload_roundtrip():
+    from config.main_config import geometry_config, start_layout
+    chars = {k.position_id: k.char for k in start_layout("corne_42").keys}
+    payload = codec.make_payload(chars, geometry_config("corne_42"), "Corne", "corne_42")
+    assert payload["k"] == "corne_42" and payload["b"] == [chars[i] for i in codec.CORNE_IDS]
+    code = codec.encode(payload)
+    assert list(codec._unpack(code, codec.MAX_CODE)) == ["v", "n", "k", "b", "g"]  # порядок полів
+    assert codec.decode(code) == payload
+    assert any(item["payload"] == payload for item in VECTORS["good"])
+
+
+def test_corne_g_letter_follows_position():
+    """ґ на Corne прив'язана до позиції (шар CYR_S прошивки, id 10): у коді — AltGr тієї літери,
+    що стоїть на id 10, хоч би яку туди поставив оптимізатор."""
+    from config.main_config import geometry_config, start_layout
+    geometry = geometry_config("corne_42")
+    assert geometry["altgr_positions"] == {"10": "ґ"}
+    chars = {k.position_id: k.char for k in start_layout("corne_42").keys}
+    assert codec.make_payload(chars, geometry, "Corne", "corne_42")["g"] == {chars[10]: "ґ"}
+    chars[10], chars[0] = chars[0], chars[10]
+    assert codec.make_payload(chars, geometry, "Corne", "corne_42")["g"] == {chars[10]: "ґ"}
+    assert codec.altgr_map(chars, geometry_config("generic_105_alpha")) == geometry_config(
+        "generic_105_alpha")["altgr"]                     # звичайна — без змін
+    del chars[39]
+    with pytest.raises(codec.CodecError):
+        codec.make_payload(chars, geometry_config("corne_42"), "Corne", "corne_42")
+
+
+def test_ansi_codes_unchanged_without_k():
+    """Старі коди звичайної клавіатури — байт-у-байт ті самі (поля k нема)."""
+    from scripts import build_web_data as build
+    payload = build.default_payload()
+    assert "k" not in payload
+    assert list(codec._unpack(codec.encode(payload), codec.MAX_CODE)) == ["v", "n", "b", "g"]
+    assert codec.encode(payload) == VECTORS["good"][0]["code"]
+    explicit = {**payload, "k": None}
+    with pytest.raises(codec.CodecError):
+        codec.validate(explicit)
+
+
+@pytest.mark.parametrize("kind", ["ergodox", 42, None, ["corne_42"], "generic_105_alpha"])
+def test_unknown_kind_rejected(kind):
+    payload = {**VECTORS["good"][3]["payload"], "k": kind}
+    with pytest.raises(codec.CodecError):
+        codec.validate(payload)
 
 
 def test_cli_prints_url(capsys):

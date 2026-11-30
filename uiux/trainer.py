@@ -18,7 +18,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 
 from config import settings
-from core import trainer
+from core import layout_codec as codec, trainer
 from uiux import quote_search, tooltip
 from uiux.phone import open_phone
 from uiux import render
@@ -73,6 +73,7 @@ class TrainerWindow:
                  hard_ngrams: list[tuple[str, float]] | None = None):
         self.geometry, self.geometry_name = geometry, geometry_name
         self.chars = {k.position_id: k.char for k in keys}
+        self.altgr = codec.altgr_map(self.chars, geometry)   # {літера: AltGr-символ}, і Corne (ґ)
         self.rng = random.Random()
         self.quotes = trainer.load_quotes()
         self.quote = None
@@ -322,7 +323,7 @@ class TrainerWindow:
             rect = b.create_rectangle(x0, y0, x1, y1, outline="", width=0)
             label = ch if len(ch) == 1 else ""
             b.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=label, fill=KEY_TEXT, font=(FONT, big, "bold"))
-            alt = self.geometry.get("altgr", {}).get(ch, "")
+            alt = self.altgr.get(ch, "")
             if alt:
                 b.create_text(x1 - px(small), y0 + px(small + 1), text=alt, fill=KEY_TEXT, font=(FONT, small))
             if pos.get("homing"):  # риска під вказівний (F/J), як на справжній клавіатурі
@@ -617,7 +618,7 @@ class TrainerWindow:
 
     def _paint_board(self):
         nxt = self.session.text[self.session.pos] if not self.session.done else ""
-        altgr = self.geometry.get("altgr", {})
+        altgr = self.altgr
         for pid, (rect, ch, finger) in self.board_keys.items():
             if ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT:
                 on = ch in self.allowed

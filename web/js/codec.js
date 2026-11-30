@@ -9,6 +9,35 @@ export const KEYS = [
   ...Array.from({ length: 10 }, (_, i) => `AB${String(i + 1).padStart(2, "0")}`),
   "BKSL", "TLDE",
 ];
+// Corne (спліт 3x6+3, `"k":"corne_42"`): `b` — 34 символи в порядку CORNE_IDS (id позицій
+// config/geometry.json layouts.corne_42.positions без role "mod"). Ключі keymap — `P<id>`.
+export const CORNE = "corne_42";
+export const CORNE_IDS = [...Array.from({ length: 32 }, (_, i) => i), 38, 39];
+// [id, ряд, колонка, рука] — як у geometry.json (права рука: col 1 — біля центру, 6 — крайня)
+export const CORNE_GRID = [
+  [0, 0, 1, "L"], [1, 0, 2, "L"], [2, 0, 3, "L"], [3, 0, 4, "L"], [4, 0, 5, "L"],
+  [5, 1, 0, "L"], [6, 1, 1, "L"], [7, 1, 2, "L"], [8, 1, 3, "L"], [9, 1, 4, "L"], [10, 1, 5, "L"],
+  [11, 2, 1, "L"], [12, 2, 2, "L"], [13, 2, 3, "L"], [14, 2, 4, "L"], [15, 2, 5, "L"],
+  [16, 0, 1, "R"], [17, 0, 2, "R"], [18, 0, 3, "R"], [19, 0, 4, "R"], [20, 0, 5, "R"],
+  [21, 1, 1, "R"], [22, 1, 2, "R"], [23, 1, 3, "R"], [24, 1, 4, "R"], [25, 1, 5, "R"],
+  [26, 2, 1, "R"], [27, 2, 2, "R"], [28, 2, 3, "R"], [29, 2, 4, "R"], [30, 2, 5, "R"],
+  [31, 1, 6, "R"], [38, 2, 0, "L"], [39, 2, 6, "R"],
+].map(([id, row, col, hand]) => ({ id, row, col, hand }));
+// великі пальці (ряд 3, без літер): пробіл — id 36 («CE», ␣), ⌫ — id 33 («SPA»), як uiux/render.py
+export const CORNE_THUMBS = [
+  [32, 3, "L", ""], [33, 4, "L", "⌫"], [34, 5, "L", ""], [35, 1, "R", ""], [36, 2, "R", "␣"], [37, 3, "R", ""],
+].map(([id, col, hand, label]) => ({ id, row: 3, col, hand, label }));
+export const CORNE_SPACE = 36;
+const CORNE_KEYS = CORNE_IDS.map((id) => `P${id}`);
+const CORNE_HOME = new Set(CORNE_GRID.filter((p) => p.row === 1).map((p) => `P${p.id}`));
+const CORNE_SHIFT = { ",": ".", "'": "ʼ" };   // прошивка: кома/крапка на одній клавіші
+
+export const isCorne = (payload) => payload?.k === CORNE;
+// назви клавіш у порядку `b`: xkb (звичайна) або P<id> (Corne)
+export const keysOf = (payload) => (isCorne(payload) ? CORNE_KEYS : KEYS);
+// домашній ряд: AC.. (звичайна) або ряд 1 (Corne)
+export const isHomeKey = (key) => key.startsWith("AC") || CORNE_HOME.has(key);
+
 export const MAX_CODE = 2048;
 export const MAX_NAME = 32;
 export const MAX_ALTGR = 12;
@@ -47,16 +76,18 @@ const isPlainObject = (x) => x !== null && typeof x === "object" && !Array.isArr
   && Object.getPrototypeOf(x) === Object.prototype;
 
 export function validate(data) {
-  if (!isPlainObject(data) || Object.keys(data).some((k) => !["v", "n", "b", "g"].includes(k))) {
+  if (!isPlainObject(data) || Object.keys(data).some((k) => !["v", "n", "k", "b", "g"].includes(k))) {
     throw new CodecError("це не код розкладки");
   }
   if (data.v !== VERSION) throw new CodecError("код іншої версії — онови тренажер або десктоп");
+  if (data.k !== undefined && data.k !== CORNE) throw new CodecError("невідома клавіатура");
   const n = data.n;
   if (typeof n !== "string" || [...n].length < 1 || [...n].length > MAX_NAME || !NAME_OK.test(n) || n !== n.trim()) {
     throw new CodecError("назва розкладки некоректна");
   }
   const b = data.b;
-  if (!Array.isArray(b) || b.length !== KEYS.length) throw new CodecError(`має бути рівно ${KEYS.length} клавіш`);
+  const count = keysOf(data).length;
+  if (!Array.isArray(b) || b.length !== count) throw new CodecError(`має бути рівно ${count} клавіш`);
   if (!b.every(isSymbol)) throw new CodecError("на клавіші має бути рівно один видимий символ");
   if (new Set(b).size !== b.length) throw new CodecError("той самий символ на двох клавішах");
   const g = data.g === undefined ? {} : data.g;
@@ -75,8 +106,10 @@ function toBase64Url(bytes) {
 
 export function encode(payload) {
   validate(payload);
-  // той самий порядок полів, що й у Python (v, n, b, g) — код байт-у-байт
-  const obj = { v: payload.v, n: payload.n, b: payload.b };
+  // той самий порядок полів, що й у Python (v, n, k, b, g) — код байт-у-байт
+  const obj = { v: payload.v, n: payload.n };
+  if (payload.k !== undefined) obj.k = payload.k;
+  obj.b = payload.b;
   if (payload.g !== undefined) obj.g = payload.g;
   return toBase64Url(new TextEncoder().encode(JSON.stringify(obj)));
 }
@@ -112,23 +145,29 @@ function shifted(ch) {
   return /\p{L}/u.test(ch) ? upper(ch) : (PUNCT_SHIFT[ch] ?? ch);
 }
 
-// {xkb: [без модифікатора, Shift, AltGr, Shift+AltGr]} — як core/export.keymap
+// {xkb: [без модифікатора, Shift, AltGr, Shift+AltGr]} — як core/export.keymap.
+// Corne: {P<id>: …} без цифрового ряду; Shift — велика літера, `,` -> `.`, `'` -> `ʼ`.
 export function keymap(payload) {
   const out = {};
-  for (const [k, levels] of Object.entries(NUMBER_ROW)) out[k] = [...levels, null, null].slice(0, 4);
+  const corne = isCorne(payload);
+  if (!corne) for (const [k, levels] of Object.entries(NUMBER_ROW)) out[k] = [...levels, null, null].slice(0, 4);
   const g = payload.g || {};
-  KEYS.forEach((key, i) => {
+  keysOf(payload).forEach((key, i) => {
     const ch = payload.b[i];
     const third = g[ch] ?? null;
     const fourth = third ? (ALTGR_SHIFT[third] ?? upper(third)) : null;
-    out[key] = [ch, shifted(ch), third, fourth];
+    const shift = corne ? (/\p{L}/u.test(ch) ? upper(ch) : (CORNE_SHIFT[ch] ?? ch)) : shifted(ch);
+    out[key] = [ch, shift, third, fourth];
   });
   return out;
 }
 
-// стабільний ідентифікатор вмісту розкладки (ключ статистики): FNV-1a 32 біт
+// стабільний ідентифікатор вмісту розкладки (ключ статистики): FNV-1a 32 біт.
+// Без `k` — як і раніше (збережена статистика не губиться); з `k` — клавіатура теж у хеші.
 export function layoutId(payload) {
-  const s = JSON.stringify([payload.b, Object.entries(payload.g || {}).sort()]);
+  const parts = [payload.b, Object.entries(payload.g || {}).sort()];
+  if (payload.k !== undefined) parts.push(payload.k);
+  const s = JSON.stringify(parts);
   let h = 0x811c9dc5;
   for (const x of new TextEncoder().encode(s)) {
     h ^= x;

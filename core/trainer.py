@@ -252,8 +252,9 @@ class Order(list):
 
 def make_order(chars: dict[int, str], geometry: dict, unigrams: dict) -> Order:
     order = Order(unlock_order(chars, geometry, unigrams))
-    # символи на AltGr (звичайна клавіатура: ' ї ґ) — в кінець, якщо їх нема на своїх клавішах
-    order += [ch for ch in geometry.get("altgr", {}).values() if ch in ALPHABET and ch not in order]
+    # символи на AltGr (звичайна: ' ї ґ; Corne: ґ на CYR_S) — в кінець, якщо їх нема на своїх клавішах
+    from core.layout_codec import altgr_map
+    order += [ch for ch in altgr_map(chars, geometry).values() if ch in ALPHABET and ch not in order]
     rows = {p["id"]: p["row"] for p in geometry["positions"]}
     home = {ch for pid, ch in chars.items() if ch in ALPHABET and rows.get(pid) == 1}
     order.rest_len = len(order) - len(home)

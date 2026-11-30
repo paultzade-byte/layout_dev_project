@@ -107,10 +107,11 @@
   Стан — WORKLOG «Наступні кроки» -9.
 - `web/` — веб-тренажер для телефона (GitHub Pages, статичний, без залежностей): опис, формат коду v1,
   безпека — `docs/WEB_TRAINER.md`. Код розкладки — `core/layout_codec.py` (дзеркало `web/js/codec.js`);
-  дані сайту й спільні вектори — `scripts/build_web_data.py` (перезапускати після зміни розкладки «Звичайної»,
+  дані сайту й спільні вектори — `scripts/build_web_data.py` (перезапускати після зміни розкладки «Звичайної» чи Corne,
   цитат чи статистики). Тести: `node --test web/tests/*.test.mjs`, браузерний смоук `scripts/web_smoke.py`.
   Будь-які дані з URL / сховища — лише через textContent (CSP + Trusted Types, тест забороняє innerHTML).
-- `uiux/phone.py` — вікно «Телефон» з тренажера: QR (`qrcode`) з посиланням `#L=розкладка&S=статистика`,
+- `uiux/phone.py` — вікно «Телефон» з тренажера: QR (`qrcode`) з посиланням `#L=розкладка&S=статистика`
+  (і для Corne: код з `k: "corne_42"`, `make_payload(..., geometry_name)`; неповна розкладка — лише статистика),
   вставка коду статистики з телефона. Чужа статистика — окремо (`trainer.save_imported` /
   `load_imported` / `combined_stats`, файл `trainer_stats_imported.json`), заміна за пристроєм, без подвоєння.
 - `config/stats_files.py` — файли статистики для оптимізатора: список у теці статистики,
