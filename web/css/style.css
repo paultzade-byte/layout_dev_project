@@ -57,7 +57,7 @@ button.icon { min-width: 40px; padding: 6px; font-size: 20px; line-height: 1; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 [hidden] { display: none !important; }
 
-.bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 0 10px; }
 .bar h1 { font-size: 18px; margin: 0; flex: 1; }
 .chip { max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 
@@ -81,6 +81,8 @@ button.icon { min-width: 40px; padding: 6px; font-size: 20px; line-height: 1; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+/* режими, рівень і стрілки — нижчі за звичайні кнопки (прохання автора 2026-11-30) */
+.modes button, #levelRow .level button, .nav button { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
 .modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 
 .row-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
@@ -201,19 +203,19 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   body { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .bar { margin-bottom: 6px; }
   .modes { margin-bottom: 6px; }
-  .modes button { min-height: 36px; padding: 4px 6px; white-space: nowrap; font-size: 15px; }
+  .modes button { padding-left: 6px; padding-right: 6px; white-space: nowrap; font-size: 15px; }
   .row-ctl { gap: 4px 12px; margin-bottom: 6px; }
-  .level button, .check { min-height: 36px; }
-  .level button { padding: 4px 10px; }
+  .check { min-height: 36px; }
   main#stage { padding: 10px 12px; }
   .nav { margin: 6px 0; }
-  .nav button { min-height: 36px; }
   .board { margin-top: 8px; }
 }
 @media (max-width: 600px), (orientation: landscape) and (max-height: 520px) {
   .letters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .letters::-webkit-scrollbar { display: none; }
   .letters span { flex: none; }
+  #levelRow { flex-wrap: nowrap; }
+  #levelRow .letters { flex: 1; min-width: 0; width: auto; }
 }
 
 /* Телефон лежачи: дві колонки — ліворуч текст на всю висоту, праворуч результати, кнопки й дошка;
@@ -233,14 +235,14 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   .bar { grid-area: bar; margin-bottom: 6px; }
   .bar h1 { font-size: 16px; }
   .modes { grid-area: modes; margin-bottom: 6px; }
-  .modes button { min-height: 34px; padding: 4px 8px; white-space: nowrap; font-size: 15px; }
+  .modes button { padding-left: 8px; padding-right: 8px; white-space: nowrap; font-size: 15px; }
   #banner { grid-area: banner; padding: 6px 10px; margin-bottom: 6px; }
   #levelRow { grid-area: level; flex-wrap: nowrap; }
   #lookRow { grid-area: look; }
   #classicRow, #ownRow { grid-area: ctl; }   /* видно лише один з них */
   #lookRow { justify-content: flex-end; }
   .row-ctl { margin-bottom: 6px; gap: 4px 12px; }
-  .level button, .check { min-height: 34px; }
+  .check { min-height: 34px; }
   .check { flex: none; }
   #levelRow .letters { flex: 1; min-width: 0; width: auto; }
   main#stage { grid-area: stage; padding: 10px 12px; min-height: 0; }
@@ -248,7 +250,6 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   .metrics .last-note { flex-basis: 100%; font-size: 12px; }
   #banner p.hint { flex-basis: auto; flex: 1 1 260px; }
   .nav { grid-area: nav; margin: 4px 0; }
-  .nav button { min-height: 34px; }
   #board { grid-area: board; margin-top: 4px; align-self: start; }
   .board { --board-w: 55vw; }
   #settings { grid-area: settings; }
