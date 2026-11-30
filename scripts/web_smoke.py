@@ -146,6 +146,36 @@ try:
     bad = [x for x in V["stats_bad"] if x["why"]=="script у назві"][0]["code"]
     page.goto(BASE+"#S="+bad); page.wait_for_timeout(400)
     check("пошкоджена" in page.text_content("#msg") and not page.is_visible("#statsOffer"), "bad stats link -> message, no offer")
+    # Corne ("k":"corne_42"): дві половини, лише «Як є», вибір вводу для звичайної не затирається
+    cb = list("хвс'шємрнтгбдплчфуокжьиаеізяцю,їйщ")
+    cids = list(range(32)) + [38, 39]
+    corne = {"v":1,"n":"Спліт тест","k":"corne_42","b":cb,"g":{"г":"ґ"}}
+    ccode = base64.urlsafe_b64encode(json.dumps(corne,ensure_ascii=False,separators=(",",":")).encode()).decode().rstrip("=")
+    page.goto(BASE); page.wait_for_selector("#text span")
+    page.goto(BASE+"#L="+ccode); page.wait_for_timeout(500)
+    check("Спліт тест" in page.text_content("#bannerText"), "corne link -> test banner")
+    check(page.eval_on_selector_all("#board .corne .key", "e=>e.length")==40, "corne board: 34 + 6 thumb keys")
+    check(page.text_content('#board [data-key="P39"] span')=="щ" and page.text_content('#board [data-key="P5"] span')=="є", "corne board: outer keys")
+    check(page.is_visible('#board [data-key="SPACE"]'), "corne board: space on thumb")
+    sw = page.evaluate("document.documentElement.scrollWidth")
+    check(sw<=390, f"corne board fits phone width ({sw})")
+    page.click("#settingsBtn")
+    check(page.is_checked('input[name="input"][value="asis"]') and page.is_disabled('input[name="input"][value="translate"]')
+          and page.is_visible("#inputNote"), "corne: input forced to «as is», switch disabled")
+    page.screenshot(path=str(SCR/"phone_corne_settings.png"), full_page=True)
+    page.click("#closeSettings"); page.click('[data-mode="words"]')
+    t4 = "".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)"))
+    nxt = page.get_attribute("#board .next", "data-key")
+    want = "SPACE" if t4[0]==" " else f"P{cids[cb.index(t4[0])]}"
+    check(nxt == want, f"corne: next key highlighted ({nxt} for {t4[0]!r})")
+    page.focus("#sink"); page.keyboard.type(t4[:4], delay=25)
+    check(page.eval_on_selector_all("#text span.ok", "e=>e.length")==4 and page.text_content("#err")=="0",
+          f"corne: keyboard sends letters as is ({t4[:4]!r}, err={page.text_content('#err')})")
+    page.screenshot(path=str(SCR/"phone_corne.png"), full_page=True)
+    page.click("#backDefault"); page.wait_for_timeout(200); page.click("#settingsBtn")
+    check(page.is_checked('input[name="input"][value="translate"]') and not page.is_disabled('input[name="input"][value="translate"]')
+          and not page.is_visible("#inputNote"), "back to ANSI: saved input choice kept")
+    page.click("#closeSettings")
     # keytest
     page.goto(BASE+"keytest.html"); page.click("#field"); page.keyboard.press("KeyQ")
     check(page.eval_on_selector("#log tbody", "t=>t.rows.length")>=2, "keytest logs events")
