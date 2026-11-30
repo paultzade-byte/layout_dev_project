@@ -82,7 +82,7 @@ button.icon { min-width: 40px; padding: 6px; font-size: 20px; line-height: 1; }
 
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
 /* режими, рівень і стрілки — нижчі за звичайні кнопки (прохання автора 2026-11-30) */
-.modes button, #levelRow .level button, .nav button { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
+.modes button, #levelRow .level button, .nav button, .size button { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
 .modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 
 .row-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
@@ -93,11 +93,16 @@ button.icon { min-width: 40px; padding: 6px; font-size: 20px; line-height: 1; }
 .radio { align-items: flex-start; margin: 4px 0; }
 .radio input { margin-top: 2px; }
 
-.letters { display: flex; flex-wrap: wrap; gap: 3px; width: 100%; position: relative; }
+/* літери рівня — окремим рядком під «Рівень», рівномірно на всю ширину */
+.letters { display: flex; flex-wrap: nowrap; gap: clamp(1px, .4vw, 3px); flex-basis: 100%; width: 100%; }
 .letters span {
-  min-width: 24px; text-align: center; padding: 2px 4px; border-radius: 6px;
-  background: var(--key); font-weight: 600;
+  flex: 1 1 auto; min-width: 0; text-align: center; padding: 2px 0; border-radius: 4px; overflow: hidden;
+  background: var(--key); font-weight: 600; font-size: clamp(10px, 2.9vw, 16px);
 }
+/* − A + — розмір тексту: праворуч від рівня («Слова») чи від «Великі / Розділові» */
+.size { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.size button { min-width: 36px; padding-left: 0; padding-right: 0; font-size: 18px; }
+.size span { font-weight: 700; font-size: 18px; min-width: 1.2em; text-align: center; }
 .letters .focus { background: var(--focus); color: #222; }
 .letters .weak { box-shadow: inset 0 -3px 0 var(--bad); }
 .letters .closed { background: transparent; color: var(--muted); font-weight: 400; opacity: .55; }
@@ -162,12 +167,8 @@ body.typing .tap { visibility: hidden; }
   opacity: 0; resize: none; font-size: 16px; /* 16px — щоб iOS не збільшував сторінку */
 }
 
-.nav { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 10px 0; }
-.nav button { min-width: 56px; font-size: 20px; }
-/* розмір тексту: − A + праворуч від стрілок */
-.nav .size { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
-.nav .size button { min-width: 36px; padding-left: 0; padding-right: 0; }
-.nav .size span { font-weight: 700; font-size: 18px; min-width: 1.2em; text-align: center; }
+.nav { display: flex; justify-content: center; gap: 12px; margin: 10px 0; }
+.nav button { min-width: 64px; font-size: 20px; }
 /* Рядок результатів має сталу висоту й ширину: «Останній рядок:» ховаємо через visibility (місце
    лишається), числа — табличні цифри з мінімальною шириною, три числа не переносяться. */
 .metrics { display: flex; justify-content: center; align-items: baseline; gap: 0 18px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
@@ -234,13 +235,6 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   .nav { margin: 6px 0; }
   .board { margin-top: 8px; }
 }
-@media (max-width: 600px), (orientation: landscape) and (max-height: 520px) {
-  .letters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .letters::-webkit-scrollbar { display: none; }
-  .letters span { flex: none; }
-  #levelRow { flex-wrap: nowrap; }
-  #levelRow .letters { flex: 1; min-width: 0; width: auto; }
-}
 
 /* Телефон лежачи: дві колонки — ліворуч текст на всю висоту, праворуч результати, кнопки й дошка;
    режими — в рядку з шапкою. Дошка займає до ~55% ширини. */
@@ -261,15 +255,15 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   .modes { grid-area: modes; margin-bottom: 6px; }
   .modes button { padding-left: 8px; padding-right: 8px; white-space: nowrap; font-size: 15px; }
   #banner { grid-area: banner; padding: 6px 10px; margin-bottom: 6px; }
-  #levelRow { grid-area: level; flex-wrap: nowrap; }
+  #levelRow { grid-area: level; }
   #lookRow { grid-area: look; }
   #classicRow, #ownRow { grid-area: ctl; }   /* видно лише один з них */
   .results { right: auto; width: min(560px, calc(100vw - 32px)); }
   #lookRow { justify-content: flex-end; }
+  #lookRow .size { margin-left: 12px; }
   .row-ctl { margin-bottom: 6px; gap: 4px 12px; }
   .check { min-height: 34px; }
   .check { flex: none; }
-  #levelRow .letters { flex: 1; min-width: 0; width: auto; }
   main#stage { grid-area: stage; padding: 10px 12px; min-height: 0; }
   .metrics { grid-area: metrics; }
   .metrics .last-note { flex-basis: 100%; font-size: 12px; }

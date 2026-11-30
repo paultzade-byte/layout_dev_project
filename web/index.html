@@ -56,6 +56,12 @@
     <span>Рівень <b id="lvlText">1</b></span>
     <button id="lvlUp" type="button" aria-label="Рівень вище">+</button>
   </div>
+  <div id="sizeBox" class="size" role="group" aria-label="Розмір тексту">
+    <button id="sizeDown" type="button" aria-label="Менший текст" title="Менший текст">−</button>
+    <span aria-hidden="true">A</span>
+    <button id="sizeUp" type="button" aria-label="Більший текст" title="Більший текст">+</button>
+  </div>
+  <!-- у «Класиці» і «Своєму тексті» #sizeBox переїжджає в #lookRow (main.js, placeSize) -->
   <div id="letters" class="letters" aria-label="Літери: відкриті й ще закриті"></div>
 </section>
 
@@ -93,11 +99,6 @@
   <button id="prev" type="button" aria-label="Попередній" title="Попередній">←</button>
   <button id="restart" type="button" aria-label="Спочатку" title="Спочатку (Esc)">↻</button>
   <button id="next" type="button" aria-label="Наступний" title="Наступний">→</button>
-  <div class="size" role="group" aria-label="Розмір тексту">
-    <button id="sizeDown" type="button" aria-label="Менший текст" title="Менший текст">−</button>
-    <span aria-hidden="true">A</span>
-    <button id="sizeUp" type="button" aria-label="Більший текст" title="Більший текст">+</button>
-  </div>
 </div>
 
 <div class="metrics" title="Поки новий рядок не почато — тут результат попереднього.">
