@@ -4,6 +4,7 @@
 
 import {
   parseHash, parsePasted, decode, decodeStats, encode, encodeStats, statsPayload, statsRecords, keymap, layoutId, KEYS,
+  isCorne, CORNE_GRID, CORNE_THUMBS, CORNE_SPACE,
 } from "./codec.js";
 import { Translator, asIs, fit, readKey } from "./input.js";
 import * as store from "./storage.js";
@@ -58,6 +59,9 @@ function loadSettings() {
   };
 }
 const saveSettings = () => store.save("settings", S.settings);
+// Corne шле літери сама (прошивка + розкладка ОС), фізичних ANSI-клавіш нема — лише «Як є».
+// Збережений вибір для звичайної клавіатури (S.settings.input) не чіпаємо.
+const inputMode = () => (isCorne(S.payload) ? "asis" : S.settings.input);
 
 // ---------------------------------------------------------------- повідомлення
 let msgTimer = null;
@@ -76,7 +80,7 @@ function setLayout(payload, source) {
   S.source = source;
   S.code = encode(payload);
   S.order = makeOrder(payload, S.data.corpus.unigrams);
-  S.translator = new Translator(payload);
+  S.translator = isCorne(payload) ? null : new Translator(payload);
   S.levels = keymap(payload);
   S.stats = cleanStats(store.load(`stats.${layoutId(payload)}`, {}));
   S.imported = loadImported();
@@ -88,6 +92,7 @@ function setLayout(payload, source) {
   $("layoutName2").textContent = payload.n;
   renderBanner();
   renderBoard();
+  renderSettings();
   newLine(true);
 }
 
@@ -415,26 +420,58 @@ const BOARD_ROWS = [
 ];
 const HOMING = new Set(["AC04", "AC07"]);
 
+function boardKey(key, base, alt) {
+  const el = document.createElement("div");
+  el.className = "key";
+  el.dataset.key = key;
+  const main = document.createElement("span");
+  main.textContent = base;
+  el.appendChild(main);
+  if (alt) {
+    const a = document.createElement("small");
+    a.textContent = alt;
+    el.appendChild(a);
+  }
+  return el;
+}
+
+// Corne: дві половини 3x6 + по три клавіші під великі пальці, як uiux/render.py (права половина
+// дзеркальна: col 1 — біля центру). Сітка: колонки 1–6 ліва, 7 — проміжок, 8–13 права.
+function renderCorne(board) {
+  const grid = document.createElement("div");
+  grid.className = "corne";
+  const place = (el, p) => {
+    el.style.gridRow = String(p.row + 1);
+    el.style.gridColumn = String(p.hand === "L" ? p.col + 1 : p.col + 7);
+    grid.appendChild(el);
+  };
+  for (const p of CORNE_GRID) {
+    const [base, , alt] = S.levels[`P${p.id}`];
+    place(boardKey(`P${p.id}`, base, alt), p);
+  }
+  for (const t of CORNE_THUMBS) {
+    const el = boardKey(t.id === CORNE_SPACE ? "SPACE" : `P${t.id}`, t.label, null);
+    el.classList.add("mod");
+    place(el, t);
+  }
+  board.replaceChildren(grid);
+}
+
 function renderBoard() {
   const board = $("board");
   board.hidden = !S.settings.board;
+  if (isCorne(S.payload)) {
+    renderCorne(board);
+    return;
+  }
   const frag = document.createDocumentFragment();
   BOARD_ROWS.forEach((keys, r) => {
     const row = document.createElement("div");
     row.className = `row r${r}`;
     for (const key of keys) {
       const [base, , alt] = S.levels[key];
-      const el = document.createElement("div");
-      el.className = HOMING.has(key) ? "key home" : "key";
-      el.dataset.key = key;
-      const main = document.createElement("span");
-      main.textContent = base;
-      el.appendChild(main);
-      if (alt) {
-        const a = document.createElement("small");
-        a.textContent = alt;
-        el.appendChild(a);
-      }
+      const el = boardKey(key, base, alt);
+      if (HOMING.has(key)) el.classList.add("home");
       row.appendChild(el);
     }
     frag.appendChild(row);
@@ -471,7 +508,12 @@ function renderBoardHighlight() {
 }
 
 function renderSettings() {
-  document.querySelectorAll('input[name="input"]').forEach((r) => { r.checked = r.value === S.settings.input; });
+  const corne = isCorne(S.payload);
+  document.querySelectorAll('input[name="input"]').forEach((r) => {
+    r.checked = r.value === inputMode();
+    r.disabled = corne;
+  });
+  $("inputNote").hidden = !corne;
   $("caps").checked = S.settings.caps;
   $("punct").checked = S.settings.punct;
   $("autoLevel").checked = S.settings.autoLevel;
@@ -497,7 +539,7 @@ function onKeyDown(e) {
   const k = readKey(e);
   if (!k) return;
   let ch = null;
-  if (S.settings.input === "translate") {
+  if (inputMode() === "translate") {
     ch = S.translator.translate(k);
   } else if (k.key.length === 1 || k.key === " ") {
     const chars = asIs(k.key);
@@ -534,7 +576,7 @@ function onInput() {
 
 function feedText(data) {
   for (const c of [...data].slice(0, 64)) {
-    if (S.settings.input === "translate") {
+    if (inputMode() === "translate") {
       const upper = c !== c.toLowerCase();
       typeChar(c === " " ? " " : S.translator.translate({ code: "", key: c, shift: upper, altgr: false, caps: false }) ?? "\u0000");
     } else {
@@ -649,6 +691,7 @@ function bind() {
     renderBoardHighlight();
   });
   document.querySelectorAll('input[name="input"]').forEach((r) => r.addEventListener("change", () => {
+    if (isCorne(S.payload)) { renderSettings(); return; }
     S.settings.input = r.value;
     saveSettings();
   }));
