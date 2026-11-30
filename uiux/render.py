@@ -78,7 +78,9 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
     замість кольорів пальців; літера без даних — сіра."""
     by_position = {k.position_id: k for k in keys}
     labels = MOD_LABELS.get(geometry_name, {})
-    altgr = geometry.get("altgr", {})  # другий символ на клавіші (AltGr+літера)
+    # другий символ на клавіші: AltGr+літера (звичайна) і прив'язаний до позиції (Corne: ґ на CYR_S)
+    from core.layout_codec import altgr_map
+    altgr = altgr_map({k.position_id: k.char for k in keys}, geometry)
     out = []
     for pos, x, y, width in key_cells(geometry, geometry_name):
         key = by_position.get(pos["id"])

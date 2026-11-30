@@ -76,10 +76,11 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
         anchor="n" if cell is not None else "center", pady=px(4) if cell is not None else px(1),
     )
     # AltGr-символ клавіші (geometry["altgr"]: літера -> символ) — дрібно в
-    # правому верхньому куті, як на картинці; іде за літерою при перетягуванні
+    # правому верхньому куті, як на картинці; іде за літерою при перетягуванні.
+    # altgr_positions (Corne: ґ на шарі CYR_S) — прив'язаний до позиції, як риска homing.
     mark = getattr(widget, "altgr_label", None)
     if mark is not None:
-        extra = "" if widget.is_frozen else getattr(widget, "altgr", {}).get(key.char, "")
+        extra = "" if widget.is_frozen else _extra_char(widget, key)
         if extra:
             mark.config(text=extra, bg=bg, fg=fg)
             mark.place(relx=1.0, x=-px(5), y=px(2), anchor="ne")
@@ -185,6 +186,12 @@ KNOB_TIPS = {
     "closeness": "Тримати літери ближче до звичних місць ЙЦУКЕН, щоб легше перевчитись. "
                  "Галочка вмикає, повзунок — наскільки сильно.",
 }
+
+
+def _extra_char(widget, key) -> str:
+    """Другий символ клавіші: AltGr за літерою (звичайна) або прив'язаний до позиції (Corne: ґ)."""
+    return (getattr(widget, "altgr", {}).get(key.char)
+            or getattr(widget, "altgr_fixed", {}).get(key.position_id, ""))
 
 
 class Slot:
@@ -565,9 +572,11 @@ class LayoutBuilderApp():
                   Finger.INDEX: "вказівний", Finger.THUMB: "великий"}[key.finger]
         hand = "лівий" if key.hand == Hand.LEFT else "правий"
         text = f"«{key.char}» — {hand} {finger}."
-        extra = widget.altgr.get(key.char)
-        if extra:
+        extra = _extra_char(widget, key)
+        if extra and key.char in widget.altgr:
             text += f" З AltGr — «{extra}»."
+        elif extra:
+            text += f" Через шар символів (CYR_S, правий внутрішній тхамб) — «{extra}»."
         if key.position_id in widget.homing_ids:
             text += "\nРиска — як пухирець на F/J справжньої клавіатури: тут лежить вказівний."
         if self.processor.is_running:
@@ -915,6 +924,7 @@ class LayoutBuilderApp():
             # Внутрішній стан кнопки
             widget.labels = render.MOD_LABELS.get(self.geometry_name, {})
             widget.altgr = self.geometry.get("altgr", {})
+            widget.altgr_fixed = {int(pid): ch for pid, ch in self.geometry.get("altgr_positions", {}).items()}
             widget.altgr_label = tk.Label(widget, font=(FONT, 10, "bold"), bd=0, padx=0, pady=0,
                                           cursor="hand2")
             widget.note_label = tk.Label(widget, font=(FONT, 8, "bold"), bd=0, padx=0, pady=0,

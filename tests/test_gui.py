@@ -131,6 +131,32 @@ def test_altgr_marks_follow_letters():
         root.destroy()
 
 
+def test_corne_g_mark_stays_on_position():
+    """Corne: ґ на шарі CYR_S прив'язана до позиції id 10 — мітка лишається на тій клавіші,
+    а не їде з літерою (на відміну від AltGr звичайної клавіатури)."""
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("corne_42"), geometry_name="corne_42")
+        root.update()
+
+        def marks():
+            return {s.id: s.current_key.altgr_label.cget("text") for s in ui.slots
+                    if s.current_key.altgr_label.winfo_manager()}
+        assert marks() == {10: "ґ"}
+        s10 = next(s for s in ui.slots if s.id == 10)
+        s0 = next(s for s in ui.slots if s.id == 0)
+        w10, w0 = s10.current_key, s0.current_key
+        ui.snap_to_slot(w10, s0)
+        ui.snap_to_slot(w0, s10)
+        ui._sync_layout_from_ui()
+        root.update()
+        assert marks() == {10: "ґ"} and s10.current_key is w0
+        assert "CYR_S" in ui._key_tip(w0)
+    finally:
+        root.destroy()
+
+
 def _wait(root, cond, timeout=60):
     import time
     end = time.time() + timeout
