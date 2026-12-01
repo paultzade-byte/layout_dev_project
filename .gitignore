@@ -23,6 +23,12 @@ Thumbs.db
 
 # 6. Файли з секретами, паролями чи локальними налаштуваннями
 .env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+.claude/settings.local.json
 
 # 7. data bases trashe
 *.sqlite3

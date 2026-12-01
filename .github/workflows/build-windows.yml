@@ -20,17 +20,24 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# за замовчуванням лише читання; право запису має тільки джоб release (і лише для тегу)
 permissions:
-  contents: write      # для релізу за тегом
-  id-token: write      # підпис походження збірки (attestation, Sigstore)
-  attestations: write
+  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write      # підпис походження збірки (attestation, Sigstore)
+      attestations: write
+    outputs:
+      zip_sha256: ${{ steps.sums.outputs.zip_sha256 }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false   # токен не лишається в .git/config під час тестів і збірки
 
       - uses: actions/setup-python@v6
         with:
@@ -99,6 +106,7 @@ jobs:
 
       # хеші: архів + exe всередині (тестер перевіряє Get-FileHash)
       - name: SHA256SUMS
+        id: sums
         shell: pwsh
         run: |
           $files = @('ukr-layout-windows.zip', 'dist\ukr-layout\ukr-layout.exe', 'dist\ukr-layout\ukr-stats.exe')
@@ -109,7 +117,7 @@ jobs:
           $lines | Set-Content -Encoding ascii SHA256SUMS.txt
           Get-Content SHA256SUMS.txt
           $zip = (Get-FileHash -Algorithm SHA256 ukr-layout-windows.zip).Hash.ToLower()
-          "ZIP_SHA256=$zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "zip_sha256=$zip" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
 
       # підпис походження: `gh attestation verify ФАЙЛ -R ВЛАСНИК/РЕПО`
       - name: Підпис походження (attestation)
@@ -127,19 +135,42 @@ jobs:
             ukr-layout-windows.zip
             SHA256SUMS.txt
 
+  # окремий джоб з правом запису: тести й збірка (чужий код залежностей) його токена не бачать
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write      # створити реліз і прикріпити файли
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: ukr-layout-windows
+
+      - name: Перевірка хешу архіву
+        shell: bash
+        run: |
+          test "$(sha256sum ukr-layout-windows.zip | cut -d' ' -f1)" = "${{ needs.build.outputs.zip_sha256 }}"
+          grep -q "${{ needs.build.outputs.zip_sha256 }}  ukr-layout-windows.zip" SHA256SUMS.txt
+
       - name: Текст релізу
-        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
+        env:
+          ZIP_SHA256: ${{ needs.build.outputs.zip_sha256 }}
         run: |
           $run = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          $t = Get-Content -Raw -Encoding utf8 packaging\release_notes.md
+          $t = Get-Content -Raw -Encoding utf8 packaging/release_notes.md
           $t = $t.Replace('{SHA256}', "$env:ZIP_SHA256  ukr-layout-windows.zip")
           $t = $t.Replace('{RUN_URL}', $run).Replace('{REPO}', '${{ github.repository }}')
           Set-Content -Encoding utf8 -Path release_body.md -Value $t
 
-      - name: Реліз (лише для тегу)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - name: Реліз
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2
         with:
           name: ${{ github.ref_name }} — тестова версія
           body_path: release_body.md
