@@ -524,6 +524,18 @@
 
 ---
 
+## Сесія 2026-12-01 — безпека за аудитом секретів (гілка sec/workflow-hardening)
+
+- Аудит (хмарний бриф `HANDOFF_security_2026-12-01.md`): у цьому репо секретів немає.
+- `build-windows.yml`: workflow за замовчуванням `contents: read`; `checkout` з `persist-credentials: false`;
+  реліз винесено в окремий джоб `release` (лише теги, `needs: build`, `contents: write`, ubuntu),
+  хеш zip передається як output і перевіряється після download-artifact; `softprops/action-gh-release`
+  закріплено за SHA коміту v2. Attestation лишився в `build` (`id-token`/`attestations: write`).
+- `.gitignore`: `.env.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `.claude/settings.local.json`.
+- GitHub: увімкнено secret scanning + push protection на всіх публічних репо (сповіщень 0).
+- Не чіпали: закомічені `logs/overnight_2026-11-03/` (лише шлях /home/paul, не секрет);
+  ZMK Studio locking лишився вимкненим — увімкнення зламає «На клаву»/«З клави» без `&studio_unlock`.
+
 ## Сесія 2026-11-30 (вечір, хмарна) — веб: PWA з Corne, під екран, ландшафт
 
 Автор: (1) бага — «На початковий екран» відкривав звичайну клаву, а не Corne; (2) без зайвого скролу;
