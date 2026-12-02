@@ -825,3 +825,99 @@ def test_phone_url_corne_carries_layout():
                            geometry=geometry_config("generic_105_alpha"), geometry_name="generic_105_alpha")
     url, has_layout = phone.phone_url(ansi, True)
     assert has_layout and "k" not in codec.parse_pasted(url)["layout"]
+
+
+# ----------------------------------------------------------------------
+# Кількість слів, час натискань, графіки, історія (2026-12-02; ті самі приклади — у web/tests)
+# ----------------------------------------------------------------------
+def test_next_word_count_cycles():
+    assert T.WORD_COUNTS == (10, 20, 30, 40, 50) and T.DEFAULT_WORDS == 10
+    seen, n = [], 10
+    for _ in range(6):
+        n = T.next_word_count(n)
+        seen.append(n)
+    assert seen == [20, 30, 40, 50, 10, 20]
+    for bad in (None, 0, 15, "20", 20.5, True, 60):
+        assert T.next_word_count(bad) == 10
+
+
+def test_line_exact_word_count():
+    src = T.WordSource(T.quote_words(T.load_quotes()), STATISTIC["bigrams"], random.Random(3))
+    order = T.make_order(_chars("generic_105_alpha"), geometry_config("generic_105_alpha"), STATISTIC["unigrams"])
+    for level in (0, 3, T.level_count(order) - 1):
+        allowed = T.letters_at(order, level)
+        for n in T.WORD_COUNTS:
+            line = src.line(allowed, allowed[-1], words=n, weak=allowed[:1])
+            assert len(line.split(" ")) == n
+            assert set(line) <= set(allowed) | {" "}
+    # без words — стара поведінка: ~LINE_CHARS знаків
+    line = src.line(T.letters_at(order, 2))
+    assert T.LINE_CHARS <= len(line) + 1 < T.LINE_CHARS + 30
+
+
+def test_session_stamps_only_correct_keys():
+    s = T.Session("аб в")
+    s.type("а", 1.0)
+    s.type("х", 1.2)               # помилка — без мітки
+    s.type("б", 1.5)
+    assert s.stamps == [1.0, 1.5] and len(s.stamps) == s.pos
+    s.type(" ", 2.0)
+    s.type("в", 2.5)
+    assert s.done and s.stamps == [1.0, 1.5, 2.0, 2.5] and len(s.stamps) == s.pos
+
+
+def test_speed_curve_examples():
+    text = "аб вг де"
+    assert T.speed_curve(text, [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]) == [120.0, 120.0, 120.0]
+    assert T.speed_curve(text, [0, 0.2, 0.4, 1.0, 1.2, 1.4, 3.0, 3.2]) == [300.0, 180.0, 66.7]
+    assert T.speed_curve(text, []) == [] and T.speed_curve(text, [0]) == []
+    # недодрукований рядок — до останнього набраного знака
+    assert T.speed_curve(text, [0, 0.5, 1, 2.0]) == [120.0, 60.0]
+    # надто швидкий відрізок (< 0,05 с) — без точки
+    assert T.speed_curve("а б", [0, 0.01, 1.01]) == [60.0]
+
+
+def test_clean_history_drops_broken():
+    good = {"t": 1700000000, "cpm": 250.04, "acc": 97.26, "mode": "words", "n": 60}
+    data = [good, "x", None, {**good, "t": -1}, {**good, "t": 1.5}, {**good, "t": True},
+            {**good, "cpm": float("inf")}, {**good, "cpm": float("nan")}, {**good, "cpm": 3001},
+            {**good, "cpm": -1}, {**good, "acc": 100.5}, {**good, "mode": "classic"},
+            {**good, "mode": 5}, {**good, "n": "60"}, {**good, "n": 2.0}, {**good, "cpm": "250"},
+            {**good, "cpm": 3000, "acc": 100, "extra": "<b>"}, {k: v for k, v in good.items() if k != "n"}]
+    out = T.clean_history(data)
+    assert out == [{"t": 1700000000, "cpm": 250.0, "acc": 97.3, "mode": "words", "n": 60},
+                   {"t": 1700000000, "cpm": 3000.0, "acc": 100.0, "mode": "words", "n": 60}]
+    assert T.clean_history({"a": 1}) == [] and T.clean_history(None) == []
+    many = [{**good, "t": i} for i in range(T.HISTORY_MAX + 7)]
+    out = T.clean_history(many)
+    assert len(out) == T.HISTORY_MAX and out[0]["t"] == 7 and out[-1]["t"] == T.HISTORY_MAX + 6
+
+
+def test_history_file_append_load_clear(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    assert T.load_history("corne_42") == []
+    rec = T.history_record(312.345, 96.66, "quotes", 120, now=1700000000.9)
+    assert rec == {"t": 1700000000, "cpm": 312.3, "acc": 96.7, "mode": "quotes", "n": 120}
+    T.append_history("corne_42", rec)
+    T.append_history("corne_42", {"t": "bad"})              # битий — не додається
+    T.append_history("generic_105_alpha", {**rec, "mode": "words"})
+    assert T.load_history("corne_42") == [rec]
+    assert T.load_history("generic_105_alpha")[0]["mode"] == "words"
+    path = tmp_path / T.HISTORY_FILE
+    assert path.exists() and not (tmp_path / (T.HISTORY_FILE + ".tmp")).exists()
+    # обрізання до HISTORY_MAX
+    monkeypatch.setattr(T, "HISTORY_MAX", 3)
+    for i in range(5):
+        T.append_history("corne_42", {**rec, "t": i})
+    assert [r["t"] for r in T.load_history("corne_42")] == [2, 3, 4]
+    # скидання статистики по літерах історію не чіпає
+    T.save_stats("corne_42", {})
+    assert len(T.load_history("corne_42")) == 3
+    T.clear_history("corne_42")
+    assert T.load_history("corne_42") == [] and len(T.load_history("generic_105_alpha")) == 1
+    # битий файл — порожньо, без винятку; наступний запис його перезаписує
+    path.write_text("{не json", encoding="utf-8")
+    assert T.load_history("corne_42") == []
+    T.append_history("corne_42", rec)
+    assert json.loads(path.read_text(encoding="utf-8"))["corne_42"] == [rec]
