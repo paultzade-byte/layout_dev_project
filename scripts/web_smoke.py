@@ -118,6 +118,36 @@ fails=[]
 def check(cond,msg):
     print(("ok   " if cond else "FAIL ")+msg)
     if not cond: fails.append(msg)
+# Відомі телефони (CSS px, портрет): усе влазить по ширині, рівень/слова/розмір — в один ряд,
+# шапка й режими в межах екрана, панель графіків без горизонтальної прокрутки; і ландшафт iPhone 11.
+# Звичайна і Corne.
+DEVICES = [("iPhone SE 1", 320, 568), ("Galaxy S", 360, 780), ("iPhone SE 2-3", 375, 667),
+           ("iPhone mini-X-11 Pro", 375, 812), ("iPhone 12-14", 390, 844), ("iPhone 15-16", 393, 852),
+           ("iPhone 16 Pro", 402, 874), ("Pixel", 412, 915), ("iPhone 11-XR", 414, 896),
+           ("iPhone Plus-Pro Max", 428, 926), ("iPhone 15-16 Plus", 430, 932), ("iPhone 16 Pro Max", 440, 956)]
+def devices_fit(b, cdump):
+    for name, w, h in DEVICES + [("iPhone 11 landscape", 896, 414)]:
+        for kind, url in (("ansi", BASE), ("corne", BASE + "#L=" + cdump)):
+            ctx = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, has_touch=True)
+            pg = ctx.new_page()
+            pg.goto(url); pg.wait_for_selector("#text span"); pg.wait_for_timeout(150)
+            pg.click('[data-mode="words"]'); pg.wait_for_timeout(100)
+            tag = f"{name} {w}x{h} {kind}"
+            sw = pg.evaluate("document.documentElement.scrollWidth")
+            check(sw <= w, f"fits width: {tag} (scrollWidth {sw})")
+            if w < h:
+                lr = [pg.eval_on_selector(f"#{i}", "e=>Math.round(e.getBoundingClientRect().top)")
+                      for i in ("lvlDown", "wordsBtn", "sizeDown")]
+                check(len(set(lr)) == 1, f"level/words/size one row: {tag} ({lr})")
+            right = pg.eval_on_selector_all("header button, nav.modes button",
+                                            "els=>Math.max(...els.filter(e=>e.offsetParent).map(e=>e.getBoundingClientRect().right))")
+            check(right <= w + 0.5, f"header and modes inside screen: {tag} ({right:.0f})")
+            pg.click("#chartsBtn"); pg.wait_for_timeout(150)
+            sw = pg.evaluate("document.documentElement.scrollWidth")
+            check(sw <= w, f"charts fit width: {tag} (scrollWidth {sw})")
+            if name.startswith("iPhone 11") and kind == "ansi":
+                pg.screenshot(path=str(SCR / f"{name.replace(' ', '_')}.png"), full_page=True)
+            ctx.close()
 def code_for(ch, payload):
     km = V["keymap"]
     for k,lv in km.items():
@@ -295,6 +325,7 @@ try:
     page.goto(BASE+"keytest.html"); page.click("#field"); page.keyboard.press("KeyQ")
     check(page.eval_on_selector("#log tbody", "t=>t.rows.length")>=2, "keytest logs events")
     check(not [l for l in logs if "pageerror" in l or "violat" in l.lower()], f"no errors overall: {logs}")
+    devices_fit(b, ccode)
     board_still(b, ccode, 390, 844, "phone")
     board_still(b, ccode, 1280, 900, "desktop")
     # десктоп-вигляд

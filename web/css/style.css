@@ -248,13 +248,23 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   .nav { margin: 6px 0; }
   .board { margin-top: 8px; }
 }
-/* вузький телефон: «− 1 / 18 +», «10 сл.» і «− A +» мають влізти в один рядок (390 і 360 px) */
-@media (max-width: 420px) {
+/* телефон: «− 1 / 18 +», «10 сл.» і «− A +» мають влізти в один рядок — усі відомі моделі 360–440 px
+   (iPhone 11 — 414, Pro Max — 430/440; перевіряє DEVICES у scripts/web_smoke.py) */
+@media (max-width: 460px) {
   #levelRow { column-gap: 8px; }
   .level { gap: 4px; }
   .level button { min-width: 36px; padding-left: 0; padding-right: 0; }
   .level .lvl-word { display: none; }
   .size button { min-width: 32px; }
+}
+/* найвужчі (iPhone SE 1 — 320 px): тісніше, щоб той самий ряд не переносився */
+@media (max-width: 350px) {
+  #levelRow { column-gap: 4px; }
+  .level { gap: 2px; }
+  .level button { min-width: 30px; }
+  .size { gap: 2px; }
+  .size button { min-width: 28px; }
+  .words-btn { padding-left: 4px; padding-right: 4px; min-width: 5.6ch; }
 }
 
 /* Телефон лежачи: дві колонки — ліворуч текст на всю висоту, праворуч результати, кнопки й дошка;
