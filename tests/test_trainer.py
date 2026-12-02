@@ -1042,8 +1042,35 @@ def test_history_file_append_load_clear(tmp_path, monkeypatch):
     assert len(T.load_history("corne_42")) == 3
     T.clear_history("corne_42")
     assert T.load_history("corne_42") == [] and len(T.load_history("generic_105_alpha")) == 1
-    # битий файл — порожньо, без винятку; наступний запис його перезаписує
+    # битий файл — порожньо, без винятку; відкладається в .bad, наступний запис — у новий файл
     path.write_text("{не json", encoding="utf-8")
     assert T.load_history("corne_42") == []
+    assert (tmp_path / (T.HISTORY_FILE + ".bad")).read_text(encoding="utf-8") == "{не json"
     T.append_history("corne_42", rec)
     assert json.loads(path.read_text(encoding="utf-8"))["corne_42"] == [rec]
+
+
+def test_history_unreadable_file_not_overwritten(tmp_path, monkeypatch):
+    """Файл є, але не читається (антивірус, синхронізація, права) — історію не затираємо."""
+    import json
+    from pathlib import Path
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    rec = T.history_record(300, 98, "words", 60, now=1700000000)
+    T.append_history("corne_42", rec)
+    T.append_history("generic_105_alpha", rec)
+    path = tmp_path / T.HISTORY_FILE
+    before = path.read_text(encoding="utf-8")
+    real = Path.read_text
+
+    def locked(self, *a, **kw):
+        if self == path:
+            raise PermissionError("locked")
+        return real(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "read_text", locked)
+    assert T.append_history("corne_42", {**rec, "t": 5}) == [{**rec, "t": 5}]   # лише в пам'яті
+    T.clear_history("corne_42")
+    assert T.load_history("corne_42") == []
+    monkeypatch.setattr(Path, "read_text", real)
+    assert path.read_text(encoding="utf-8") == before
+    assert json.loads(before)["corne_42"] == [rec]

@@ -582,12 +582,28 @@ def _history_path() -> Path:
     return user_data_dir() / HISTORY_FILE
 
 
-def _read_history_file() -> dict:
+def _read_history_file() -> dict | None:
+    """Вміст trainer_history.json. Файлу нема — {}. Не читається (заблокований антивірусом чи
+    синхронізацією, нема прав) — None: тоді не перезаписуємо, щоб не стерти історію. Битий
+    (не JSON чи не словник) — відкладаємо в .bad і починаємо з порожнього."""
+    path = _history_path()
     try:
-        data = json.loads(_history_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return {}
-    return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        return data
+    try:
+        path.replace(path.with_name(path.name + ".bad"))
+    except OSError:
+        return None
+    return {}
 
 
 def _write_history_file(data: dict) -> None:
@@ -607,12 +623,14 @@ def _write_history_file(data: dict) -> None:
 
 def load_history(geometry_name: str) -> list[dict]:
     """Прогони геометрії, від найстаршого (порожньо, якщо файлу нема чи він битий)."""
-    return clean_history(_read_history_file().get(geometry_name))
+    return clean_history((_read_history_file() or {}).get(geometry_name))
 
 
 def append_history(geometry_name: str, record: dict) -> list[dict]:
     """Додає запис (битий — відкидається) і повертає історію геометрії після цього."""
     data = _read_history_file()
+    if data is None:                 # файл є, але не читається — не затираємо його
+        return clean_history([record])
     hist = clean_history(clean_history(data.get(geometry_name)) + [record])
     data[geometry_name] = hist
     _write_history_file(data)
@@ -621,7 +639,7 @@ def append_history(geometry_name: str, record: dict) -> list[dict]:
 
 def clear_history(geometry_name: str) -> None:
     data = _read_history_file()
-    if data.pop(geometry_name, None) is not None:
+    if data is not None and data.pop(geometry_name, None) is not None:
         _write_history_file(data)
 
 
