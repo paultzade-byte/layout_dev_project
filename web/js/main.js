@@ -11,7 +11,9 @@ import * as store from "./storage.js";
 import {
   WordSource, Session, makeOrder, levelCount, lettersAt, weakLetters, shouldLevelUp,
   mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP, WORD_COUNTS, DEFAULT_WORDS, nextWordCount,
+  speedCurve, cleanHistory, historyRecord, runsSummary, HISTORY_MAX,
 } from "./trainer.js";
+import { drawChart } from "./charts.js";
 import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
 import { startLayout, ownHash } from "./start.js";
 
@@ -43,6 +45,8 @@ const S = {
   offer: null,            // статистика з посилання (#S=), чекає на «Взяти статистику»
   lastLine: null,         // [зн/хв, точність, помилки] останнього завершеного рядка
   justDone: false,        // рядок щойно завершено: один пробіл «за інерцією» — не помилка
+  runs: [],               // історія дописаних рядків цієї розкладки (графік «Усі прогони»)
+  lastCurve: [],          // зн/хв по словах останнього дописаного рядка (графік «Останній прогін»)
   settings: {},
 };
 
@@ -87,6 +91,8 @@ function setLayout(payload, source) {
   S.levels = keymap(payload);
   S.stats = cleanStats(store.load(`stats.${layoutId(payload)}`, {}));
   S.imported = loadImported();
+  S.runs = cleanHistory(store.load(historyKey(), []));
+  S.lastCurve = [];
   S.levelLines = [];
   S.lastLine = null;
   S.justDone = false;
@@ -96,6 +102,7 @@ function setLayout(payload, source) {
   renderBanner();
   renderBoard();
   renderSettings();
+  if (!$("charts").hidden) renderCharts();
   newLine(true);
   scheduleFit();
 }
@@ -142,6 +149,40 @@ function applyHash(initial) {
     renderBanner();
   }
   syncHash();
+}
+
+// ---------------------------------------------------------------- графіки
+// Історія — history.<розкладка> у localStorage (як stats), до HISTORY_MAX записів: може зникнути разом з
+// даними сайту, це ок. «Стерти статистику» її не чіпає — є своя кнопка «Очистити історію».
+const historyKey = () => `history.${layoutId(S.payload)}`;
+const CPM_UNIT = "зн/\u2060хв";   // word joiner: підпис не рветься після «/»
+
+function renderCharts() {
+  const curve = S.lastCurve;
+  drawChart($("chartLast"), curve, { xLabel: "слова" });
+  $("lastCaption").textContent = curve.length
+    ? `Слів: ${curve.length} · середнє ${Math.round(curve.reduce((a, b) => a + b, 0) / curve.length)} · найшвидше ${Math.round(Math.max(...curve))} ${CPM_UNIT}`
+    : "";
+  const values = S.runs.map((r) => r.cpm);
+  drawChart($("chartRuns"), values, { xLabel: "прогони", avg: true });
+  const sum = runsSummary(values);
+  $("runsCaption").textContent = values.length
+    ? `Прогонів: ${sum.count} · середнє ${Math.round(sum.mean)} · найкраще ${Math.round(sum.best)} ${CPM_UNIT}`
+    : "";
+  $("clearHistory").disabled = !values.length;
+}
+
+function toggleCharts(open) {
+  const panel = $("charts");
+  const show = open ?? panel.hidden;
+  panel.hidden = !show;
+  $("chartsBtn").setAttribute("aria-expanded", String(show));
+  if (show) {
+    renderCharts();
+    panel.scrollIntoView({ block: "start" });
+  } else {
+    focusSink();
+  }
 }
 
 // ---------------------------------------------------------------- статистика з інших пристроїв
@@ -363,6 +404,11 @@ function finishLine() {
   renderMeta();
   mergeStats(S.stats, s);
   store.save(`stats.${layoutId(S.payload)}`, S.stats);
+  S.lastCurve = speedCurve(s.text, s.stamps);
+  S.runs.push(historyRecord(Date.now() / 1000, s.cpm(now()), s.accuracy(), S.settings.mode, s.text.length));
+  if (S.runs.length > HISTORY_MAX) S.runs = S.runs.slice(-HISTORY_MAX);
+  store.save(historyKey(), S.runs);
+  if (!$("charts").hidden) renderCharts();
   if (S.settings.mode === "words") {
     S.levelLines.push([s.cpm(now()), s.accuracy()]);
     if (S.settings.autoLevel && shouldLevelUp(S.levelLines) && S.settings.level < levelCount(S.order) - 1) {
@@ -512,7 +558,7 @@ function scrollText() {
 // стоять поруч — зменшувати треба ту колонку, що вища). Перемір — лише на зміну вікна, режиму, вигляду,
 // банера, розкладки, не під час друку: дошка не стрибає.
 const MIN_K = 24;
-const FLOW_SKIP = new Set(["settings", "msg"]);
+const FLOW_SKIP = new Set(["settings", "charts", "msg"]);
 
 function flowOverflow() {
   let bottom = 0;
@@ -722,7 +768,8 @@ const isOwnField = (el) => el && el !== sink() && (el.tagName === "INPUT" || el.
 
 function onKeyDown(e) {
   if (isOwnField(e.target)) return;
-  if (!$("settings").hidden && e.target !== sink()) return;
+  if (!$("charts").hidden && e.key === "Escape" && e.target !== sink()) { toggleCharts(false); e.preventDefault(); return; }
+  if ((!$("settings").hidden || !$("charts").hidden) && e.target !== sink()) return;
   if (e.key === "Escape") { newLine(false, "restart"); e.preventDefault(); return; }
   const k = readKey(e);
   if (!k) return;
@@ -961,6 +1008,15 @@ function bind() {
   $("settingsBtn").addEventListener("click", () => toggleSettings());
   $("layoutBtn").addEventListener("click", () => toggleSettings(true));
   $("closeSettings").addEventListener("click", () => toggleSettings(false));
+  $("chartsBtn").addEventListener("click", () => toggleCharts());
+  $("closeCharts").addEventListener("click", () => toggleCharts(false));
+  $("clearHistory").addEventListener("click", () => {
+    if (!window.confirm("Очистити історію прогонів для цієї розкладки на цьому пристрої?")) return;
+    S.runs = [];
+    S.lastCurve = [];
+    store.remove(historyKey());
+    renderCharts();
+  });
 
   $("keepTest").addEventListener("click", () => {
     store.save("layout", S.code);
@@ -1163,7 +1219,7 @@ async function main() {
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { fitScreen(); placeResults(); }, 120);
+    resizeTimer = setTimeout(() => { fitScreen(); placeResults(); if (!$("charts").hidden) renderCharts(); }, 120);
   });
   // iOS у PWA не завжди шле resize при повороті
   window.screen?.orientation?.addEventListener?.("change", () => setTimeout(fitScreen, 200));
