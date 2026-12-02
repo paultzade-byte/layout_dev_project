@@ -26,6 +26,9 @@ export const DEFAULT_WORDS = 10;
 export const HISTORY_MAX = 300;
 export const HISTORY_MODES = ["words", "classic", "own"];
 const MAX_CPM = 3000;
+export const CURVE_MAX = 60;   // точок кривої «Останнього прогону» в записі
+export const LAST_RUN_EMPTY = "Допиши рядок — тут буде, як мінялась швидкість від слова до слова.";
+export const ALL_RUNS_EMPTY = "Кожен дописаний рядок — точка тут.";
 
 const IN_ALPHABET = new Set(ALPHABET);
 
@@ -232,20 +235,47 @@ export function speedCurve(text, stamps) {
 }
 
 // запис історії: дописаний рядок
-export function historyRecord(t, cpm, acc, mode, n) {
-  return { t: Math.floor(t), cpm: round1(cpm), acc: round1(acc), mode, n };
+// запис історії: дописаний рядок; i — номер прогону (nextRunIndex), curve — speedCurve рядка
+export function historyRecord(t, cpm, acc, mode, n, curve = [], i = 1) {
+  return { i, t: Math.floor(t), cpm: round1(cpm), acc: round1(acc), mode, n, c: curve.slice(0, CURVE_MAX).map(round1) };
 }
 
-// Історія зі сховища — недовірена: лише записи {t, cpm, acc, mode, n} з правильними типами, останні HISTORY_MAX
+// номер наступного прогону: найбільший наявний + 1
+export function nextRunIndex(runs) {
+  return runs.reduce((m, r) => Math.max(m, r.i), 0) + 1;
+}
+
+export function runByIndex(runs, i) {
+  return runs.find((r) => r.i === i) ?? null;
+}
+
+// підписи графіків — ті самі рядки, що core/trainer.py last_run_caption / all_runs_caption
+export function lastRunCaption(rec) {
+  if (!rec || !rec.c || !rec.c.length) return LAST_RUN_EMPTY;
+  const c = rec.c;
+  return `Прогін №${rec.i} · слів ${c.length} · рядок ${Math.round(rec.cpm)} · найшвидше ${Math.round(Math.max(...c))}`
+    + ` · найповільніше ${Math.round(Math.min(...c))} зн/хв`;
+}
+
+export function allRunsCaption(runs, k = 10) {
+  if (!runs.length) return ALL_RUNS_EMPTY;
+  const s = runsSummary(runs.map((r) => r.cpm), k);
+  return `Прогонів: ${s.count} (№${runs[0].i}–${runs[runs.length - 1].i}) · середнє ${Math.round(s.mean)}`
+    + ` (останні ${Math.min(k, s.count)}) · найкраще ${Math.round(s.best)} зн/хв`;
+}
+
+// Історія зі сховища — недовірена: лише записи {i, t, cpm, acc, mode, n, c} з правильними типами, останні HISTORY_MAX
+// (i — ціле ≥ 1; бита крива c — порожня, запис лишається)
 export function cleanHistory(data) {
   if (!Array.isArray(data)) return [];
   const num = (v, hi) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= hi;
   const out = [];
   for (const r of data) {
     if (!r || typeof r !== "object" || Array.isArray(r)) continue;
-    if (!Number.isInteger(r.t) || r.t < 0 || !num(r.cpm, MAX_CPM) || !num(r.acc, 100)
+    if (!Number.isInteger(r.i) || r.i < 1 || !Number.isInteger(r.t) || r.t < 0 || !num(r.cpm, MAX_CPM) || !num(r.acc, 100)
       || !HISTORY_MODES.includes(r.mode) || !Number.isInteger(r.n) || r.n < 0) continue;
-    out.push({ t: r.t, cpm: r.cpm, acc: r.acc, mode: r.mode, n: r.n });
+    const c = Array.isArray(r.c) && r.c.length <= CURVE_MAX && r.c.every((v) => num(v, MAX_CPM)) ? r.c.map(round1) : [];
+    out.push({ i: r.i, t: r.t, cpm: round1(r.cpm), acc: round1(r.acc), mode: r.mode, n: r.n, c });
   }
   return out.slice(-HISTORY_MAX);
 }

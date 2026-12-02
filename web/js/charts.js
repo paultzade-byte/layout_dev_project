@@ -26,7 +26,7 @@ function niceMax(v) {
 const fmt = (v) => String(Math.round(v));
 
 // values — точки (зн/хв); xLabel — підпис осі X; avg — ще й ковзне середнє останніх 10 тонкою лінією
-export function drawChart(svg, values, { xLabel = "", avg = false, empty = "Ще нема прогонів" } = {}) {
+export function drawChart(svg, values, { xLabel = "", avg = false, empty = "Ще нема прогонів", xNames = null } = {}) {
   const W = Math.max(240, Math.round(svg.getBoundingClientRect().width) || 340);
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.setAttribute("height", String(H));
@@ -52,9 +52,9 @@ export function drawChart(svg, values, { xLabel = "", avg = false, empty = "Ще
     svg.replaceChildren(...parts);
     return;
   }
-  parts.push(el("text", { class: "tick", x: PAD.left, y: H - 6, "text-anchor": "start" }, "1"));
+  parts.push(el("text", { class: "tick", x: PAD.left, y: H - 6, "text-anchor": "start" }, xNames ? xNames[0] : "1"));
   if (values.length > 1) {
-    parts.push(el("text", { class: "tick", x: W - PAD.right, y: H - 6, "text-anchor": "end" }, String(values.length)));
+    parts.push(el("text", { class: "tick", x: W - PAD.right, y: H - 6, "text-anchor": "end" }, xNames ? xNames[values.length - 1] : String(values.length)));
   }
   const pts = (vals) => vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   if (values.length > 1) parts.push(el("polyline", { class: "line", points: pts(values) }));

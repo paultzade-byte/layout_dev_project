@@ -15,7 +15,8 @@ import {
   Session, WordSource, makeOrder, levelCount, lettersAt, seeded, shouldLevelUp, weakLetters,
   cleanStats, mergeStats, pickQuote,
   WORD_COUNTS, DEFAULT_WORDS, HISTORY_MAX, nextWordCount, speedCurve, cleanHistory, historyRecord,
-  movingAverage, runsSummary,
+  movingAverage, runsSummary, nextRunIndex, runByIndex, lastRunCaption, allRunsCaption,
+  LAST_RUN_EMPTY, ALL_RUNS_EMPTY, CURVE_MAX,
 } from "../js/trainer.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -241,12 +242,17 @@ test("speedCurve: same vectors as tests/test_trainer.py", () => {
 });
 
 test("history records are sanitized and capped", () => {
-  const good = historyRecord(1764600000.7, 212.345, 97.06, "words", 61);
-  assert.deepEqual(good, { t: 1764600000, cpm: 212.3, acc: 97.1, mode: "words", n: 61 });
+  const good = historyRecord(1764600000.7, 212.345, 97.06, "words", 61, [200.04, 300], 1);
+  assert.deepEqual(good, { i: 1, t: 1764600000, cpm: 212.3, acc: 97.1, mode: "words", n: 61, c: [200, 300] });
   const dirty = [good, null, 5, "x", [1], { ...good, t: -1 }, { ...good, t: 1.5 }, { ...good, cpm: Infinity },
     { ...good, cpm: 3001 }, { ...good, cpm: "200" }, { ...good, acc: 100.1 }, { ...good, acc: -1 },
-    { ...good, mode: "evil" }, { ...good, n: 2.5 }, { ...good, n: -3 }, { ...good, extra: "<b>", mode: "classic" }];
+    { ...good, mode: "evil" }, { ...good, n: 2.5 }, { ...good, n: -3 }, { ...good, extra: "<b>", mode: "classic" },
+    { ...good, i: 0 }, { ...good, i: true }, { ...good, i: 1.5 }, { ...good, i: undefined }];
   assert.deepEqual(cleanHistory(dirty), [good, { ...good, mode: "classic" }]);
+  for (const bad of ["x", [1, "2"], [NaN], [-1], [3001], Array(CURVE_MAX + 1).fill(1)]) {
+    assert.deepEqual(cleanHistory([{ ...good, c: bad }])[0].c, []);
+  }
+  assert.deepEqual(cleanHistory([{ ...good, c: undefined }])[0].c, []);
   assert.deepEqual(cleanHistory(null), []);
   assert.deepEqual(cleanHistory({ a: good }), []);
   const many = Array.from({ length: HISTORY_MAX + 5 }, (_, i) => ({ ...good, n: i }));
@@ -321,4 +327,19 @@ test("service worker precaches exactly the site files", () => {
   const listed = [...sw.matchAll(/"\.\/([^"]*)"/g)].map((m) => m[1]).filter(Boolean).sort();
   const actual = SITE.map((p) => relative(web, p)).filter((f) => f !== "sw.js").sort();
   assert.deepEqual(listed, actual);
+});
+
+test("run index and captions match Python (tests/test_trainer.py)", () => {
+  assert.equal(nextRunIndex([]), 1);
+  const runs = [100, 200, 300].map((cpm, k) => ({ i: k + 4, cpm }));
+  assert.equal(nextRunIndex(runs), 7);
+  assert.equal(runByIndex(runs, 5).cpm, 200);
+  assert.equal(runByIndex(runs, 1), null);
+  assert.equal(allRunsCaption([]), ALL_RUNS_EMPTY);
+  assert.equal(allRunsCaption(runs), "Прогонів: 3 (№4–6) · середнє 200 (останні 3) · найкраще 300 зн/хв");
+  assert.equal(allRunsCaption(runs, 2), "Прогонів: 3 (№4–6) · середнє 250 (останні 2) · найкраще 300 зн/хв");
+  assert.equal(lastRunCaption(null), LAST_RUN_EMPTY);
+  assert.equal(lastRunCaption({ i: 1, cpm: 0, c: [] }), LAST_RUN_EMPTY);
+  assert.equal(lastRunCaption({ i: 7, cpm: 212.5, c: [180.5, 250.6, 199.5] }),
+    "Прогін №7 · слів 3 · рядок 213 · найшвидше 251 · найповільніше 181 зн/хв");
 });
