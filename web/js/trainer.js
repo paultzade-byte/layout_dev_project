@@ -19,6 +19,13 @@ const LEVEL_UP_LINES = 3;
 const LEVEL_UP_ACCURACY = 95.0;
 const LEVEL_UP_SPREAD = 0.2;
 export const STAT_FIELDS = ["hits", "misses", "ms", "timed"];
+// «Слова»: скільки слів у рядку — одна кнопка-лічильник по колу (core/trainer.py: WORD_COUNTS)
+export const WORD_COUNTS = [10, 20, 30, 40, 50];
+export const DEFAULT_WORDS = 10;
+// історія прогонів (графік «Усі прогони»): записів на розкладку в localStorage
+export const HISTORY_MAX = 300;
+export const HISTORY_MODES = ["words", "classic", "own"];
+const MAX_CPM = 3000;
 
 const IN_ALPHABET = new Set(ALPHABET);
 
@@ -103,7 +110,8 @@ export class WordSource {
     return word;
   }
 
-  line(allowedList, focus = null, chars = LINE_CHARS, weak = []) {
+  // words — рівно стільки слів (режим «Слова», кнопка «10 сл.»); null — до chars знаків, як раніше
+  line(allowedList, focus = null, chars = LINE_CHARS, weak = [], words = null) {
     const allowed = new Set(allowedList);
     const weakSet = new Set(weak);
     const marks = Object.entries(PUNCT_AFTER).filter(([m]) => allowed.has(m))
@@ -115,7 +123,8 @@ export class WordSource {
     let length = 0;
     let last = null;
     let guard = 0;
-    while (length < chars && guard++ < 1000) {
+    const more = () => (words ? out.length < words : length < chars);
+    while (more() && guard++ < 1000) {
       const useReal = weighted.length && (weighted.length >= MIN_REAL_WORDS || this.rng() < 0.3);
       let w = useReal ? choices(this.rng, weighted.map((x) => x[0]), weighted.map((x) => x[1]))
         : this.pseudoWord(allowed, focus);
@@ -146,6 +155,7 @@ export class Session {
     this.started = null;
     this.finished = null;
     this.lastOk = null;
+    this.stamps = [];       // час (с) кожного правильного натискання: stamps.length === pos
   }
 
   get done() { return this.pos >= this.text.length; }
@@ -165,6 +175,7 @@ export class Session {
         }
       }
       this.lastOk = now;
+      this.stamps.push(now);
       this.pos += 1;
       if (this.done) this.finished = now;
       return true;
@@ -189,6 +200,74 @@ export class Session {
     const total = this.pos + this.errors;
     return total ? (100 * this.pos) / total : 100;
   }
+}
+
+// наступна кількість слів по колу 10 → 20 → … → 50 → 10; невідоме — 10
+export function nextWordCount(n) {
+  const i = WORD_COUNTS.indexOf(n);
+  return i < 0 ? DEFAULT_WORDS : WORD_COUNTS[(i + 1) % WORD_COUNTS.length];
+}
+
+// ---------------------------------------------------------------- графіки
+const round1 = (x) => Math.round(x * 10) / 10;
+
+// Графік «Останній прогін»: зн/хв по словах. Межі — пробіли (пробіл належить слову перед ним) і останній
+// набраний знак; час від першого знака. Дзеркало core/trainer.speed_curve.
+export function speedCurve(text, stamps) {
+  const chars = [...text];
+  const typed = stamps.length;
+  if (typed < 2) return [];
+  const bounds = [];
+  chars.forEach((c, i) => { if (c === " " && i < typed) bounds.push(i); });
+  if (bounds[bounds.length - 1] !== typed - 1) bounds.push(typed - 1);
+  const out = [];
+  let prev = 0;
+  for (const b of bounds) {
+    const n = b - prev;
+    const dt = stamps[b] - stamps[prev];
+    if (n >= 1 && dt >= 0.05) out.push(round1((60 * n) / dt));
+    prev = b;
+  }
+  return out;
+}
+
+// запис історії: дописаний рядок
+export function historyRecord(t, cpm, acc, mode, n) {
+  return { t: Math.floor(t), cpm: round1(cpm), acc: round1(acc), mode, n };
+}
+
+// Історія зі сховища — недовірена: лише записи {t, cpm, acc, mode, n} з правильними типами, останні HISTORY_MAX
+export function cleanHistory(data) {
+  if (!Array.isArray(data)) return [];
+  const num = (v, hi) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= hi;
+  const out = [];
+  for (const r of data) {
+    if (!r || typeof r !== "object" || Array.isArray(r)) continue;
+    if (!Number.isInteger(r.t) || r.t < 0 || !num(r.cpm, MAX_CPM) || !num(r.acc, 100)
+      || !HISTORY_MODES.includes(r.mode) || !Number.isInteger(r.n) || r.n < 0) continue;
+    out.push({ t: r.t, cpm: r.cpm, acc: r.acc, mode: r.mode, n: r.n });
+  }
+  return out.slice(-HISTORY_MAX);
+}
+
+// ковзне середнє останніх k (тонка лінія на «Усі прогони»)
+export function movingAverage(values, k = 10) {
+  let sum = 0;
+  return values.map((v, i) => {
+    sum += v;
+    if (i >= k) sum -= values[i - k];
+    return sum / Math.min(i + 1, k);
+  });
+}
+
+// підпис «Усі прогони»: {count, mean (останні 10), best}
+export function runsSummary(values, k = 10) {
+  const last = values.slice(-k);
+  return {
+    count: values.length,
+    mean: last.length ? last.reduce((a, b) => a + b, 0) / last.length : 0,
+    best: values.length ? Math.max(...values) : 0,
+  };
 }
 
 // ---------------------------------------------------------------- статистика

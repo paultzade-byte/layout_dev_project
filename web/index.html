@@ -19,6 +19,7 @@
 <header class="bar">
   <h1>Тренажер</h1>
   <button id="layoutBtn" type="button" class="chip" title="Розкладка"><span id="layoutName">…</span></button>
+  <button id="chartsBtn" type="button" class="icon" aria-label="Графіки швидкості" title="Графіки швидкості" aria-controls="charts" aria-expanded="false">📈</button>
   <button id="settingsBtn" type="button" class="icon" aria-label="Налаштування" title="Налаштування">⚙</button>
 </header>
 
@@ -51,11 +52,12 @@
 </nav>
 
 <section id="levelRow" class="row-ctl">
-  <div class="level">
+  <div class="level" title="Рівень: скільки літер відкрито">
     <button id="lvlDown" type="button" aria-label="Рівень нижче">−</button>
-    <span>Рівень <b id="lvlText">1</b></span>
+    <span><span class="lvl-word">Рівень </span><b id="lvlText">1</b></span>
     <button id="lvlUp" type="button" aria-label="Рівень вище">+</button>
   </div>
+  <button id="wordsBtn" type="button" class="words-btn" aria-label="Слів у рядку: 10. Натисни, щоб змінити" title="Слів у рядку: 10 → 20 → 30 → 40 → 50 → знову 10">10 сл.</button>
   <div id="sizeBox" class="size" role="group" aria-label="Розмір тексту">
     <button id="sizeDown" type="button" aria-label="Менший текст" title="Менший текст">−</button>
     <span aria-hidden="true">A</span>
@@ -169,6 +171,29 @@
     <p>Без акаунтів, cookies і аналітики. Сторінка нічого не надсилає: налаштування і статистика лежать лише в цьому браузері. Розкладку з посилання видно тільки у фрагменті адреси (після #), а його браузер на сервер не передає.</p>
     <p>Після першого відкриття працює без інтернету. На iPhone додай на домашній екран (Поділитися → На початковий екран), тоді Safari не стиратиме дані. Додавай зі сторінки з потрібною розкладкою: вона в адресі й поїде разом з іконкою.</p>
     <p><a href="./keytest.html">Перевірка клавіатури</a>: що шле твоя клавіатура (для діагностики).</p>
+  </fieldset>
+</section>
+
+<section id="charts" class="settings charts" hidden aria-labelledby="chartsTitle">
+  <div class="settings-head">
+    <h2 id="chartsTitle">Графіки</h2>
+    <button id="closeCharts" type="button" class="icon" aria-label="Закрити графіки" title="Закрити (Esc)">✕</button>
+  </div>
+  <fieldset>
+    <legend>Останній прогін</legend>
+    <p class="hint">Швидкість по словах останнього дописаного рядка.</p>
+    <svg id="chartLast" class="chart" role="img" aria-label="Швидкість по словах останнього рядка"></svg>
+    <p id="lastCaption" class="caption"></p>
+  </fieldset>
+  <fieldset>
+    <legend>Усі прогони</legend>
+    <p class="hint">Швидкість кожного дописаного рядка цією розкладкою; тонка лінія — середнє останніх 10.</p>
+    <svg id="chartRuns" class="chart" role="img" aria-label="Швидкість усіх дописаних рядків"></svg>
+    <p id="runsCaption" class="caption"></p>
+    <div class="buttons">
+      <button id="clearHistory" type="button">Очистити історію</button>
+    </div>
+    <p class="hint">Історія лежить лише в цьому браузері (до 300 рядків) і може зникнути разом з даними сайту. «Стерти статистику» в ⚙ її не чіпає.</p>
   </fieldset>
 </section>
 </body>

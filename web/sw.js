@@ -10,6 +10,7 @@ const FILES = [
   "./manifest.webmanifest",
   "./css/style.css",
   "./js/main.js",
+  "./js/charts.js",
   "./js/codec.js",
   "./js/input.js",
   "./js/start.js",
