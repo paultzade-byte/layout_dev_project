@@ -167,7 +167,7 @@ function renderCharts() {
   drawChart($("chartRuns"), values, { xLabel: "прогони", avg: true });
   const sum = runsSummary(values);
   $("runsCaption").textContent = values.length
-    ? `Прогонів: ${sum.count} · середнє ${Math.round(sum.mean)} · найкраще ${Math.round(sum.best)} ${CPM_UNIT}`
+    ? `Прогонів: ${sum.count} · середнє ${Math.round(sum.mean)} (останні ${Math.min(10, sum.count)}) · найкраще ${Math.round(sum.best)} ${CPM_UNIT}`
     : "";
   $("clearHistory").disabled = !values.length;
 }
@@ -176,6 +176,7 @@ function toggleCharts(open) {
   const panel = $("charts");
   const show = open ?? panel.hidden;
   panel.hidden = !show;
+  if (show) $("settings").hidden = true;      // одна панель за раз
   $("chartsBtn").setAttribute("aria-expanded", String(show));
   if (show) {
     renderCharts();
@@ -1147,6 +1148,7 @@ function toggleSettings(open) {
   const panel = $("settings");
   const show = open ?? panel.hidden;
   panel.hidden = !show;
+  if (show) { $("charts").hidden = true; $("chartsBtn").setAttribute("aria-expanded", "false"); }  // одна панель за раз
   if (show) {
     renderSettings();
     panel.scrollIntoView({ block: "start" });
