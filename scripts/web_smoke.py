@@ -1,5 +1,6 @@
 """Смоук веб-тренажера в справжньому Chrome (Playwright): CSP, ввід, імпорт посилання, шкідливе
-посилання, «Вставити код», офлайн, «Як є», рамка, keytest, дошка не стрибає під час друку. Скріни — у теку OUT.
+посилання, «Вставити код», офлайн, «Як є», рамка, keytest, дошка не стрибає під час друку,
+кнопка «10 сл.» (10 → … → 50 → 10), панель графіків. Скріни — у теку OUT.
 
     .venv/bin/python scripts/web_smoke.py [OUT]      # потрібні playwright і google-chrome
 """
@@ -69,6 +70,13 @@ def board_still(b, cdump, w, h, tag):
     type_line(errors=1, per_char=False)
     pg.click("#lvlUp"); look("level up"); pg.click("#lvlUp"); look("level up 2")
     type_line(errors=2, per_char=False)
+    # 50 слів у рядку: довгий текст, дошка теж не рухається (зміна кількості — дія користувача, не друк)
+    for _ in range(4): pg.click("#wordsBtn")
+    pg.wait_for_timeout(100)
+    rebase(f"{tag} 50 words")
+    type_line(errors=2, per_char=False)
+    type_line(per_char=False)
+    pg.click("#wordsBtn"); pg.wait_for_timeout(100)
     # «Класика»: найдовша й найкоротша цитата через пошук (список результатів — дія користувача, не друк)
     pg.click('[data-mode="classic"]'); pg.wait_for_timeout(100)
     rebase(f"{tag} classic")
@@ -144,6 +152,17 @@ try:
     page.wait_for_timeout(500)
     check(page.is_visible("#lastNote") and int(page.text_content("#cpm"))>0 and page.text_content("#acc")=="100%",
           f"new line shows last result ({page.text_content('#cpm')} / {page.text_content('#acc')})")
+    # графіки: після дописаного рядка обидва SVG мають точки; Esc закриває панель
+    page.click("#chartsBtn"); page.wait_for_timeout(150)
+    npl = page.eval_on_selector_all("#chartLast circle.pt", "e=>e.length")
+    npr = page.eval_on_selector_all("#chartRuns circle.pt", "e=>e.length")
+    check(page.is_visible("#charts") and npl >= 2 and npr == 1, f"charts: last run {npl} points, all runs {npr} point")
+    check("Прогонів: 1" in page.text_content("#runsCaption"), f"charts caption: {page.text_content('#runsCaption')!r}")
+    check(page.evaluate("document.documentElement.scrollWidth") <= 390, "charts fit phone width")
+    page.screenshot(path=str(SCR/"phone_charts.png"), full_page=True)
+    page.keyboard.press("Escape"); page.wait_for_timeout(100)
+    check(page.is_hidden("#charts"), "Esc closes charts")
+    page.click("#stage")
     page.keyboard.press("Space")
     check(page.text_content("#err")=="0", "one trailing space after a line is forgiven")
     page.keyboard.press("Space")
@@ -209,6 +228,19 @@ try:
     check(page.input_value("#sink")=="", "sink stays empty")
     page.click("#settingsBtn"); page.check('input[name="input"][value="translate"]'); page.click("#closeSettings")
     check(page.is_checked("#autoLevel"), "auto level checked by default")
+    # «10 сл.»: одна кнопка по колу 10 → 20 → … → 50 → 10, рядок — рівно стільки слів, запам'ятовується
+    seen = []
+    for _ in range(6):
+        words = len("".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)")).split(" "))
+        seen.append((page.text_content("#wordsBtn"), words))
+        page.click("#wordsBtn"); page.wait_for_timeout(50)
+    check([x[0] for x in seen] == ["10 сл.", "20 сл.", "30 сл.", "40 сл.", "50 сл.", "10 сл."]
+          and all(int(t.split()[0]) == n for t, n in seen), f"words button cycles: {seen}")
+    lr = [page.eval_on_selector(f"#{i}", "e=>Math.round(e.getBoundingClientRect().top)") for i in ("lvlDown", "wordsBtn", "sizeDown")]
+    check(len(set(lr)) == 1, f"level, words and size fit one row at 390 px ({lr})")
+    page.reload(); page.wait_for_selector("#text span")
+    check(page.text_content("#wordsBtn") == "20 сл.", "words count persists")
+    page.click("#wordsBtn"); page.click("#wordsBtn"); page.click("#wordsBtn"); page.click("#wordsBtn")
     # рамка
     page.goto(f"http://127.0.0.1:{PORT}/evil/frame.html"); page.wait_for_timeout(800)
     inner = page.frame_locator("#f").locator("body").inner_text()
