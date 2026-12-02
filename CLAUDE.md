@@ -104,6 +104,8 @@
   по літерах між сесіями (`trainer_stats.json` у теці налаштувань), «Сам підвищуй»; «Класика» (цитати,
   автор тултіпом) і «Свій текст…» (.txt уривками) з «Великі» / «Розділові» (зміна вигляду не міняє цитату / місце в тексті — `keep_quote`, `same_place`);
   розмір тексту/схеми — «− +»; лупа — пошук цитати (`uiux/quote_search.py`, `trainer.search_quotes`: префікси слів, І).
+  Кількість слів у «Словах» — кнопка «10 сл.» (10→50 по колу); історія прогонів `trainer_history.json` і вікно
+  «Графіки» (`uiux/trainer_charts.py`: останній прогін по словах — `speed_curve`, усі прогони); веб — те саме (`web/js/charts.js`, 📈).
   Стан — WORKLOG «Наступні кроки» -9.
 - `web/` — веб-тренажер для телефона (GitHub Pages, статичний, без залежностей): опис, формат коду v1,
   безпека — `docs/WEB_TRAINER.md`. Код розкладки — `core/layout_codec.py` (дзеркало `web/js/codec.js`);
@@ -142,7 +144,7 @@ python ukr_layout.py          # GUI через точку входу exe (--smok
 systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 .venv/bin/python -m PyInstaller \
   --noconfirm --distpath dist --workpath build packaging/ukr_layout.spec
 ```
-Тести (`tests/`, разом ~2,5 хв, 172 тести; GUI-тест потребує дисплея):
+Тести (`tests/`, разом ~2,7 хв, 268 тестів; GUI-тест потребує дисплея):
 ```bash
 systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 \
   xvfb-run -a env OPENBLAS_NUM_THREADS=1 .venv/bin/python -m pytest -q -p no:cacheprovider
