@@ -317,3 +317,8 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
 a.chip { color: var(--accent); text-decoration: none; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
 .offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .offer p { margin: 0; font-weight: 400; }
+
+/* Запуск з головного екрана (PWA): розмиття статус-бара iOS заходить нижче safe-area — опускаємо сторінку. */
+@media (display-mode: standalone) {
+  body { padding-top: calc(env(safe-area-inset-top) + 28px); }
+}
