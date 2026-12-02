@@ -36,6 +36,7 @@ BOARD_SCALE = 0.65
 MIN_TEXT_PX = 560           # текст не вужчий за це, інакше — по ширині схеми
 TEXT_PAD_X, TEXT_PAD_Y, TEXT_SPACING = 14, 12, 6
 MAX_RESERVE_CHUNKS = 300    # «Свій текст»: висоту рамки міряємо по стількох перших уривках
+RESERVE_SAMPLES = 200       # «Слова»: висоту рамки міряємо по стількох пробних рядках
 MODES = (("words", "Слова", "Слова з цитат української класики (поки мало літер — і псевдослова "
                             "з них). Слова з новою літерою трапляються частіше, а зі слабкими "
                             "(див. «Слабкі літери») — теж частіше."),
@@ -93,6 +94,8 @@ class TrainerWindow:
         if self.mode not in ("words", "ngrams", "quotes", "own") or (self.mode == "ngrams" and not self.hard_ngrams):
             self.mode = "words"
         self.auto_level = saved.get("trainer_auto_level", True)
+        words = saved.get("trainer_words")       # «Слова»: скільки слів у рядку (кнопка «10 сл.»)
+        self.words = words if words in trainer.WORD_COUNTS and not isinstance(words, bool) else trainer.DEFAULT_WORDS
         self.caps = tk.BooleanVar(value=saved.get("trainer_caps", False))
         self.punct = tk.BooleanVar(value=saved.get("trainer_punct", False))
         own_file = saved.get("trainer_own_file")
@@ -112,6 +115,8 @@ class TrainerWindow:
         self.phone_window = None
         self._merged = True         # поточну сесію вже додано до статистики
         self._sticky_lines = {}     # _layout_key() -> висота тексту в рядках (без стрибків)
+        self._measured = {}         # розмір тексту -> {слово: ширина в px} (_count_lines)
+        self._sample_lines = {}     # (_layout_key(), рівень) -> висота найдовшого пробного рядка «Слів»
 
         self.win = tk.Toplevel(root)
         self.win.withdraw()                   # показати вже зібраним і на місці — без стрибка
@@ -161,6 +166,11 @@ class TrainerWindow:
                               takefocus=0)      # клавіатурою поки лише кнопки
         self.scale.set(self.level)
         self.scale.pack(side="left", padx=px(8))
+        self.button_words = _button(lv, "", self._cycle_words)
+        self.button_words.pack(side="left", padx=(0, px(8)))
+        tooltip.add(self.button_words, "Скільки слів у рядку «Слів»: клік — більше "
+                    f"({' → '.join(str(n) for n in trainer.WORD_COUNTS)} → знову {trainer.WORD_COUNTS[0]}), "
+                    "одразу новий рядок. Запам'ятовується.")
         self.letters_label = tk.Label(lv, bg=BG, fg=TEXT, font=(FONT, 10))
         self.letters_label.pack(side="left")
         self.button_auto = _button(lv, "", self._toggle_auto)
@@ -368,7 +378,12 @@ class TrainerWindow:
         # міряємо командами Tk, не tkfont.Font: такі об'єкти, зібрані після закриття вікна,
         # валять процес (див. uiux/widgets.py)
         font = (FONT, self.text_size)
-        measure = lambda t: int(self.win.tk.call("font", "measure", font, t))
+        cache = self._measured.setdefault(self.text_size, {})   # слова повторюються — міряємо раз
+
+        def measure(t):
+            if t not in cache:
+                cache[t] = int(self.win.tk.call("font", "measure", font, t))
+            return cache[t]
         width_px = self.text_px - 2 * px(TEXT_PAD_X) - px(4)          # 4 — запас на внутрішні відступи Tk
         lines, cur = 1, 0
         for word in text.split(" "):
@@ -379,7 +394,8 @@ class TrainerWindow:
 
     def _layout_key(self):
         own = self.own_file if self.mode == "own" else None
-        return (self.mode, self.text_size, self.text_px, self.caps.get(), self.punct.get(), own)
+        words = self.words if self.mode == "words" else None
+        return (self.mode, self.text_size, self.text_px, self.caps.get(), self.punct.get(), own, words)
 
     def _reserved_lines(self) -> int:
         """Найбільша висота (у рядках) серед текстів режиму; рахується раз на вигляд."""
@@ -393,6 +409,20 @@ class TrainerWindow:
             else:
                 texts = []
             self._sticky_lines[key] = max((self._count_lines(t) for t in texts), default=0)
+        if self.mode == "words":
+            # рядок з N слів буває різної довжини: висоту беремо за найдовшим з пробних рядків
+            # цього рівня (окремий rng — вправи не міняються), щоб на 50 словах вікно не стрибало
+            sample_key = (key, self.level)
+            if sample_key not in self._sample_lines:
+                allowed = trainer.letters_at(self.order, self.level)
+                focus = allowed[-1] if self.level > 0 else None
+                probe = trainer.WordSource(self.source.words, self.source.bigrams, random.Random(self.level))
+                n = self.words
+                # один довгий пробний рядок, нарізаний по n слів (вибір слів — один раз, швидко)
+                many = probe.line(allowed, focus, words=n * RESERVE_SAMPLES).split(" ")
+                self._sample_lines[sample_key] = max(
+                    self._count_lines(" ".join(many[i:i + n])) for i in range(0, len(many), n))
+            return max(self._sticky_lines[key], self._sample_lines[sample_key])
         return self._sticky_lines[key]
 
     def _text_tip(self):
@@ -421,6 +451,23 @@ class TrainerWindow:
             on = mode == self.mode
             b.config(bg=ACCENT if on else BUTTON, fg=KEY_TEXT if on else TEXT,
                      activebackground=ACCENT if on else BUTTON_HOVER)
+        self._update_words_button()
+
+    def _update_words_button(self):
+        """«10 сл.» — лише в «Словах» (в інших режимах сховано, щоб не плутала)."""
+        self.button_words.config(text=f"{self.words} сл.")
+        if self.mode == "words":
+            if not self.button_words.winfo_manager():
+                self.button_words.pack(side="left", padx=(0, px(8)), after=self.scale)
+        elif self.button_words.winfo_manager():
+            self.button_words.pack_forget()
+
+    def _cycle_words(self):
+        self.words = trainer.next_word_count(self.words)
+        settings.save(trainer_words=self.words)
+        self._update_words_button()
+        if self.mode == "words":
+            self._new_line()
 
     def _load_own(self, path) -> bool:
         """Уривки файлу path під поточні «Великі» / «Розділові»; місце — з settings."""
@@ -600,7 +647,8 @@ class TrainerWindow:
         else:
             weak = [ch for ch, _, _ in trainer.weak_letters(trainer.combined_stats(self.stats, self.imported),
                                                             set(self.allowed), trainer.WEAK_TOP)]
-            text = old_text or self.source.line(self.allowed, self.focus, weak=weak)
+            text = old_text or self.source.line(self.allowed, self.focus, weak=weak,
+                                                words=self.words if self.mode == "words" else None)
             info = f" · нова: «{self.focus}»" if self.focus else " · домашній ряд"
             if self.mode == "ngrams":
                 info += " · важких поєднань з цих літер нема"

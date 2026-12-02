@@ -855,6 +855,63 @@ def test_line_exact_word_count():
     assert T.LINE_CHARS <= len(line) + 1 < T.LINE_CHARS + 30
 
 
+@needs_display
+def test_word_count_button_cycles_and_reserves_height(tmp_path, monkeypatch):
+    """Кнопка «10 сл.»: клік — 20 … 50 — знову 10, новий рядок одразу, запам'ятовується; лише в
+    «Словах». На 50 словах висота тексту — під найдовший рядок наперед (вікно не стрибає)."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from config import settings
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        tw._set_mode("words")
+        root.update()
+        assert tw.words == 10 and tw.button_words.winfo_ismapped()
+        assert tw.button_words.cget("text") == "10 сл." and len(tw.session.text.split(" ")) == 10
+        seen = []
+        for _ in range(5):
+            old = tw.session.text
+            tw._cycle_words()
+            seen.append(tw.words)
+            assert tw.session.text != old and len(tw.session.text.split(" ")) == tw.words
+            assert tw.button_words.cget("text") == f"{tw.words} сл."
+        assert seen == [20, 30, 40, 50, 10]
+        assert settings.load()["trainer_words"] == 10
+        for _ in range(4):
+            tw._cycle_words()
+        assert tw.words == 50 and settings.load()["trainer_words"] == 50
+        root.update()
+        heights = []
+        for _ in range(12):                       # 12 рядків по 50 слів
+            tw._go(+1)
+            root.update()
+            assert tw._count_lines(tw.session.text) <= tw.text_lines    # без прокрутки
+            heights.append(tw.win.winfo_height())
+        assert heights == sorted(heights) and len(set(heights)) <= 2   # не стрибає (хіба раз — вгору)
+        tw._set_mode("ngrams")
+        root.update()
+        assert not tw.button_words.winfo_ismapped()
+        tw._set_mode("quotes")
+        root.update()
+        assert not tw.button_words.winfo_ismapped()
+        tw.close()
+        settings.save(trainer_words="сміття")
+        tw = ui.on_train()
+        root.update()
+        assert tw.words == T.DEFAULT_WORDS
+        tw._set_mode("words")
+        root.update()
+        assert tw.button_words.winfo_ismapped() and len(tw.session.text.split(" ")) == 10
+        tw.close()
+    finally:
+        root.destroy()
+
+
 def test_session_stamps_only_correct_keys():
     s = T.Session("аб в")
     s.type("а", 1.0)

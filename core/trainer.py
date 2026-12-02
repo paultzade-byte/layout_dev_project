@@ -35,6 +35,7 @@ import random
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import accumulate
 from pathlib import Path
 
 from config.paths import CONFIG_DIR, user_data_dir
@@ -317,11 +318,13 @@ class WordSource:
         weak = set(weak)
         weighted = [(w, n * (FOCUS_WEIGHT if focus and focus in w else 1.0)
                      * (WEAK_WEIGHT if weak & set(w) else 1.0)) for w, n in real]
+        # суми ваг — раз на рядок (choices з weights рахує їх так само, але на кожне слово)
+        population, cum = [w for w, _ in weighted], list(accumulate(n for _, n in weighted))
         out, length, last = [], 0, None
         while (len(out) < words) if words else (length < chars):
             use_real = weighted and (len(weighted) >= MIN_REAL_WORDS or self.rng.random() < 0.3)
             if use_real:
-                w = self.rng.choices([w for w, _ in weighted], [n for _, n in weighted])[0]
+                w = self.rng.choices(population, cum_weights=cum)[0]
             else:
                 w = self.pseudo_word(allowed, focus)
             if w == last and len(weighted) > 1:
