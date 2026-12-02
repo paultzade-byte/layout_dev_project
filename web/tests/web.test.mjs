@@ -14,6 +14,9 @@ import { Translator, asIs, BY_CHAR } from "../js/input.js";
 import {
   Session, WordSource, makeOrder, levelCount, lettersAt, seeded, shouldLevelUp, weakLetters,
   cleanStats, mergeStats, pickQuote,
+  WORD_COUNTS, DEFAULT_WORDS, HISTORY_MAX, nextWordCount, speedCurve, cleanHistory, historyRecord,
+  movingAverage, runsSummary, nextRunIndex, runByIndex, lastRunCaption, allRunsCaption,
+  LAST_RUN_EMPTY, ALL_RUNS_EMPTY, CURVE_MAX,
 } from "../js/trainer.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -188,6 +191,84 @@ test("lines use only opened letters", () => {
   }
 });
 
+test("word count button cycles 10 → 20 → … → 50 → 10; unknown → 10", () => {
+  assert.deepEqual(WORD_COUNTS, [10, 20, 30, 40, 50]);
+  assert.equal(DEFAULT_WORDS, 10);
+  const seen = [];
+  let n = 10;
+  for (let i = 0; i < 6; i++) { seen.push(n); n = nextWordCount(n); }
+  assert.deepEqual(seen, [10, 20, 30, 40, 50, 10]);
+  for (const bad of [0, 15, 60, -10, null, undefined, "20", NaN]) assert.equal(nextWordCount(bad), 10);
+});
+
+test("line(words=n): exactly n words, only opened letters; without words — by chars", () => {
+  const order = makeOrder(DEF, CORPUS.unigrams);
+  const ws = new WordSource(quoteWords(QUOTES), CORPUS.bigrams, seeded(3));
+  for (const lvl of [0, 3, levelCount(order) - 1]) {
+    const letters = lettersAt(order, lvl);
+    const allowed = new Set([...letters, " "]);
+    for (const n of WORD_COUNTS) {
+      const line = ws.line(letters, letters[letters.length - 1], 55, [letters[0]], n);
+      assert.equal(line.split(" ").length, n, `level ${lvl}, ${n}: ${line}`);
+      for (const c of line) assert.ok(allowed.has(c), `level ${lvl}: ${c}`);
+    }
+  }
+  const plain = ws.line(lettersAt(order, 2), null, 55, [], null);
+  assert.ok(plain.length >= 55 && plain.length < 55 + 30, plain);
+});
+
+test("session stamps: one per correct keystroke", () => {
+  const s = new Session("аб в");
+  s.type("а", 0); s.type("х", 0.1); s.type("б", 0.3); s.type(" ", 0.4);
+  assert.deepEqual(s.stamps, [0, 0.3, 0.4]);
+  assert.equal(s.stamps.length, s.pos);
+  s.type("в", 1);
+  assert.equal(s.stamps.length, s.pos);
+});
+
+test("speedCurve: same vectors as tests/test_trainer.py", () => {
+  assert.deepEqual(speedCurve("аб вг де", [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]), [120.0, 120.0, 120.0]);
+  assert.deepEqual(speedCurve("аб вг де", [0, 0.2, 0.4, 1.0, 1.2, 1.4, 3.0, 3.2]), [300.0, 180.0, 66.7]);
+  assert.deepEqual(speedCurve("аб вг де", []), []);
+  assert.deepEqual(speedCurve("аб вг де", [0]), []);
+  // недописаний рядок: остання межа — останній набраний знак
+  assert.deepEqual(speedCurve("аб вг де", [0, 0.5, 1, 1.5]), [120.0, 120.0]);
+  // занадто швидко (dt < 0.05) — без точки
+  assert.deepEqual(speedCurve("аб вг", [0, 0.01, 0.02, 1, 2]), [60.6]);   // межа не зсувається
+  // через Session
+  const s = new Session("аб вг де");
+  [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].forEach((t, i) => s.type("аб вг де"[i], t));
+  assert.deepEqual(speedCurve(s.text, s.stamps), [120.0, 120.0, 120.0]);
+});
+
+test("history records are sanitized and capped", () => {
+  const good = historyRecord(1764600000.7, 212.345, 97.06, "words", 61, [200.04, 300], 1);
+  assert.deepEqual(good, { i: 1, t: 1764600000, cpm: 212.3, acc: 97.1, mode: "words", n: 61, c: [200, 300] });
+  const dirty = [good, null, 5, "x", [1], { ...good, t: -1 }, { ...good, t: 1.5 }, { ...good, cpm: Infinity },
+    { ...good, cpm: 3001 }, { ...good, cpm: "200" }, { ...good, acc: 100.1 }, { ...good, acc: -1 },
+    { ...good, mode: "evil" }, { ...good, n: 2.5 }, { ...good, n: -3 }, { ...good, extra: "<b>", mode: "classic" },
+    { ...good, i: 0 }, { ...good, i: true }, { ...good, i: 1.5 }, { ...good, i: undefined }];
+  assert.deepEqual(cleanHistory(dirty), [good, { ...good, mode: "classic" }]);
+  for (const bad of ["x", [1, "2"], [NaN], [-1], [3001], Array(CURVE_MAX + 1).fill(1)]) {
+    assert.deepEqual(cleanHistory([{ ...good, c: bad }])[0].c, []);
+  }
+  assert.deepEqual(cleanHistory([{ ...good, c: undefined }])[0].c, []);
+  assert.deepEqual(cleanHistory(null), []);
+  assert.deepEqual(cleanHistory({ a: good }), []);
+  const many = Array.from({ length: HISTORY_MAX + 5 }, (_, i) => ({ ...good, n: i }));
+  const kept = cleanHistory(many);
+  assert.equal(kept.length, HISTORY_MAX);
+  assert.equal(kept[0].n, 5);
+});
+
+test("moving average and runs summary", () => {
+  assert.deepEqual(movingAverage([10, 20, 30], 2), [10, 15, 25]);
+  assert.deepEqual(movingAverage([], 10), []);
+  const v = Array.from({ length: 12 }, (_, i) => i + 1);
+  assert.deepEqual(runsSummary(v), { count: 12, mean: 7.5, best: 12 });
+  assert.deepEqual(runsSummary([]), { count: 0, mean: 0, best: 0 });
+});
+
 test("level-up rule", () => {
   assert.equal(shouldLevelUp([[200, 99], [205, 98]]), false);
   assert.equal(shouldLevelUp([[200, 99], [205, 98], [210, 97]]), true);
@@ -246,4 +327,19 @@ test("service worker precaches exactly the site files", () => {
   const listed = [...sw.matchAll(/"\.\/([^"]*)"/g)].map((m) => m[1]).filter(Boolean).sort();
   const actual = SITE.map((p) => relative(web, p)).filter((f) => f !== "sw.js").sort();
   assert.deepEqual(listed, actual);
+});
+
+test("run index and captions match Python (tests/test_trainer.py)", () => {
+  assert.equal(nextRunIndex([]), 1);
+  const runs = [100, 200, 300].map((cpm, k) => ({ i: k + 4, cpm }));
+  assert.equal(nextRunIndex(runs), 7);
+  assert.equal(runByIndex(runs, 5).cpm, 200);
+  assert.equal(runByIndex(runs, 1), null);
+  assert.equal(allRunsCaption([]), ALL_RUNS_EMPTY);
+  assert.equal(allRunsCaption(runs), "Прогонів: 3 (№4–6) · середнє 200 (останні 3) · найкраще 300 зн/хв");
+  assert.equal(allRunsCaption(runs, 2), "Прогонів: 3 (№4–6) · середнє 250 (останні 2) · найкраще 300 зн/хв");
+  assert.equal(lastRunCaption(null), LAST_RUN_EMPTY);
+  assert.equal(lastRunCaption({ i: 1, cpm: 0, c: [] }), LAST_RUN_EMPTY);
+  assert.equal(lastRunCaption({ i: 7, cpm: 212.5, c: [180.5, 250.6, 199.5] }),
+    "Прогін №7 · слів 3 · рядок 213 · найшвидше 251 · найповільніше 181 зн/хв");
 });

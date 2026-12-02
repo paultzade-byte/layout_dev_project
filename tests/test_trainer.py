@@ -2,6 +2,7 @@
 import os
 import random
 from types import SimpleNamespace
+from pathlib import Path
 
 import pytest
 
@@ -825,3 +826,287 @@ def test_phone_url_corne_carries_layout():
                            geometry=geometry_config("generic_105_alpha"), geometry_name="generic_105_alpha")
     url, has_layout = phone.phone_url(ansi, True)
     assert has_layout and "k" not in codec.parse_pasted(url)["layout"]
+
+
+# ----------------------------------------------------------------------
+# Кількість слів, час натискань, графіки, історія (2026-12-02; ті самі приклади — у web/tests)
+# ----------------------------------------------------------------------
+def test_next_word_count_cycles():
+    assert T.WORD_COUNTS == (10, 20, 30, 40, 50) and T.DEFAULT_WORDS == 10
+    seen, n = [], 10
+    for _ in range(6):
+        n = T.next_word_count(n)
+        seen.append(n)
+    assert seen == [20, 30, 40, 50, 10, 20]
+    for bad in (None, 0, 15, "20", 20.5, True, 60):
+        assert T.next_word_count(bad) == 10
+
+
+def test_line_exact_word_count():
+    src = T.WordSource(T.quote_words(T.load_quotes()), STATISTIC["bigrams"], random.Random(3))
+    order = T.make_order(_chars("generic_105_alpha"), geometry_config("generic_105_alpha"), STATISTIC["unigrams"])
+    for level in (0, 3, T.level_count(order) - 1):
+        allowed = T.letters_at(order, level)
+        for n in T.WORD_COUNTS:
+            line = src.line(allowed, allowed[-1], words=n, weak=allowed[:1])
+            assert len(line.split(" ")) == n
+            assert set(line) <= set(allowed) | {" "}
+    # без words — стара поведінка: ~LINE_CHARS знаків
+    line = src.line(T.letters_at(order, 2))
+    assert T.LINE_CHARS <= len(line) + 1 < T.LINE_CHARS + 30
+
+
+@needs_display
+def test_word_count_button_cycles_and_reserves_height(tmp_path, monkeypatch):
+    """Кнопка «10 сл.»: клік — 20 … 50 — знову 10, новий рядок одразу, запам'ятовується; лише в
+    «Словах». На 50 словах висота тексту — під найдовший рядок наперед (вікно не стрибає)."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from config import settings
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        tw._set_mode("words")
+        root.update()
+        assert tw.words == 10 and tw.button_words.winfo_ismapped()
+        assert tw.button_words.cget("text") == "10 сл." and len(tw.session.text.split(" ")) == 10
+        seen = []
+        for _ in range(5):
+            old = tw.session.text
+            tw._cycle_words()
+            seen.append(tw.words)
+            assert tw.session.text != old and len(tw.session.text.split(" ")) == tw.words
+            assert tw.button_words.cget("text") == f"{tw.words} сл."
+        assert seen == [20, 30, 40, 50, 10]
+        assert settings.load()["trainer_words"] == 10
+        for _ in range(4):
+            tw._cycle_words()
+        assert tw.words == 50 and settings.load()["trainer_words"] == 50
+        root.update()
+        heights = []
+        for _ in range(12):                       # 12 рядків по 50 слів
+            tw._go(+1)
+            root.update()
+            assert tw._count_lines(tw.session.text) <= tw.text_lines    # без прокрутки
+            heights.append(tw.win.winfo_height())
+        assert heights == sorted(heights) and len(set(heights)) <= 2   # не стрибає (хіба раз — вгору)
+        tw._set_mode("ngrams")
+        root.update()
+        assert not tw.button_words.winfo_ismapped()
+        tw._set_mode("quotes")
+        root.update()
+        assert not tw.button_words.winfo_ismapped()
+        tw.close()
+        settings.save(trainer_words="сміття")
+        tw = ui.on_train()
+        root.update()
+        assert tw.words == T.DEFAULT_WORDS
+        tw._set_mode("words")
+        root.update()
+        assert tw.button_words.winfo_ismapped() and len(tw.session.text.split(" ")) == 10
+        tw.close()
+    finally:
+        root.destroy()
+
+
+@needs_display
+def test_charts_window_history_and_clear(tmp_path, monkeypatch):
+    """«Графіки»: порожньо — «Ще нема прогонів»; після дописаного рядка — точки на обох графіках,
+    запис у trainer_history.json; «Скинути статистику» історію не чіпає; «Очистити історію» — так.
+    Друк у вікні графіків іде в тренажер."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from uiux import app as A, trainer_charts as C
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        tw._set_mode("words")
+        tw.translate, tw.auto_level = False, False
+        cw = C.open_charts(tw)
+        root.update()
+        assert cw.win.winfo_ismapped() and tw.charts_window is cw
+        assert C.open_charts(tw) is cw                                   # друге — те саме вікно
+        for canvas in (cw.last_canvas, cw.all_canvas):
+            assert canvas.find_withtag("empty") and not canvas.find_withtag("point")
+            assert C.EMPTY_TEXT in canvas.itemcget(canvas.find_withtag("empty")[0], "text")
+        import itertools
+        clock = itertools.count()
+        monkeypatch.setattr("uiux.trainer.time.monotonic", lambda: next(clock) * 0.25)
+        text = tw.session.text
+        key = lambda ch, w=tw: w._on_key(SimpleNamespace(keysym="x", keycode=0, char=ch, state=0))
+        cw._on_key(SimpleNamespace(keysym="x", keycode=0, char=text[0], state=0))   # з вікна графіків
+        for ch in text[1:]:
+            key(ch)
+        root.update()
+        assert len(tw.done_lines) == 1 and tw.last_curve
+        assert len(cw.last_canvas.find_withtag("point")) == len(tw.last_curve) == text.count(" ") + 1
+        assert len(cw.all_canvas.find_withtag("point")) == 1 and not cw.all_canvas.find_withtag("empty")
+        hist = T.load_history("generic_105_alpha")
+        assert len(hist) == 1 and hist[0]["mode"] == "words" and hist[0]["n"] == len(text)
+        assert "Прогонів: 1" in cw.captions[1].cget("text")
+        for ch in tw.session.text:                   # другий рядок — середнє, дві точки
+            key(ch)
+        root.update()
+        assert len(cw.all_canvas.find_withtag("point")) == 2 and cw.all_canvas.find_withtag("avg")
+        monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+        tw._reset_stats()
+        assert len(T.load_history("generic_105_alpha")) == 2                  # історію не чіпає
+        cw._clear()
+        assert T.load_history("generic_105_alpha") == [] and tw.history == []
+        assert cw.all_canvas.find_withtag("empty")
+        cw.close()
+        assert tw.charts_window is None
+        tw.close()
+        tw = ui.on_train()                           # нове вікно — історія з файлу
+        root.update()
+        assert tw.history == []
+        tw.close()
+    finally:
+        root.destroy()
+
+
+def test_rolling_mean_and_captions():
+    from uiux import trainer_charts as C
+    assert C.rolling_mean([10, 20, 30], 2) == [10, 15, 25]
+    assert C.rolling_mean([], 10) == []
+    runs = [{"i": i + 4, "cpm": c} for i, c in enumerate((100.0, 200.0, 300.0))]
+    assert T.all_runs_caption([]) == T.ALL_RUNS_EMPTY
+    # ті самі рядки, що й у web/tests/web.test.mjs (lastRunCaption / allRunsCaption)
+    assert T.all_runs_caption(runs) == "Прогонів: 3 (№4–6) · середнє 200 (останні 3) · найкраще 300 зн/хв"
+    assert T.all_runs_caption(runs, 2) == "Прогонів: 3 (№4–6) · середнє 250 (останні 2) · найкраще 300 зн/хв"
+    assert T.last_run_caption(None) == T.last_run_caption({"i": 1, "cpm": 0, "c": []}) == T.LAST_RUN_EMPTY
+    assert (T.last_run_caption({"i": 7, "cpm": 212.5, "c": [180.5, 250.6, 199.5]})
+            == "Прогін №7 · слів 3 · рядок 213 · найшвидше 251 · найповільніше 181 зн/хв")
+    assert C._nice_max(0) == 50 and C._nice_max(270) == 300 and C._nice_max(950) == 1250
+
+
+def test_session_stamps_only_correct_keys():
+    s = T.Session("аб в")
+    s.type("а", 1.0)
+    s.type("х", 1.2)               # помилка — без мітки
+    s.type("б", 1.5)
+    assert s.stamps == [1.0, 1.5] and len(s.stamps) == s.pos
+    s.type(" ", 2.0)
+    s.type("в", 2.5)
+    assert s.done and s.stamps == [1.0, 1.5, 2.0, 2.5] and len(s.stamps) == s.pos
+
+
+def test_speed_curve_examples():
+    text = "аб вг де"
+    assert T.speed_curve(text, [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]) == [120.0, 120.0, 120.0]
+    assert T.speed_curve(text, [0, 0.2, 0.4, 1.0, 1.2, 1.4, 3.0, 3.2]) == [300.0, 180.0, 66.7]
+    assert T.speed_curve(text, []) == [] and T.speed_curve(text, [0]) == []
+    # недодрукований рядок — до останнього набраного знака
+    assert T.speed_curve(text, [0, 0.5, 1, 2.0]) == [120.0, 60.0]
+    # надто швидкий відрізок (< 0,05 с) — без точки
+    assert T.speed_curve("а б", [0, 0.01, 1.01]) == [60.0]
+
+
+def test_clean_history_drops_broken():
+    good = {"i": 1, "t": 1700000000, "cpm": 250.04, "acc": 97.26, "mode": "words", "n": 60, "c": [200.04, 300]}
+    data = [good, "x", None, {**good, "t": -1}, {**good, "t": 1.5}, {**good, "t": True},
+            {**good, "cpm": float("inf")}, {**good, "cpm": float("nan")}, {**good, "cpm": 3001},
+            {**good, "cpm": -1}, {**good, "acc": 100.5}, {**good, "mode": "classic"},
+            {**good, "mode": 5}, {**good, "n": "60"}, {**good, "n": 2.0}, {**good, "cpm": "250"},
+            {**good, "cpm": 3000, "acc": 100, "extra": "<b>"}, {k: v for k, v in good.items() if k != "n"},
+            {**good, "i": 0}, {**good, "i": True}, {**good, "i": 1.0}, {k: v for k, v in good.items() if k != "i"}]
+    out = T.clean_history(data)
+    assert out == [{"i": 1, "t": 1700000000, "cpm": 250.0, "acc": 97.3, "mode": "words", "n": 60, "c": [200.0, 300.0]},
+                   {"i": 1, "t": 1700000000, "cpm": 3000.0, "acc": 100.0, "mode": "words", "n": 60,
+                    "c": [200.0, 300.0]}]
+    # бита крива — запис лишається, крива порожня
+    for bad in ("x", [1, "2"], [float("nan")], [-1], [3001], [1.0] * (T.CURVE_MAX + 1)):
+        assert T.clean_history([{**good, "c": bad}])[0]["c"] == []
+    assert T.clean_history([{k: v for k, v in good.items() if k != "c"}])[0]["c"] == []
+    assert T.clean_history({"a": 1}) == [] and T.clean_history(None) == []
+    many = [{**good, "t": i} for i in range(T.HISTORY_MAX + 7)]
+    out = T.clean_history(many)
+    assert len(out) == T.HISTORY_MAX and out[0]["t"] == 7 and out[-1]["t"] == T.HISTORY_MAX + 6
+
+
+def test_history_file_append_load_clear(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    assert T.load_history("corne_42") == []
+    rec = T.history_record(312.345, 96.66, "quotes", 120, now=1700000000.9, curve=[300.04, 320])
+    assert rec == {"i": 1, "t": 1700000000, "cpm": 312.3, "acc": 96.7, "mode": "quotes", "n": 120,
+                   "c": [300.0, 320.0]}
+    T.append_history("corne_42", {**rec, "i": 99})          # номер ставить append_history
+    assert T.load_history("corne_42")[0]["i"] == 1
+    T.append_history("corne_42", {"t": "bad"})              # битий — не додається
+    T.append_history("generic_105_alpha", {**rec, "mode": "words"})
+    assert T.load_history("corne_42") == [rec]
+    assert T.load_history("generic_105_alpha")[0]["mode"] == "words"
+    path = tmp_path / T.HISTORY_FILE
+    assert path.exists() and not (tmp_path / (T.HISTORY_FILE + ".tmp")).exists()
+    # обрізання до HISTORY_MAX
+    monkeypatch.setattr(T, "HISTORY_MAX", 3)
+    for i in range(5):
+        T.append_history("corne_42", {**rec, "t": i})
+    assert [r["t"] for r in T.load_history("corne_42")] == [2, 3, 4]
+    assert [r["i"] for r in T.load_history("corne_42")] == [4, 5, 6]        # номери не зсуваються
+    assert T.run_by_index(T.load_history("corne_42"), 5)["t"] == 3
+    assert T.run_by_index(T.load_history("corne_42"), 1) is None
+    # скидання статистики по літерах історію не чіпає
+    T.save_stats("corne_42", {})
+    assert len(T.load_history("corne_42")) == 3
+    T.clear_history("corne_42")
+    assert T.load_history("corne_42") == [] and len(T.load_history("generic_105_alpha")) == 1
+    # битий файл — порожньо, без винятку; відкладається в .bad, наступний запис — у новий файл
+    path.write_text("{не json", encoding="utf-8")
+    assert T.load_history("corne_42") == []
+    assert (tmp_path / (T.HISTORY_FILE + ".bad")).read_text(encoding="utf-8") == "{не json"
+    T.append_history("corne_42", rec)
+    assert json.loads(path.read_text(encoding="utf-8"))["corne_42"] == [rec]
+
+
+def test_history_unreadable_file_not_overwritten(tmp_path, monkeypatch):
+    """Файл є, але не читається (антивірус, синхронізація, права) — історію не затираємо."""
+    import json
+    from pathlib import Path
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    rec = T.history_record(300, 98, "words", 60, now=1700000000)
+    T.append_history("corne_42", rec)
+    T.append_history("generic_105_alpha", rec)
+    path = tmp_path / T.HISTORY_FILE
+    before = path.read_text(encoding="utf-8")
+    real = Path.read_text
+
+    def locked(self, *a, **kw):
+        if self == path:
+            raise PermissionError("locked")
+        return real(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "read_text", locked)
+    assert T.append_history("corne_42", {**rec, "t": 5}) == [{**rec, "t": 5}]   # лише в пам'яті
+    T.clear_history("corne_42")
+    assert T.load_history("corne_42") == []
+    monkeypatch.setattr(Path, "read_text", real)
+    assert path.read_text(encoding="utf-8") == before
+    assert json.loads(before)["corne_42"] == [rec]
+
+
+def test_trainer_runs_cli(tmp_path, monkeypatch, capsys):
+    """scripts/trainer_runs.py: список і прогін за номером (для «протестуй десктоп»)."""
+    import importlib.util, json
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    for k in range(3):
+        T.append_history("corne_42", T.history_record(200 + k, 99, "words", 50, now=1700000000 + k,
+                                                      curve=[190.0 + k, 210.0]))
+    spec = importlib.util.spec_from_file_location("trainer_runs", Path(__file__).parents[1] / "scripts" / "trainer_runs.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    assert cli.main(["--geometry", "corne_42", "--last", "2"]) == 0
+    out = capsys.readouterr().out
+    assert "Прогонів: 3 (№1–3)" in out and "№2" in out and "№3" in out and "№1 " not in out
+    assert cli.main(["--run", "2", "--json"]) == 0
+    rec = json.loads(capsys.readouterr().out)
+    assert rec["geometry"] == "corne_42" and rec["i"] == 2 and rec["cpm"] == 201.0 and rec["c"] == [191.0, 210.0]
+    assert cli.main(["--run", "9"]) == 1

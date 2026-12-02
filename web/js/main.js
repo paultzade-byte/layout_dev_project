@@ -10,8 +10,10 @@ import { Translator, asIs, fit, readKey } from "./input.js";
 import * as store from "./storage.js";
 import {
   WordSource, Session, makeOrder, levelCount, lettersAt, weakLetters, shouldLevelUp,
-  mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP,
+  mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP, WORD_COUNTS, DEFAULT_WORDS, nextWordCount,
+  speedCurve, cleanHistory, historyRecord, nextRunIndex, lastRunCaption, allRunsCaption, HISTORY_MAX,
 } from "./trainer.js";
+import { drawChart } from "./charts.js";
 import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
 import { startLayout, ownHash } from "./start.js";
 
@@ -43,6 +45,7 @@ const S = {
   offer: null,            // статистика з посилання (#S=), чекає на «Взяти статистику»
   lastLine: null,         // [зн/хв, точність, помилки] останнього завершеного рядка
   justDone: false,        // рядок щойно завершено: один пробіл «за інерцією» — не помилка
+  runs: [],               // історія дописаних рядків цієї розкладки (графік «Усі прогони»)
   settings: {},
 };
 
@@ -58,6 +61,7 @@ function loadSettings() {
     punct: store.bool(s.punct, false),
     size: store.int(s.size, 3, 0, SIZES.length - 1),
     board: store.bool(s.board, true),
+    words: store.oneOf(s.words, WORD_COUNTS, DEFAULT_WORDS),   // «Слова»: слів у рядку
   };
 }
 const saveSettings = () => store.save("settings", S.settings);
@@ -86,6 +90,7 @@ function setLayout(payload, source) {
   S.levels = keymap(payload);
   S.stats = cleanStats(store.load(`stats.${layoutId(payload)}`, {}));
   S.imported = loadImported();
+  S.runs = cleanHistory(store.load(historyKey(), []));
   S.levelLines = [];
   S.lastLine = null;
   S.justDone = false;
@@ -95,6 +100,7 @@ function setLayout(payload, source) {
   renderBanner();
   renderBoard();
   renderSettings();
+  if (!$("charts").hidden) renderCharts();
   newLine(true);
   scheduleFit();
 }
@@ -141,6 +147,36 @@ function applyHash(initial) {
     renderBanner();
   }
   syncHash();
+}
+
+// ---------------------------------------------------------------- графіки
+// Історія — history.<розкладка> у localStorage (як stats), до HISTORY_MAX записів: може зникнути разом з
+// даними сайту, це ок. «Стерти статистику» її не чіпає — є своя кнопка «Очистити історію».
+const historyKey = () => `history.${layoutId(S.payload)}`;
+const CPM_UNIT = "зн/\u2060хв";   // word joiner: підпис не рветься після «/»
+
+function renderCharts() {
+  const last = S.runs.length ? S.runs[S.runs.length - 1] : null;   // крива — у записі, переживає перезавантаження
+  drawChart($("chartLast"), last ? last.c : [], { xLabel: "слова" });
+  $("lastCaption").textContent = lastRunCaption(last).replace("зн/хв", CPM_UNIT);
+  const values = S.runs.map((r) => r.cpm);
+  drawChart($("chartRuns"), values, { xLabel: "прогони (№)", avg: true, xNames: S.runs.map((r) => `№${r.i}`) });
+  $("runsCaption").textContent = allRunsCaption(S.runs).replace("зн/хв", CPM_UNIT);
+  $("clearHistory").disabled = !values.length;
+}
+
+function toggleCharts(open) {
+  const panel = $("charts");
+  const show = open ?? panel.hidden;
+  panel.hidden = !show;
+  if (show) $("settings").hidden = true;      // одна панель за раз
+  $("chartsBtn").setAttribute("aria-expanded", String(show));
+  if (show) {
+    renderCharts();
+    panel.scrollIntoView({ block: "start" });
+  } else {
+    focusSink();
+  }
 }
 
 // ---------------------------------------------------------------- статистика з інших пристроїв
@@ -278,7 +314,7 @@ function lineForWords() {
   const letters = lettersAt(S.order, S.settings.level);
   const focus = S.settings.level > 0 ? letters[letters.length - 1] : null;
   const weak = weakLetters(allStats(), letters, WEAK_TOP).map((x) => x[0]);
-  return S.ws.line(letters, focus, LINE_CHARS, weak);
+  return S.ws.line(letters, focus, LINE_CHARS, weak, S.settings.words);
 }
 
 function pickNextQuote() {
@@ -362,6 +398,11 @@ function finishLine() {
   renderMeta();
   mergeStats(S.stats, s);
   store.save(`stats.${layoutId(S.payload)}`, S.stats);
+  S.runs.push(historyRecord(Date.now() / 1000, s.cpm(now()), s.accuracy(), S.settings.mode, s.text.length,
+    speedCurve(s.text, s.stamps), nextRunIndex(S.runs)));
+  if (S.runs.length > HISTORY_MAX) S.runs = S.runs.slice(-HISTORY_MAX);
+  store.save(historyKey(), S.runs);
+  if (!$("charts").hidden) renderCharts();
   if (S.settings.mode === "words") {
     S.levelLines.push([s.cpm(now()), s.accuracy()]);
     if (S.settings.autoLevel && shouldLevelUp(S.levelLines) && S.settings.level < levelCount(S.order) - 1) {
@@ -407,8 +448,9 @@ function renderText() {
 // рядків не розтягує рамку, а прокручується в ній за курсором. Для «Слів» рядки випадкові — міряємо
 // зразки на поточному й верхньому рівні; резерв лише росте, поки не зміниться режим, ширина чи вигляд.
 const MAX_TEXT_LINES = 6;
-const WORDS_TEXT_LINES = 3;   // «Слова»: рядки короткі й випадкові — вікно менше
-const maxTextLines = () => (S.settings.mode === "words" ? WORDS_TEXT_LINES : MAX_TEXT_LINES);
+const WORDS_TEXT_LINES = 3;   // «Слова» по 10 слів: рядки короткі й випадкові — вікно менше
+// 20–50 слів — довгий текст, як цитата: до MAX_TEXT_LINES (fitScreen зменшить на низькому екрані)
+const maxTextLines = () => (S.settings.mode === "words" && S.settings.words <= DEFAULT_WORDS ? WORDS_TEXT_LINES : MAX_TEXT_LINES);
 const MIN_TEXT_LINES = 3;
 let textLines = MAX_TEXT_LINES;   // менше — коли екран низький (fitScreen)
 const reserve = { key: "", stageKey: "", text: 0, source: 0, line: 0, cap: 0, chunks: null, chunksGen: 0 };
@@ -437,7 +479,7 @@ function wordSamples() {
   for (const lv of new Set([S.settings.level, levelCount(S.order) - 1])) {
     const letters = lettersAt(S.order, lv);
     const focus = lv > 0 ? letters[letters.length - 1] : null;
-    for (let i = 0; i < 30; i++) out.push(S.ws.line(letters, focus, LINE_CHARS));
+    for (let i = 0; i < 30; i++) out.push(S.ws.line(letters, focus, LINE_CHARS, [], S.settings.words));
   }
   return out;
 }
@@ -462,7 +504,7 @@ function reserveStage(text = null) {
     reserve.chunks = S.chunks;
     reserve.chunksGen += 1;
   }
-  const key = [S.settings.mode, S.settings.size, S.settings.caps, S.settings.punct, width,
+  const key = [S.settings.mode, S.settings.size, S.settings.caps, S.settings.punct, width, S.settings.words,
     S.settings.mode === "own" ? reserve.chunksGen : "", S.code, textLines].join("|");
   const height = (texts) => Math.min(reserve.cap, Math.ceil(measure("text", font, width, texts)));
   if (key !== reserve.key) {
@@ -510,7 +552,7 @@ function scrollText() {
 // стоять поруч — зменшувати треба ту колонку, що вища). Перемір — лише на зміну вікна, режиму, вигляду,
 // банера, розкладки, не під час друку: дошка не стрибає.
 const MIN_K = 24;
-const FLOW_SKIP = new Set(["settings", "msg"]);
+const FLOW_SKIP = new Set(["settings", "charts", "msg"]);
 
 function flowOverflow() {
   let bottom = 0;
@@ -583,6 +625,7 @@ function renderMeta() {
   if (m === "words") {
     const letters = lettersAt(S.order, S.settings.level);
     $("lvlText").textContent = `${S.settings.level + 1} / ${levelCount(S.order)}`;
+    syncWords();
     const weak = new Set(weakLetters(allStats(), letters, WEAK_TOP).map((x) => x[0]));
     // усі літери, ще закриті — блідо: висота рядка не змінюється з рівнем (дошка не стрибає)
     const row = document.createDocumentFragment();
@@ -719,7 +762,8 @@ const isOwnField = (el) => el && el !== sink() && (el.tagName === "INPUT" || el.
 
 function onKeyDown(e) {
   if (isOwnField(e.target)) return;
-  if (!$("settings").hidden && e.target !== sink()) return;
+  if (!$("charts").hidden && e.key === "Escape" && e.target !== sink()) { toggleCharts(false); e.preventDefault(); return; }
+  if ((!$("settings").hidden || !$("charts").hidden) && e.target !== sink()) return;
   if (e.key === "Escape") { newLine(false, "restart"); e.preventDefault(); return; }
   const k = readKey(e);
   if (!k) return;
@@ -921,6 +965,14 @@ function bind() {
   $("next").addEventListener("click", () => { newLine(false, "next"); focusSink(); });
   $("lvlDown").addEventListener("click", () => changeLevel(-1));
   $("lvlUp").addEventListener("click", () => changeLevel(1));
+  $("wordsBtn").addEventListener("click", () => {
+    S.settings.words = nextWordCount(S.settings.words);
+    saveSettings();
+    syncWords();
+    newLine(true);
+    scheduleFit();
+    focusSink();
+  });
   $("autoLevel").addEventListener("change", (e) => { S.settings.autoLevel = e.target.checked; saveSettings(); });
 
   const look = (name) => (e) => {
@@ -950,6 +1002,14 @@ function bind() {
   $("settingsBtn").addEventListener("click", () => toggleSettings());
   $("layoutBtn").addEventListener("click", () => toggleSettings(true));
   $("closeSettings").addEventListener("click", () => toggleSettings(false));
+  $("chartsBtn").addEventListener("click", () => toggleCharts());
+  $("closeCharts").addEventListener("click", () => toggleCharts(false));
+  $("clearHistory").addEventListener("click", () => {
+    if (!window.confirm("Очистити історію прогонів для цієї розкладки на цьому пристрої?")) return;
+    S.runs = [];
+    store.remove(historyKey());
+    renderCharts();
+  });
 
   $("keepTest").addEventListener("click", () => {
     store.save("layout", S.code);
@@ -1044,6 +1104,13 @@ function changeLevel(d) {
   newLine(true);
 }
 
+// «10 сл.»: скільки слів у рядку «Слів»
+function syncWords() {
+  const n = S.settings.words;
+  $("wordsBtn").textContent = `${n} сл.`;
+  $("wordsBtn").setAttribute("aria-label", `Слів у рядку: ${n}. Натисни, щоб змінити`);
+}
+
 function changeSize(d) {
   S.settings.size = Math.max(0, Math.min(SIZES.length - 1, S.settings.size + d));
   saveSettings();
@@ -1073,6 +1140,7 @@ function toggleSettings(open) {
   const panel = $("settings");
   const show = open ?? panel.hidden;
   panel.hidden = !show;
+  if (show) { $("charts").hidden = true; $("chartsBtn").setAttribute("aria-expanded", "false"); }  // одна панель за раз
   if (show) {
     renderSettings();
     panel.scrollIntoView({ block: "start" });
@@ -1145,7 +1213,7 @@ async function main() {
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { fitScreen(); placeResults(); }, 120);
+    resizeTimer = setTimeout(() => { fitScreen(); placeResults(); if (!$("charts").hidden) renderCharts(); }, 120);
   });
   // iOS у PWA не завжди шле resize при повороті
   window.screen?.orientation?.addEventListener?.("change", () => setTimeout(fitScreen, 200));

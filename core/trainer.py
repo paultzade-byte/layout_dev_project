@@ -35,6 +35,7 @@ import random
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import accumulate
 from pathlib import Path
 
 from config.paths import CONFIG_DIR, user_data_dir
@@ -57,6 +58,15 @@ MIN_SAMPLES = 15         # менше натискань літери — в «�
 LEVEL_UP_LINES = 3       # «Сам підвищуй»: стільки останніх рядків рівня
 LEVEL_UP_ACCURACY = 95.0  # ... кожен з точністю не нижче, %
 LEVEL_UP_SPREAD = 0.2    # ... і швидкість стабільна: (макс - мін) / середнє
+WORD_COUNTS = (10, 20, 30, 40, 50)   # «Слова»: скільки слів у рядку (кнопка-лічильник по колу)
+DEFAULT_WORDS = 10
+HISTORY_FILE = "trainer_history.json"   # результати дописаних рядків (графік «Усі прогони»)
+HISTORY_MAX = 5000       # записів на геометрію (старіші відкидаються)
+HISTORY_MODES = ("words", "ngrams", "quotes", "own")
+HISTORY_MAX_CPM = 3000.0
+CURVE_MAX = 60           # точок кривої «Останнього прогону» в записі (слів у рядку ≤ 50)
+LAST_RUN_EMPTY = "Допиши рядок — тут буде, як мінялась швидкість від слова до слова."
+ALL_RUNS_EMPTY = "Кожен дописаний рядок — точка тут."
 
 _APOSTROPHES = str.maketrans({"’": "'", "ʼ": "'", "‘": "'", "`": "'"})
 PUNCT = ',.!?:;-"()'      # розділові, що бувають у «Класиці» з перемикачем «Розділові»
@@ -300,9 +310,10 @@ class WordSource:
         return word
 
     def line(self, allowed: list[str] | set[str], focus: str | None = None,
-             chars: int = LINE_CHARS, weak=()) -> str:
+             chars: int = LINE_CHARS, weak=(), words: int | None = None) -> str:
         """weak — слабкі літери: слова з ними у WEAK_WEIGHT разів частіше.
-        Відкриті , і . — після слів (PUNCT_AFTER; нові чи слабкі — частіше)."""
+        Відкриті , і . — після слів (PUNCT_AFTER; нові чи слабкі — частіше).
+        words — рівно стільки слів (кнопка «10 сл.» у «Словах»); None — ~chars знаків."""
         allowed = set(allowed)
         marks = [(m, PUNCT_FOCUS if m == focus or m in weak else p)
                  for m, p in PUNCT_AFTER.items() if m in allowed]
@@ -310,11 +321,13 @@ class WordSource:
         weak = set(weak)
         weighted = [(w, n * (FOCUS_WEIGHT if focus and focus in w else 1.0)
                      * (WEAK_WEIGHT if weak & set(w) else 1.0)) for w, n in real]
+        # суми ваг — раз на рядок (choices з weights рахує їх так само, але на кожне слово)
+        population, cum = [w for w, _ in weighted], list(accumulate(n for _, n in weighted))
         out, length, last = [], 0, None
-        while length < chars:
+        while (len(out) < words) if words else (length < chars):
             use_real = weighted and (len(weighted) >= MIN_REAL_WORDS or self.rng.random() < 0.3)
             if use_real:
-                w = self.rng.choices([w for w, _ in weighted], [n for _, n in weighted])[0]
+                w = self.rng.choices(population, cum_weights=cum)[0]
             else:
                 w = self.pseudo_word(allowed, focus)
             if w == last and len(weighted) > 1:
@@ -327,7 +340,6 @@ class WordSource:
             out.append(w)
             length += len(w) + 1
         return " ".join(out)
-
 
     def ngram_line(self, targets: list[tuple[str, float]], allowed: list[str] | set[str],
                    chars: int = LINE_CHARS) -> str:
@@ -513,6 +525,172 @@ def weak_letters(stats: dict, letters=None, n: int = 5) -> list[tuple[str, float
     return sorted(out, key=score, reverse=True)[:n]
 
 
+def next_word_count(n) -> int:
+    """Наступна кількість слів по колу 10 → 20 → … → 50 → 10; невідоме n → 10."""
+    if n in WORD_COUNTS and not isinstance(n, bool):
+        return WORD_COUNTS[(WORD_COUNTS.index(n) + 1) % len(WORD_COUNTS)]
+    return DEFAULT_WORDS
+
+
+def speed_curve(text: str, stamps: list[float]) -> list[float]:
+    """Точки графіка «Останній прогін»: швидкість (зн/хв) по словах. Межі — пробіли тексту
+    (пробіл належить слову перед ним) і останній набраний знак; час — від першого знака
+    (stamps[i] — час правильного натискання знака i). Відрізок коротший за 0,05 с — без точки."""
+    if len(stamps) < 2:
+        return []
+    last = len(stamps) - 1
+    bounds = [i for i, ch in enumerate(text[:last]) if ch == " " and i > 0] + [last]
+    out, prev = [], 0
+    for b in bounds:
+        chars, dt = b - prev, stamps[b] - stamps[prev]
+        if chars >= 1 and dt >= 0.05:
+            out.append(round(60.0 * chars / dt, 1))
+        prev = b
+    return out
+
+
+# ----------------------------------------------------------------------
+# Історія прогонів (графік «Усі прогони»)
+# ----------------------------------------------------------------------
+def _number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0
+
+
+def clean_history(data) -> list[dict]:
+    """Недовірені дані -> [{"i", "t", "cpm", "acc", "mode", "n", "c"}]: лише записи з правильними типами,
+    скінченні числа ≥ 0, cpm ≤ HISTORY_MAX_CPM, acc ≤ 100; i — номер прогону (ціле ≥ 1), c — швидкість
+    по словах (≤ CURVE_MAX чисел; бите — порожньо); останні HISTORY_MAX."""
+    if not isinstance(data, list):
+        return []
+    out = []
+    for rec in data:
+        if not isinstance(rec, dict):
+            continue
+        i, t, cpm, acc, mode, n = (rec.get(k) for k in ("i", "t", "cpm", "acc", "mode", "n"))
+        if not (isinstance(i, int) and _number(i) and i >= 1
+                and isinstance(t, int) and _number(t) and _number(cpm) and cpm <= HISTORY_MAX_CPM
+                and _number(acc) and acc <= 100 and mode in HISTORY_MODES
+                and isinstance(n, int) and _number(n)):
+            continue
+        c = rec.get("c")
+        if not (isinstance(c, list) and len(c) <= CURVE_MAX
+                and all(_number(v) and v <= HISTORY_MAX_CPM for v in c)):
+            c = []
+        out.append({"i": i, "t": t, "cpm": round(float(cpm), 1), "acc": round(float(acc), 1),
+                    "mode": mode, "n": n, "c": [round(float(v), 1) for v in c]})
+    return out[-HISTORY_MAX:]
+
+
+def next_run_index(history: list[dict]) -> int:
+    """Номер наступного прогону: найбільший наявний + 1 (порожньо — 1)."""
+    return max((r["i"] for r in history), default=0) + 1
+
+
+def history_record(cpm: float, acc: float, mode: str, n: int, now: float | None = None,
+                   curve=(), i: int = 1) -> dict:
+    """Запис дописаного рядка для історії (номер i ставить append_history)."""
+    import time
+    return {"i": int(i), "t": int(time.time() if now is None else now), "cpm": round(float(cpm), 1),
+            "acc": round(float(acc), 1), "mode": mode, "n": int(n),
+            "c": [round(float(v), 1) for v in list(curve)[:CURVE_MAX]]}
+
+
+def _r0(x: float) -> int:
+    """Округлення як Math.round у JS (.5 — вгору), щоб підписи збігались з вебом."""
+    import math
+    return math.floor(x + 0.5)
+
+
+def last_run_caption(rec: dict | None) -> str:
+    """Підпис графіка «Останній прогін» (однаковий у десктопі й вебі)."""
+    if not rec or not rec.get("c"):
+        return LAST_RUN_EMPTY
+    c = rec["c"]
+    return (f"Прогін №{rec['i']} · слів {len(c)} · рядок {_r0(rec['cpm'])} · найшвидше {_r0(max(c))}"
+            f" · найповільніше {_r0(min(c))} зн/хв")
+
+
+def all_runs_caption(history: list[dict], k: int = 10) -> str:
+    """Підпис графіка «Усі прогони» (однаковий у десктопі й вебі)."""
+    if not history:
+        return ALL_RUNS_EMPTY
+    cpms = [r["cpm"] for r in history]
+    last = cpms[-k:]
+    return (f"Прогонів: {len(cpms)} (№{history[0]['i']}–{history[-1]['i']}) · середнє"
+            f" {_r0(sum(last) / len(last))} (останні {len(last)}) · найкраще {_r0(max(cpms))} зн/хв")
+
+
+def _history_path() -> Path:
+    return user_data_dir() / HISTORY_FILE
+
+
+def _read_history_file() -> dict | None:
+    """Вміст trainer_history.json. Файлу нема — {}. Не читається (заблокований антивірусом чи
+    синхронізацією, нема прав) — None: тоді не перезаписуємо, щоб не стерти історію. Битий
+    (не JSON чи не словник) — відкладаємо в .bad і починаємо з порожнього."""
+    path = _history_path()
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        return data
+    try:
+        path.replace(path.with_name(path.name + ".bad"))
+    except OSError:
+        return None
+    return {}
+
+
+def _write_history_file(data: dict) -> None:
+    """Атомарно: тимчасовий файл поруч, потім заміна (обрив посеред запису не псує історію)."""
+    import os
+    path = _history_path()
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+
+
+def run_by_index(history: list[dict], i: int) -> dict | None:
+    """Прогін з номером i (для «протестуй десктоп»: scripts/trainer_runs.py --run i)."""
+    return next((r for r in history if r["i"] == i), None)
+
+
+def load_history(geometry_name: str) -> list[dict]:
+    """Прогони геометрії, від найстаршого (порожньо, якщо файлу нема чи він битий)."""
+    return clean_history((_read_history_file() or {}).get(geometry_name))
+
+
+def append_history(geometry_name: str, record: dict) -> list[dict]:
+    """Додає запис (битий — відкидається) і повертає історію геометрії після цього."""
+    data = _read_history_file()
+    if data is None:                 # файл є, але не читається — не затираємо його
+        return clean_history([{**record, "i": 1}])
+    old = clean_history(data.get(geometry_name))
+    hist = clean_history(old + [{**record, "i": next_run_index(old)}])
+    data[geometry_name] = hist
+    _write_history_file(data)
+    return hist
+
+
+def clear_history(geometry_name: str) -> None:
+    data = _read_history_file()
+    if data is not None and data.pop(geometry_name, None) is not None:
+        _write_history_file(data)
+
+
 def should_level_up(lines: list[tuple[float, float]]) -> bool:
     """«Сам підвищуй»: останні LEVEL_UP_LINES рядків поточного рівня — кожен з точністю
     ≥ LEVEL_UP_ACCURACY і швидкість стабільна (розкид ≤ LEVEL_UP_SPREAD від середньої)."""
@@ -658,6 +836,7 @@ class Session:
     started: float | None = None
     finished: float | None = None
     last_ok: float | None = None
+    stamps: list = field(default_factory=list)   # час кожного правильного натискання (len == pos)
 
     @property
     def done(self) -> bool:
@@ -681,6 +860,7 @@ class Session:
                     self.time_ms[key] += 1000.0 * (now - self.last_ok)
                     self.timed[key] += 1
             self.last_ok = now
+            self.stamps.append(now)
             self.pos += 1
             if self.done:
                 self.finished = now

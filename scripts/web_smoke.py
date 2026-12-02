@@ -1,5 +1,6 @@
 """Смоук веб-тренажера в справжньому Chrome (Playwright): CSP, ввід, імпорт посилання, шкідливе
-посилання, «Вставити код», офлайн, «Як є», рамка, keytest, дошка не стрибає під час друку. Скріни — у теку OUT.
+посилання, «Вставити код», офлайн, «Як є», рамка, keytest, дошка не стрибає під час друку,
+кнопка «10 сл.» (10 → … → 50 → 10), панель графіків. Скріни — у теку OUT.
 
     .venv/bin/python scripts/web_smoke.py [OUT]      # потрібні playwright і google-chrome
 """
@@ -69,6 +70,13 @@ def board_still(b, cdump, w, h, tag):
     type_line(errors=1, per_char=False)
     pg.click("#lvlUp"); look("level up"); pg.click("#lvlUp"); look("level up 2")
     type_line(errors=2, per_char=False)
+    # 50 слів у рядку: довгий текст, дошка теж не рухається (зміна кількості — дія користувача, не друк)
+    for _ in range(4): pg.click("#wordsBtn")
+    pg.wait_for_timeout(100)
+    rebase(f"{tag} 50 words")
+    type_line(errors=2, per_char=False)
+    type_line(per_char=False)
+    pg.click("#wordsBtn"); pg.wait_for_timeout(100)
     # «Класика»: найдовша й найкоротша цитата через пошук (список результатів — дія користувача, не друк)
     pg.click('[data-mode="classic"]'); pg.wait_for_timeout(100)
     rebase(f"{tag} classic")
@@ -110,6 +118,36 @@ fails=[]
 def check(cond,msg):
     print(("ok   " if cond else "FAIL ")+msg)
     if not cond: fails.append(msg)
+# Відомі телефони (CSS px, портрет): усе влазить по ширині, рівень/слова/розмір — в один ряд,
+# шапка й режими в межах екрана, панель графіків без горизонтальної прокрутки; і ландшафт iPhone 11.
+# Звичайна і Corne.
+DEVICES = [("iPhone SE 1", 320, 568), ("Galaxy S", 360, 780), ("iPhone SE 2-3", 375, 667),
+           ("iPhone mini-X-11 Pro", 375, 812), ("iPhone 12-14", 390, 844), ("iPhone 15-16", 393, 852),
+           ("iPhone 16 Pro", 402, 874), ("Pixel", 412, 915), ("iPhone 11-XR", 414, 896),
+           ("iPhone Plus-Pro Max", 428, 926), ("iPhone 15-16 Plus", 430, 932), ("iPhone 16 Pro Max", 440, 956)]
+def devices_fit(b, cdump):
+    for name, w, h in DEVICES + [("iPhone 11 landscape", 896, 414)]:
+        for kind, url in (("ansi", BASE), ("corne", BASE + "#L=" + cdump)):
+            ctx = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, has_touch=True)
+            pg = ctx.new_page()
+            pg.goto(url); pg.wait_for_selector("#text span"); pg.wait_for_timeout(150)
+            pg.click('[data-mode="words"]'); pg.wait_for_timeout(100)
+            tag = f"{name} {w}x{h} {kind}"
+            sw = pg.evaluate("document.documentElement.scrollWidth")
+            check(sw <= w, f"fits width: {tag} (scrollWidth {sw})")
+            if w < h:
+                lr = [pg.eval_on_selector(f"#{i}", "e=>Math.round(e.getBoundingClientRect().top)")
+                      for i in ("lvlDown", "wordsBtn", "sizeDown")]
+                check(len(set(lr)) == 1, f"level/words/size one row: {tag} ({lr})")
+            right = pg.eval_on_selector_all("header button, nav.modes button",
+                                            "els=>Math.max(...els.filter(e=>e.offsetParent).map(e=>e.getBoundingClientRect().right))")
+            check(right <= w + 0.5, f"header and modes inside screen: {tag} ({right:.0f})")
+            pg.click("#chartsBtn"); pg.wait_for_timeout(150)
+            sw = pg.evaluate("document.documentElement.scrollWidth")
+            check(sw <= w, f"charts fit width: {tag} (scrollWidth {sw})")
+            if name.startswith("iPhone 11") and kind == "ansi":
+                pg.screenshot(path=str(SCR / f"{name.replace(' ', '_')}.png"), full_page=True)
+            ctx.close()
 def code_for(ch, payload):
     km = V["keymap"]
     for k,lv in km.items():
@@ -144,6 +182,17 @@ try:
     page.wait_for_timeout(500)
     check(page.is_visible("#lastNote") and int(page.text_content("#cpm"))>0 and page.text_content("#acc")=="100%",
           f"new line shows last result ({page.text_content('#cpm')} / {page.text_content('#acc')})")
+    # графіки: після дописаного рядка обидва SVG мають точки; Esc закриває панель
+    page.click("#chartsBtn"); page.wait_for_timeout(150)
+    npl = page.eval_on_selector_all("#chartLast circle.pt", "e=>e.length")
+    npr = page.eval_on_selector_all("#chartRuns circle.pt", "e=>e.length")
+    check(page.is_visible("#charts") and npl >= 2 and npr == 1, f"charts: last run {npl} points, all runs {npr} point")
+    check("Прогонів: 1" in page.text_content("#runsCaption"), f"charts caption: {page.text_content('#runsCaption')!r}")
+    check(page.evaluate("document.documentElement.scrollWidth") <= 390, "charts fit phone width")
+    page.screenshot(path=str(SCR/"phone_charts.png"), full_page=True)
+    page.keyboard.press("Escape"); page.wait_for_timeout(100)
+    check(page.is_hidden("#charts"), "Esc closes charts")
+    page.click("#stage")
     page.keyboard.press("Space")
     check(page.text_content("#err")=="0", "one trailing space after a line is forgiven")
     page.keyboard.press("Space")
@@ -209,6 +258,19 @@ try:
     check(page.input_value("#sink")=="", "sink stays empty")
     page.click("#settingsBtn"); page.check('input[name="input"][value="translate"]'); page.click("#closeSettings")
     check(page.is_checked("#autoLevel"), "auto level checked by default")
+    # «10 сл.»: одна кнопка по колу 10 → 20 → … → 50 → 10, рядок — рівно стільки слів, запам'ятовується
+    seen = []
+    for _ in range(6):
+        words = len("".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)")).split(" "))
+        seen.append((page.text_content("#wordsBtn"), words))
+        page.click("#wordsBtn"); page.wait_for_timeout(50)
+    check([x[0] for x in seen] == ["10 сл.", "20 сл.", "30 сл.", "40 сл.", "50 сл.", "10 сл."]
+          and all(int(t.split()[0]) == n for t, n in seen), f"words button cycles: {seen}")
+    lr = [page.eval_on_selector(f"#{i}", "e=>Math.round(e.getBoundingClientRect().top)") for i in ("lvlDown", "wordsBtn", "sizeDown")]
+    check(len(set(lr)) == 1, f"level, words and size fit one row at 390 px ({lr})")
+    page.reload(); page.wait_for_selector("#text span")
+    check(page.text_content("#wordsBtn") == "20 сл.", "words count persists")
+    page.click("#wordsBtn"); page.click("#wordsBtn"); page.click("#wordsBtn"); page.click("#wordsBtn")
     # рамка
     page.goto(f"http://127.0.0.1:{PORT}/evil/frame.html"); page.wait_for_timeout(800)
     inner = page.frame_locator("#f").locator("body").inner_text()
@@ -263,6 +325,7 @@ try:
     page.goto(BASE+"keytest.html"); page.click("#field"); page.keyboard.press("KeyQ")
     check(page.eval_on_selector("#log tbody", "t=>t.rows.length")>=2, "keytest logs events")
     check(not [l for l in logs if "pageerror" in l or "violat" in l.lower()], f"no errors overall: {logs}")
+    devices_fit(b, ccode)
     board_still(b, ccode, 390, 844, "phone")
     board_still(b, ccode, 1280, 900, "desktop")
     # десктоп-вигляд
