@@ -10,7 +10,7 @@ import { Translator, asIs, fit, readKey } from "./input.js";
 import * as store from "./storage.js";
 import {
   WordSource, Session, makeOrder, levelCount, lettersAt, weakLetters, shouldLevelUp,
-  mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP,
+  mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP, WORD_COUNTS, DEFAULT_WORDS, nextWordCount,
 } from "./trainer.js";
 import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
 import { startLayout, ownHash } from "./start.js";
@@ -58,6 +58,7 @@ function loadSettings() {
     punct: store.bool(s.punct, false),
     size: store.int(s.size, 3, 0, SIZES.length - 1),
     board: store.bool(s.board, true),
+    words: store.oneOf(s.words, WORD_COUNTS, DEFAULT_WORDS),   // «Слова»: слів у рядку
   };
 }
 const saveSettings = () => store.save("settings", S.settings);
@@ -278,7 +279,7 @@ function lineForWords() {
   const letters = lettersAt(S.order, S.settings.level);
   const focus = S.settings.level > 0 ? letters[letters.length - 1] : null;
   const weak = weakLetters(allStats(), letters, WEAK_TOP).map((x) => x[0]);
-  return S.ws.line(letters, focus, LINE_CHARS, weak);
+  return S.ws.line(letters, focus, LINE_CHARS, weak, S.settings.words);
 }
 
 function pickNextQuote() {
@@ -407,8 +408,9 @@ function renderText() {
 // рядків не розтягує рамку, а прокручується в ній за курсором. Для «Слів» рядки випадкові — міряємо
 // зразки на поточному й верхньому рівні; резерв лише росте, поки не зміниться режим, ширина чи вигляд.
 const MAX_TEXT_LINES = 6;
-const WORDS_TEXT_LINES = 3;   // «Слова»: рядки короткі й випадкові — вікно менше
-const maxTextLines = () => (S.settings.mode === "words" ? WORDS_TEXT_LINES : MAX_TEXT_LINES);
+const WORDS_TEXT_LINES = 3;   // «Слова» по 10 слів: рядки короткі й випадкові — вікно менше
+// 20–50 слів — довгий текст, як цитата: до MAX_TEXT_LINES (fitScreen зменшить на низькому екрані)
+const maxTextLines = () => (S.settings.mode === "words" && S.settings.words <= DEFAULT_WORDS ? WORDS_TEXT_LINES : MAX_TEXT_LINES);
 const MIN_TEXT_LINES = 3;
 let textLines = MAX_TEXT_LINES;   // менше — коли екран низький (fitScreen)
 const reserve = { key: "", stageKey: "", text: 0, source: 0, line: 0, cap: 0, chunks: null, chunksGen: 0 };
@@ -437,7 +439,7 @@ function wordSamples() {
   for (const lv of new Set([S.settings.level, levelCount(S.order) - 1])) {
     const letters = lettersAt(S.order, lv);
     const focus = lv > 0 ? letters[letters.length - 1] : null;
-    for (let i = 0; i < 30; i++) out.push(S.ws.line(letters, focus, LINE_CHARS));
+    for (let i = 0; i < 30; i++) out.push(S.ws.line(letters, focus, LINE_CHARS, [], S.settings.words));
   }
   return out;
 }
@@ -462,7 +464,7 @@ function reserveStage(text = null) {
     reserve.chunks = S.chunks;
     reserve.chunksGen += 1;
   }
-  const key = [S.settings.mode, S.settings.size, S.settings.caps, S.settings.punct, width,
+  const key = [S.settings.mode, S.settings.size, S.settings.caps, S.settings.punct, width, S.settings.words,
     S.settings.mode === "own" ? reserve.chunksGen : "", S.code, textLines].join("|");
   const height = (texts) => Math.min(reserve.cap, Math.ceil(measure("text", font, width, texts)));
   if (key !== reserve.key) {
@@ -583,6 +585,7 @@ function renderMeta() {
   if (m === "words") {
     const letters = lettersAt(S.order, S.settings.level);
     $("lvlText").textContent = `${S.settings.level + 1} / ${levelCount(S.order)}`;
+    syncWords();
     const weak = new Set(weakLetters(allStats(), letters, WEAK_TOP).map((x) => x[0]));
     // усі літери, ще закриті — блідо: висота рядка не змінюється з рівнем (дошка не стрибає)
     const row = document.createDocumentFragment();
@@ -921,6 +924,14 @@ function bind() {
   $("next").addEventListener("click", () => { newLine(false, "next"); focusSink(); });
   $("lvlDown").addEventListener("click", () => changeLevel(-1));
   $("lvlUp").addEventListener("click", () => changeLevel(1));
+  $("wordsBtn").addEventListener("click", () => {
+    S.settings.words = nextWordCount(S.settings.words);
+    saveSettings();
+    syncWords();
+    newLine(true);
+    scheduleFit();
+    focusSink();
+  });
   $("autoLevel").addEventListener("change", (e) => { S.settings.autoLevel = e.target.checked; saveSettings(); });
 
   const look = (name) => (e) => {
@@ -1042,6 +1053,13 @@ function changeLevel(d) {
   S.levelLines = [];
   saveSettings();
   newLine(true);
+}
+
+// «10 сл.»: скільки слів у рядку «Слів»
+function syncWords() {
+  const n = S.settings.words;
+  $("wordsBtn").textContent = `${n} сл.`;
+  $("wordsBtn").setAttribute("aria-label", `Слів у рядку: ${n}. Натисни, щоб змінити`);
 }
 
 function changeSize(d) {

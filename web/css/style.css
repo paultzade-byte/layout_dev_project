@@ -82,7 +82,7 @@ button.icon { min-width: 40px; padding: 6px; font-size: 20px; line-height: 1; }
 
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
 /* режими, рівень і стрілки — нижчі за звичайні кнопки (прохання автора 2026-11-30) */
-.modes button, #levelRow .level button, .nav button, .size button { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
+.modes button, #levelRow .level button, .nav button, .size button, .words-btn { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
 .modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 
 .row-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
@@ -106,6 +106,8 @@ button.icon { min-width: 40px; padding: 6px; font-size: 20px; line-height: 1; }
 .letters .focus { background: var(--focus); color: #222; }
 .letters .weak { box-shadow: inset 0 -3px 0 var(--bad); }
 .letters .closed { background: transparent; color: var(--muted); font-weight: 400; opacity: .55; }
+/* «10 сл.» — кількість слів у рядку, одна кнопка по колу (main.js, wordsBtn); стала ширина — сусіди не скачуть */
+.words-btn { padding-left: 6px; padding-right: 6px; min-width: 6.2ch; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #lvlText { display: inline-block; min-width: 5.5ch; text-align: center; font-variant-numeric: tabular-nums; }
 
 #search, #pasteCode, #codeOut, #ownInput {
@@ -234,6 +236,14 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   main#stage { padding: 10px 12px; }
   .nav { margin: 6px 0; }
   .board { margin-top: 8px; }
+}
+/* вузький телефон: «− 1 / 18 +», «10 сл.» і «− A +» мають влізти в один рядок (390 і 360 px) */
+@media (max-width: 420px) {
+  #levelRow { column-gap: 8px; }
+  .level { gap: 4px; }
+  .level button { min-width: 36px; padding-left: 0; padding-right: 0; }
+  .level .lvl-word { display: none; }
+  .size button { min-width: 32px; }
 }
 
 /* Телефон лежачи: дві колонки — ліворуч текст на всю висоту, праворуч результати, кнопки й дошка;

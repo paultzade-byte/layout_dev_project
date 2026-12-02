@@ -51,11 +51,12 @@
 </nav>
 
 <section id="levelRow" class="row-ctl">
-  <div class="level">
+  <div class="level" title="Рівень: скільки літер відкрито">
     <button id="lvlDown" type="button" aria-label="Рівень нижче">−</button>
-    <span>Рівень <b id="lvlText">1</b></span>
+    <span><span class="lvl-word">Рівень </span><b id="lvlText">1</b></span>
     <button id="lvlUp" type="button" aria-label="Рівень вище">+</button>
   </div>
+  <button id="wordsBtn" type="button" class="words-btn" aria-label="Слів у рядку: 10. Натисни, щоб змінити" title="Слів у рядку: 10 → 20 → 30 → 40 → 50 → знову 10">10 сл.</button>
   <div id="sizeBox" class="size" role="group" aria-label="Розмір тексту">
     <button id="sizeDown" type="button" aria-label="Менший текст" title="Менший текст">−</button>
     <span aria-hidden="true">A</span>
