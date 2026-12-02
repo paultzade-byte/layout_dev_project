@@ -2,6 +2,7 @@
 import os
 import random
 from types import SimpleNamespace
+from pathlib import Path
 
 import pytest
 
@@ -975,9 +976,14 @@ def test_rolling_mean_and_captions():
     from uiux import trainer_charts as C
     assert C.rolling_mean([10, 20, 30], 2) == [10, 15, 25]
     assert C.rolling_mean([], 10) == []
-    assert C.all_runs_caption([]) and "Прогонів: 3" in C.all_runs_caption(
-        [{"cpm": c} for c in (100.0, 200.0, 300.0)])
-    assert "найкраще 300" in C.all_runs_caption([{"cpm": c} for c in (100.0, 200.0, 300.0)])
+    runs = [{"i": i + 4, "cpm": c} for i, c in enumerate((100.0, 200.0, 300.0))]
+    assert T.all_runs_caption([]) == T.ALL_RUNS_EMPTY
+    # ті самі рядки, що й у web/tests/web.test.mjs (lastRunCaption / allRunsCaption)
+    assert T.all_runs_caption(runs) == "Прогонів: 3 (№4–6) · середнє 200 (останні 3) · найкраще 300 зн/хв"
+    assert T.all_runs_caption(runs, 2) == "Прогонів: 3 (№4–6) · середнє 250 (останні 2) · найкраще 300 зн/хв"
+    assert T.last_run_caption(None) == T.last_run_caption({"i": 1, "cpm": 0, "c": []}) == T.LAST_RUN_EMPTY
+    assert (T.last_run_caption({"i": 7, "cpm": 212.5, "c": [180.5, 250.6, 199.5]})
+            == "Прогін №7 · слів 3 · рядок 213 · найшвидше 251 · найповільніше 181 зн/хв")
     assert C._nice_max(0) == 50 and C._nice_max(270) == 300 and C._nice_max(950) == 1250
 
 
@@ -1004,15 +1010,21 @@ def test_speed_curve_examples():
 
 
 def test_clean_history_drops_broken():
-    good = {"t": 1700000000, "cpm": 250.04, "acc": 97.26, "mode": "words", "n": 60}
+    good = {"i": 1, "t": 1700000000, "cpm": 250.04, "acc": 97.26, "mode": "words", "n": 60, "c": [200.04, 300]}
     data = [good, "x", None, {**good, "t": -1}, {**good, "t": 1.5}, {**good, "t": True},
             {**good, "cpm": float("inf")}, {**good, "cpm": float("nan")}, {**good, "cpm": 3001},
             {**good, "cpm": -1}, {**good, "acc": 100.5}, {**good, "mode": "classic"},
             {**good, "mode": 5}, {**good, "n": "60"}, {**good, "n": 2.0}, {**good, "cpm": "250"},
-            {**good, "cpm": 3000, "acc": 100, "extra": "<b>"}, {k: v for k, v in good.items() if k != "n"}]
+            {**good, "cpm": 3000, "acc": 100, "extra": "<b>"}, {k: v for k, v in good.items() if k != "n"},
+            {**good, "i": 0}, {**good, "i": True}, {**good, "i": 1.0}, {k: v for k, v in good.items() if k != "i"}]
     out = T.clean_history(data)
-    assert out == [{"t": 1700000000, "cpm": 250.0, "acc": 97.3, "mode": "words", "n": 60},
-                   {"t": 1700000000, "cpm": 3000.0, "acc": 100.0, "mode": "words", "n": 60}]
+    assert out == [{"i": 1, "t": 1700000000, "cpm": 250.0, "acc": 97.3, "mode": "words", "n": 60, "c": [200.0, 300.0]},
+                   {"i": 1, "t": 1700000000, "cpm": 3000.0, "acc": 100.0, "mode": "words", "n": 60,
+                    "c": [200.0, 300.0]}]
+    # бита крива — запис лишається, крива порожня
+    for bad in ("x", [1, "2"], [float("nan")], [-1], [3001], [1.0] * (T.CURVE_MAX + 1)):
+        assert T.clean_history([{**good, "c": bad}])[0]["c"] == []
+    assert T.clean_history([{k: v for k, v in good.items() if k != "c"}])[0]["c"] == []
     assert T.clean_history({"a": 1}) == [] and T.clean_history(None) == []
     many = [{**good, "t": i} for i in range(T.HISTORY_MAX + 7)]
     out = T.clean_history(many)
@@ -1023,9 +1035,11 @@ def test_history_file_append_load_clear(tmp_path, monkeypatch):
     import json
     monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
     assert T.load_history("corne_42") == []
-    rec = T.history_record(312.345, 96.66, "quotes", 120, now=1700000000.9)
-    assert rec == {"t": 1700000000, "cpm": 312.3, "acc": 96.7, "mode": "quotes", "n": 120}
-    T.append_history("corne_42", rec)
+    rec = T.history_record(312.345, 96.66, "quotes", 120, now=1700000000.9, curve=[300.04, 320])
+    assert rec == {"i": 1, "t": 1700000000, "cpm": 312.3, "acc": 96.7, "mode": "quotes", "n": 120,
+                   "c": [300.0, 320.0]}
+    T.append_history("corne_42", {**rec, "i": 99})          # номер ставить append_history
+    assert T.load_history("corne_42")[0]["i"] == 1
     T.append_history("corne_42", {"t": "bad"})              # битий — не додається
     T.append_history("generic_105_alpha", {**rec, "mode": "words"})
     assert T.load_history("corne_42") == [rec]
@@ -1037,6 +1051,9 @@ def test_history_file_append_load_clear(tmp_path, monkeypatch):
     for i in range(5):
         T.append_history("corne_42", {**rec, "t": i})
     assert [r["t"] for r in T.load_history("corne_42")] == [2, 3, 4]
+    assert [r["i"] for r in T.load_history("corne_42")] == [4, 5, 6]        # номери не зсуваються
+    assert T.run_by_index(T.load_history("corne_42"), 5)["t"] == 3
+    assert T.run_by_index(T.load_history("corne_42"), 1) is None
     # скидання статистики по літерах історію не чіпає
     T.save_stats("corne_42", {})
     assert len(T.load_history("corne_42")) == 3
@@ -1074,3 +1091,22 @@ def test_history_unreadable_file_not_overwritten(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "read_text", real)
     assert path.read_text(encoding="utf-8") == before
     assert json.loads(before)["corne_42"] == [rec]
+
+
+def test_trainer_runs_cli(tmp_path, monkeypatch, capsys):
+    """scripts/trainer_runs.py: список і прогін за номером (для «протестуй десктоп»)."""
+    import importlib.util, json
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    for k in range(3):
+        T.append_history("corne_42", T.history_record(200 + k, 99, "words", 50, now=1700000000 + k,
+                                                      curve=[190.0 + k, 210.0]))
+    spec = importlib.util.spec_from_file_location("trainer_runs", Path(__file__).parents[1] / "scripts" / "trainer_runs.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    assert cli.main(["--geometry", "corne_42", "--last", "2"]) == 0
+    out = capsys.readouterr().out
+    assert "Прогонів: 3 (№1–3)" in out and "№2" in out and "№3" in out and "№1 " not in out
+    assert cli.main(["--run", "2", "--json"]) == 0
+    rec = json.loads(capsys.readouterr().out)
+    assert rec["geometry"] == "corne_42" and rec["i"] == 2 and rec["cpm"] == 201.0 and rec["c"] == [191.0, 210.0]
+    assert cli.main(["--run", "9"]) == 1

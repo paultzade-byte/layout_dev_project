@@ -748,9 +748,10 @@ class TrainerWindow:
             self._just_done = True
             line = (s.cpm(time.monotonic()), s.accuracy())
             self.done_lines.append(line)
-            self.history = trainer.append_history(
-                self.geometry_name, trainer.history_record(line[0], line[1], self.mode, len(s.text)))
             self.last_curve = trainer.speed_curve(s.text, s.stamps)
+            self.history = trainer.append_history(
+                self.geometry_name, trainer.history_record(line[0], line[1], self.mode, len(s.text),
+                                                           curve=self.last_curve))
             if self.charts_window is not None:
                 self.charts_window.refresh()
             if self.mode not in TEXT_MODES:          # цитата / свій текст — усі літери, рівень не міряє

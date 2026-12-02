@@ -46,8 +46,10 @@ def rolling_mean(values: list[float], n: int = AVG_RUNS) -> list[float]:
     return out
 
 
-def draw_chart(canvas: tk.Canvas, values: list[float], x_label: str, avg: list[float] | None = None) -> None:
+def draw_chart(canvas: tk.Canvas, values: list[float], x_label: str, avg: list[float] | None = None,
+               x_names: list[str] | None = None) -> None:
     """Осі з підписами (зн/хв), лінія + точки (тег "point"), avg — тонка лінія (тег "avg").
+    x_names — підписи точок на осі X (типово 1..n; показуємо перший і останній).
     Порожньо — текст EMPTY_TEXT (тег "empty")."""
     c = canvas
     c.delete("all")
@@ -69,7 +71,7 @@ def draw_chart(canvas: tk.Canvas, values: list[float], x_label: str, avg: list[f
     n = len(values)
     tx = (lambda i: (x0 + x1) / 2) if n == 1 else (lambda i: x0 + (x1 - x0) * i / (n - 1))
     for i in sorted({0, n - 1}):                         # підписи осі X: перший і останній
-        c.create_text(tx(i), y0 + px(3), text=str(i + 1), anchor="n", fill=TEXT_DIM, font=(FONT, 9))
+        c.create_text(tx(i), y0 + px(3), text=x_names[i] if x_names else str(i + 1), anchor="n", fill=TEXT_DIM, font=(FONT, 9))
     if avg and len(avg) > 1:
         c.create_line(*[xy for i, v in enumerate(avg) for xy in (tx(i), ty(v))], fill=AVG_COLOR,
                       width=1, tags="avg")
@@ -79,22 +81,6 @@ def draw_chart(canvas: tk.Canvas, values: list[float], x_label: str, avg: list[f
     r = px(3) if n <= MAX_DOTS else px(1)
     for i, v in enumerate(values):
         c.create_oval(tx(i) - r, ty(v) - r, tx(i) + r, ty(v) + r, fill=ACCENT, outline="", tags="point")
-
-
-def last_run_caption(curve: list[float], cpm: float | None) -> str:
-    if not curve:
-        return "Допиши рядок — тут буде, як мінялась швидкість від слова до слова."
-    return (f"Відрізків: {len(curve)} · рядок {cpm:.0f} зн/хв · найшвидше {max(curve):.0f}"
-            f" · найповільніше {min(curve):.0f}")
-
-
-def all_runs_caption(history: list[dict]) -> str:
-    if not history:
-        return "Кожен дописаний рядок — точка тут; зберігається між запусками."
-    cpms = [r["cpm"] for r in history]
-    last = cpms[-AVG_RUNS:]
-    return (f"Прогонів: {len(cpms)} · середнє {sum(last) / len(last):.0f} (останні {len(last)})"
-            f" · найкраще {max(cpms):.0f} зн/хв")
 
 
 class ChartsWindow:
@@ -114,6 +100,7 @@ class ChartsWindow:
                                                 "пригальмував."),
                            ("Усі прогони", "Швидкість кожного дописаного рядка на цій клавіатурі, від "
                                            "першого до останнього (зберігається між запусками). "
+                                           "Кожен прогін має номер №. "
                                            f"Тонка лінія — середнє останніх {AVG_RUNS}.")):
             head = tk.Label(self.win, text=title, bg=BG, fg=TEXT, font=(FONT, 12, "bold"), anchor="w")
             head.pack(fill="x", padx=pad, pady=(px(12), px(2)))
@@ -156,11 +143,13 @@ class ChartsWindow:
 
     def refresh(self):
         tw = self.tw
-        draw_chart(self.last_canvas, tw.last_curve, "слова рядка →")
-        self.captions[0].config(text=last_run_caption(tw.last_curve, tw.done_lines[-1][0] if tw.done_lines else None))
+        last = tw.history[-1] if tw.history else None
+        draw_chart(self.last_canvas, last["c"] if last else [], "слова рядка →")
+        self.captions[0].config(text=trainer.last_run_caption(last))
         cpms = [r["cpm"] for r in tw.history]
-        draw_chart(self.all_canvas, cpms, "прогони →", rolling_mean(cpms) if len(cpms) > 1 else None)
-        self.captions[1].config(text=all_runs_caption(tw.history))
+        draw_chart(self.all_canvas, cpms, "прогони (№) →", rolling_mean(cpms) if len(cpms) > 1 else None,
+                   [f"№{r['i']}" for r in tw.history])
+        self.captions[1].config(text=trainer.all_runs_caption(tw.history, AVG_RUNS))
 
     def _clear(self):
         if not messagebox.askyesno("Історія", "Забути всі прогони для цієї клавіатури?", parent=self.win):

@@ -64,6 +64,9 @@ HISTORY_FILE = "trainer_history.json"   # результати дописани�
 HISTORY_MAX = 5000       # записів на геометрію (старіші відкидаються)
 HISTORY_MODES = ("words", "ngrams", "quotes", "own")
 HISTORY_MAX_CPM = 3000.0
+CURVE_MAX = 60           # точок кривої «Останнього прогону» в записі (слів у рядку ≤ 50)
+LAST_RUN_EMPTY = "Допиши рядок — тут буде, як мінялась швидкість від слова до слова."
+ALL_RUNS_EMPTY = "Кожен дописаний рядок — точка тут."
 
 _APOSTROPHES = str.maketrans({"’": "'", "ʼ": "'", "‘": "'", "`": "'"})
 PUNCT = ',.!?:;-"()'      # розділові, що бувають у «Класиці» з перемикачем «Розділові»
@@ -554,28 +557,67 @@ def _number(v) -> bool:
 
 
 def clean_history(data) -> list[dict]:
-    """Недовірені дані -> [{"t", "cpm", "acc", "mode", "n"}]: лише записи з правильними типами,
-    скінченні числа ≥ 0, cpm ≤ HISTORY_MAX_CPM, acc ≤ 100; останні HISTORY_MAX."""
+    """Недовірені дані -> [{"i", "t", "cpm", "acc", "mode", "n", "c"}]: лише записи з правильними типами,
+    скінченні числа ≥ 0, cpm ≤ HISTORY_MAX_CPM, acc ≤ 100; i — номер прогону (ціле ≥ 1), c — швидкість
+    по словах (≤ CURVE_MAX чисел; бите — порожньо); останні HISTORY_MAX."""
     if not isinstance(data, list):
         return []
     out = []
     for rec in data:
         if not isinstance(rec, dict):
             continue
-        t, cpm, acc, mode, n = (rec.get(k) for k in ("t", "cpm", "acc", "mode", "n"))
-        if not (isinstance(t, int) and _number(t) and _number(cpm) and cpm <= HISTORY_MAX_CPM
+        i, t, cpm, acc, mode, n = (rec.get(k) for k in ("i", "t", "cpm", "acc", "mode", "n"))
+        if not (isinstance(i, int) and _number(i) and i >= 1
+                and isinstance(t, int) and _number(t) and _number(cpm) and cpm <= HISTORY_MAX_CPM
                 and _number(acc) and acc <= 100 and mode in HISTORY_MODES
                 and isinstance(n, int) and _number(n)):
             continue
-        out.append({"t": t, "cpm": round(float(cpm), 1), "acc": round(float(acc), 1), "mode": mode, "n": n})
+        c = rec.get("c")
+        if not (isinstance(c, list) and len(c) <= CURVE_MAX
+                and all(_number(v) and v <= HISTORY_MAX_CPM for v in c)):
+            c = []
+        out.append({"i": i, "t": t, "cpm": round(float(cpm), 1), "acc": round(float(acc), 1),
+                    "mode": mode, "n": n, "c": [round(float(v), 1) for v in c]})
     return out[-HISTORY_MAX:]
 
 
-def history_record(cpm: float, acc: float, mode: str, n: int, now: float | None = None) -> dict:
-    """Запис дописаного рядка для історії."""
+def next_run_index(history: list[dict]) -> int:
+    """Номер наступного прогону: найбільший наявний + 1 (порожньо — 1)."""
+    return max((r["i"] for r in history), default=0) + 1
+
+
+def history_record(cpm: float, acc: float, mode: str, n: int, now: float | None = None,
+                   curve=(), i: int = 1) -> dict:
+    """Запис дописаного рядка для історії (номер i ставить append_history)."""
     import time
-    return {"t": int(time.time() if now is None else now), "cpm": round(float(cpm), 1),
-            "acc": round(float(acc), 1), "mode": mode, "n": int(n)}
+    return {"i": int(i), "t": int(time.time() if now is None else now), "cpm": round(float(cpm), 1),
+            "acc": round(float(acc), 1), "mode": mode, "n": int(n),
+            "c": [round(float(v), 1) for v in list(curve)[:CURVE_MAX]]}
+
+
+def _r0(x: float) -> int:
+    """Округлення як Math.round у JS (.5 — вгору), щоб підписи збігались з вебом."""
+    import math
+    return math.floor(x + 0.5)
+
+
+def last_run_caption(rec: dict | None) -> str:
+    """Підпис графіка «Останній прогін» (однаковий у десктопі й вебі)."""
+    if not rec or not rec.get("c"):
+        return LAST_RUN_EMPTY
+    c = rec["c"]
+    return (f"Прогін №{rec['i']} · слів {len(c)} · рядок {_r0(rec['cpm'])} · найшвидше {_r0(max(c))}"
+            f" · найповільніше {_r0(min(c))} зн/хв")
+
+
+def all_runs_caption(history: list[dict], k: int = 10) -> str:
+    """Підпис графіка «Усі прогони» (однаковий у десктопі й вебі)."""
+    if not history:
+        return ALL_RUNS_EMPTY
+    cpms = [r["cpm"] for r in history]
+    last = cpms[-k:]
+    return (f"Прогонів: {len(cpms)} (№{history[0]['i']}–{history[-1]['i']}) · середнє"
+            f" {_r0(sum(last) / len(last))} (останні {len(last)}) · найкраще {_r0(max(cpms))} зн/хв")
 
 
 def _history_path() -> Path:
@@ -621,6 +663,11 @@ def _write_history_file(data: dict) -> None:
             pass
 
 
+def run_by_index(history: list[dict], i: int) -> dict | None:
+    """Прогін з номером i (для «протестуй десктоп»: scripts/trainer_runs.py --run i)."""
+    return next((r for r in history if r["i"] == i), None)
+
+
 def load_history(geometry_name: str) -> list[dict]:
     """Прогони геометрії, від найстаршого (порожньо, якщо файлу нема чи він битий)."""
     return clean_history((_read_history_file() or {}).get(geometry_name))
@@ -630,8 +677,9 @@ def append_history(geometry_name: str, record: dict) -> list[dict]:
     """Додає запис (битий — відкидається) і повертає історію геометрії після цього."""
     data = _read_history_file()
     if data is None:                 # файл є, але не читається — не затираємо його
-        return clean_history([record])
-    hist = clean_history(clean_history(data.get(geometry_name)) + [record])
+        return clean_history([{**record, "i": 1}])
+    old = clean_history(data.get(geometry_name))
+    hist = clean_history(old + [{**record, "i": next_run_index(old)}])
     data[geometry_name] = hist
     _write_history_file(data)
     return hist
