@@ -21,6 +21,7 @@ from config import settings
 from core import layout_codec as codec, trainer
 from uiux import quote_search, tooltip
 from uiux.phone import open_phone
+from uiux.trainer_charts import open_charts
 from uiux import render
 from uiux.render import key_cells
 from uiux.toast import Toasts
@@ -113,6 +114,9 @@ class TrainerWindow:
         self.stats = trainer.load_stats(geometry_name)          # лише натискання на цьому комп'ютері
         self.imported = trainer.load_imported(geometry_name)    # ... і з телефона (вікно «Телефон»)
         self.phone_window = None
+        self.charts_window = None   # «Графіки» (uiux/trainer_charts.py), немодальне
+        self.history = trainer.load_history(geometry_name)   # дописані рядки між запусками
+        self.last_curve = []        # швидкість по словах останнього дописаного рядка
         self._merged = True         # поточну сесію вже додано до статистики
         self._sticky_lines = {}     # _layout_key() -> висота тексту в рядках (без стрибків)
         self._measured = {}         # розмір тексту -> {слово: ширина в px} (_count_lines)
@@ -270,7 +274,11 @@ class TrainerWindow:
         reset = _button(bottom, "Скинути статистику", self._reset_stats, small=False)
         reset.pack(side="right", padx=(0, px(8)))
         tooltip.add(reset, "Забути статистику по літерах для цієї клавіатури (спитає ще раз). "
-                           "Варто, коли розкладку суттєво змінено.")
+                           "Варто, коли розкладку суттєво змінено. Історію прогонів (графіки) не чіпає.")
+        charts = _button(bottom, "Графіки", lambda: open_charts(self), small=False)
+        charts.pack(side="right", padx=(0, px(8)))
+        tooltip.add(charts, "Графіки швидкості: як мінялась у щойно дописаному рядку і по всіх прогонах "
+                            "(зберігаються між запусками). Окреме вікно — можна друкувати далі.")
         self._update_translate_button()
         self._update_auto_button()
         self._update_mode_buttons()
@@ -740,6 +748,11 @@ class TrainerWindow:
             self._just_done = True
             line = (s.cpm(time.monotonic()), s.accuracy())
             self.done_lines.append(line)
+            self.history = trainer.append_history(
+                self.geometry_name, trainer.history_record(line[0], line[1], self.mode, len(s.text)))
+            self.last_curve = trainer.speed_curve(s.text, s.stamps)
+            if self.charts_window is not None:
+                self.charts_window.refresh()
             if self.mode not in TEXT_MODES:          # цитата / свій текст — усі літери, рівень не міряє
                 self.level_lines.append(line)
             if self.mode not in TEXT_MODES and self.auto_level and self.level < self.levels - 1 and trainer.should_level_up(self.level_lines):

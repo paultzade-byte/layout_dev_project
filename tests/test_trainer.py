@@ -912,6 +912,75 @@ def test_word_count_button_cycles_and_reserves_height(tmp_path, monkeypatch):
         root.destroy()
 
 
+@needs_display
+def test_charts_window_history_and_clear(tmp_path, monkeypatch):
+    """«Графіки»: порожньо — «Ще нема прогонів»; після дописаного рядка — точки на обох графіках,
+    запис у trainer_history.json; «Скинути статистику» історію не чіпає; «Очистити історію» — так.
+    Друк у вікні графіків іде в тренажер."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from uiux import app as A, trainer_charts as C
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        tw._set_mode("words")
+        tw.translate, tw.auto_level = False, False
+        cw = C.open_charts(tw)
+        root.update()
+        assert cw.win.winfo_ismapped() and tw.charts_window is cw
+        assert C.open_charts(tw) is cw                                   # друге — те саме вікно
+        for canvas in (cw.last_canvas, cw.all_canvas):
+            assert canvas.find_withtag("empty") and not canvas.find_withtag("point")
+            assert C.EMPTY_TEXT in canvas.itemcget(canvas.find_withtag("empty")[0], "text")
+        import itertools
+        clock = itertools.count()
+        monkeypatch.setattr("uiux.trainer.time.monotonic", lambda: next(clock) * 0.25)
+        text = tw.session.text
+        key = lambda ch, w=tw: w._on_key(SimpleNamespace(keysym="x", keycode=0, char=ch, state=0))
+        cw._on_key(SimpleNamespace(keysym="x", keycode=0, char=text[0], state=0))   # з вікна графіків
+        for ch in text[1:]:
+            key(ch)
+        root.update()
+        assert len(tw.done_lines) == 1 and tw.last_curve
+        assert len(cw.last_canvas.find_withtag("point")) == len(tw.last_curve) == text.count(" ") + 1
+        assert len(cw.all_canvas.find_withtag("point")) == 1 and not cw.all_canvas.find_withtag("empty")
+        hist = T.load_history("generic_105_alpha")
+        assert len(hist) == 1 and hist[0]["mode"] == "words" and hist[0]["n"] == len(text)
+        assert "Прогонів: 1" in cw.captions[1].cget("text")
+        for ch in tw.session.text:                   # другий рядок — середнє, дві точки
+            key(ch)
+        root.update()
+        assert len(cw.all_canvas.find_withtag("point")) == 2 and cw.all_canvas.find_withtag("avg")
+        monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+        tw._reset_stats()
+        assert len(T.load_history("generic_105_alpha")) == 2                  # історію не чіпає
+        cw._clear()
+        assert T.load_history("generic_105_alpha") == [] and tw.history == []
+        assert cw.all_canvas.find_withtag("empty")
+        cw.close()
+        assert tw.charts_window is None
+        tw.close()
+        tw = ui.on_train()                           # нове вікно — історія з файлу
+        root.update()
+        assert tw.history == []
+        tw.close()
+    finally:
+        root.destroy()
+
+
+def test_rolling_mean_and_captions():
+    from uiux import trainer_charts as C
+    assert C.rolling_mean([10, 20, 30], 2) == [10, 15, 25]
+    assert C.rolling_mean([], 10) == []
+    assert C.all_runs_caption([]) and "Прогонів: 3" in C.all_runs_caption(
+        [{"cpm": c} for c in (100.0, 200.0, 300.0)])
+    assert "найкраще 300" in C.all_runs_caption([{"cpm": c} for c in (100.0, 200.0, 300.0)])
+    assert C._nice_max(0) == 50 and C._nice_max(270) == 300 and C._nice_max(950) == 1250
+
+
 def test_session_stamps_only_correct_keys():
     s = T.Session("аб в")
     s.type("а", 1.0)
