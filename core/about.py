@@ -1,6 +1,7 @@
 """Версія і тексти «Про програму» (кнопка ⓘ) — спільні для оптимізатора і «Статистики текстів».
 
-VERSION — єдине джерело версії: веб (web/js/about.js) мусить збігатися (тест tests/test_about.py),
+VERSION — єдине джерело версії: веб (web/js/about.js) мусить збігатися (tests/test_web_version.py,
+web/tests/web.test.mjs),
 а CI на тегу v* перевіряє, що тег == v + VERSION. Перед релізом — підняти тут і у вебі.
 """
 
@@ -10,7 +11,8 @@ REPO_URL = "https://github.com/paultzade-byte/layout_dev_project"
 TRAINER_URL = "https://paultzade-byte.github.io/layout_dev_project/"
 LICENSE_NAME = "PolyForm Noncommercial 1.0.0"
 LICENSE_URL = "https://polyformproject.org/licenses/noncommercial/1.0.0"
-# рядок «Required Notice» з LICENSE — його мусить зберігати кожна копія (умова ліцензії)
+# рядок «Required Notice» з LICENSE — його мусить зберігати кожна копія (умова ліцензії);
+# дослівно й у web/index.html (тест tests/test_web_version.py)
 REQUIRED_NOTICE = f"Copyright 2026 paultzade-byte ({REPO_URL})"
 
 DOCS = {   # підпис -> файл у репо (у zip exe лежать поруч з програмою)

@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from core.about import VERSION
+from core.about import REQUIRED_NOTICE, VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,3 +18,10 @@ def test_index_has_about_panel():
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     assert 'id="aboutBtn"' in html
     assert re.search(r'<section id="about"[^>]*hidden', html)
+
+
+def test_index_has_required_notice():
+    """Рядок «Required Notice» з LICENSE (умова ліцензії) — у панелі ⓘ дослівно (теги прибрано)."""
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", html))
+    assert REQUIRED_NOTICE in text
