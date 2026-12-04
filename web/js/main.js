@@ -16,6 +16,7 @@ import {
 import { drawChart } from "./charts.js";
 import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
 import { startLayout, ownHash } from "./start.js";
+import { fillAbout } from "./about.js";
 
 const $ = (id) => document.getElementById(id);
 const MODES = ["words", "classic", "own"];
@@ -165,11 +166,24 @@ function renderCharts() {
   $("clearHistory").disabled = !values.length;
 }
 
+// Панелі ⚙ / 📈 / ⓘ: одна за раз — відкриття будь-якої ховає інші.
+const PANELS = { settings: null, charts: "chartsBtn", about: "aboutBtn" };   // панель -> кнопка з aria-expanded
+const anyPanelOpen = () => Object.keys(PANELS).some((id) => !$(id).hidden);
+
+// лише ховає інші панелі: якщо якась отримає свою дію при закритті — викликати тут її toggle(false)
+function closePanelsExcept(keep) {
+  for (const [id, btn] of Object.entries(PANELS)) {
+    if (id === keep) continue;
+    $(id).hidden = true;
+    if (btn) $(btn).setAttribute("aria-expanded", "false");
+  }
+}
+
 function toggleCharts(open) {
   const panel = $("charts");
   const show = open ?? panel.hidden;
   panel.hidden = !show;
-  if (show) $("settings").hidden = true;      // одна панель за раз
+  if (show) closePanelsExcept("charts");
   $("chartsBtn").setAttribute("aria-expanded", String(show));
   if (show) {
     renderCharts();
@@ -552,7 +566,7 @@ function scrollText() {
 // стоять поруч — зменшувати треба ту колонку, що вища). Перемір — лише на зміну вікна, режиму, вигляду,
 // банера, розкладки, не під час друку: дошка не стрибає.
 const MIN_K = 24;
-const FLOW_SKIP = new Set(["settings", "charts", "msg"]);
+const FLOW_SKIP = new Set(["settings", "charts", "about", "msg"]);
 
 function flowOverflow() {
   let bottom = 0;
@@ -762,8 +776,9 @@ const isOwnField = (el) => el && el !== sink() && (el.tagName === "INPUT" || el.
 
 function onKeyDown(e) {
   if (isOwnField(e.target)) return;
-  if (!$("charts").hidden && e.key === "Escape" && e.target !== sink()) { toggleCharts(false); e.preventDefault(); return; }
-  if ((!$("settings").hidden || !$("charts").hidden) && e.target !== sink()) return;
+  // Esc закриває відкриту панель (⚙ / 📈 / ⓘ), навіть коли фокус лишився в полі друку (iOS: кнопка фокус не бере)
+  if (anyPanelOpen() && e.key === "Escape") { toggleSettings(false); toggleCharts(false); toggleAbout(false); e.preventDefault(); return; }
+  if (anyPanelOpen() && e.target !== sink()) return;
   if (e.key === "Escape") { newLine(false, "restart"); e.preventDefault(); return; }
   const k = readKey(e);
   if (!k) return;
@@ -1004,6 +1019,9 @@ function bind() {
   $("closeSettings").addEventListener("click", () => toggleSettings(false));
   $("chartsBtn").addEventListener("click", () => toggleCharts());
   $("closeCharts").addEventListener("click", () => toggleCharts(false));
+  $("aboutBtn").addEventListener("click", () => toggleAbout());
+  $("closeAbout").addEventListener("click", () => toggleAbout(false));
+  fillAbout(document);
   $("clearHistory").addEventListener("click", () => {
     if (!window.confirm("Очистити історію прогонів для цієї розкладки на цьому пристрої?")) return;
     S.runs = [];
@@ -1140,13 +1158,24 @@ function toggleSettings(open) {
   const panel = $("settings");
   const show = open ?? panel.hidden;
   panel.hidden = !show;
-  if (show) { $("charts").hidden = true; $("chartsBtn").setAttribute("aria-expanded", "false"); }  // одна панель за раз
+  if (show) closePanelsExcept("settings");
   if (show) {
     renderSettings();
     panel.scrollIntoView({ block: "start" });
   } else {
     focusSink();
   }
+}
+
+// «Про тренажер» (ⓘ): версія, ліцензія, приватність, подяки, посилання на документи
+function toggleAbout(open) {
+  const panel = $("about");
+  const show = open ?? panel.hidden;
+  panel.hidden = !show;
+  if (show) closePanelsExcept("about");
+  $("aboutBtn").setAttribute("aria-expanded", String(show));
+  if (show) panel.scrollIntoView({ block: "start" });
+  else focusSink();
 }
 
 // ---------------------------------------------------------------- старт

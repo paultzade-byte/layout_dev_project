@@ -43,6 +43,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      # реліз лише з тією версією, що показує ⓘ: тег v* мусить дорівнювати "v" + VERSION з core/about.py
+      - name: Тег == версія програми
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          PYTHONUTF8: "1"           # кирилиця в повідомленні на Windows
+        run: python -c "import os, runpy, sys; v = runpy.run_path('core/about.py')['VERSION']; t = os.environ['TAG']; sys.exit(0 if t == 'v' + v else f'тег {t} != v{v} з core/about.py — підніми VERSION (і у вебі) або перестав тег')"
+
       - name: Залежності
         run: |
           python -m pip install --upgrade pip
@@ -71,6 +80,13 @@ jobs:
         run: |
           $p = Start-Process -FilePath dist\ukr-layout\ukr-stats.exe -ArgumentList "--smoke" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Error "ukr-stats.exe завершився з кодом $($p.ExitCode)"; exit 1 }
+
+      # ліцензія (умова PolyForm: кожна копія — з LICENSE і Required Notice) і документи поруч з exe;
+      # ⓘ «Про програму» відкриває їх звідси
+      - name: Ліцензія і документи
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE, PRIVACY.md, TERMS.md, THIRD_PARTY_NOTICES.md dist\ukr-layout\
 
       # ярлики без інсталятора: юзер запускає .bat поруч з exe (packaging/windows)
       - name: Скрипти ярликів
