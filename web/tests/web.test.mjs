@@ -307,6 +307,7 @@ function files(dir) {
 }
 const SITE = files(web).filter((p) => !relative(web, p).startsWith("tests"));
 const REPO = "https://github.com/paultzade-byte/layout_dev_project";
+const PAGES = "https://paultzade-byte.github.io/layout_dev_project/";   // сам тренажер (текст попередження в ⓘ)
 
 test("no dangerous sinks or remote URLs in site code", () => {
   for (const p of SITE.filter((f) => /\.(js|html|css)$/.test(f))) {
@@ -321,8 +322,9 @@ test("no dangerous sinks or remote URLs in site code", () => {
       assert.match(src, /default-src 'none'/, name);
     }
     for (const m of src.matchAll(/https?:\/\/[^\s"')<]+/g)) {
-      // виняток — лише посилання на свій репозиторій у HTML (панель ⓘ): навігація, не ресурс
-      if (name.endsWith(".html") && (m[0] === REPO || m[0].startsWith(`${REPO}/`))) continue;
+      // виняток — лише свій репозиторій і сам тренажер у HTML (панель ⓘ): навігація чи текст, не ресурс
+      const url = m[0].replace(/\.$/, "");   // крапка в кінці речення — не частина адреси
+      if (name.endsWith(".html") && (url === REPO || url.startsWith(`${REPO}/`) || url === PAGES)) continue;
       assert.fail(`remote URL in ${name}: ${m[0]}`);
     }
     // зовнішні посилання — у новій вкладці, без opener і referrer

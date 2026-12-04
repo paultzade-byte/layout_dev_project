@@ -15,7 +15,8 @@ needs_display = pytest.mark.skipif(not os.environ.get("DISPLAY") and os.name != 
 
 def test_license_has_required_notice():
     text = (ROOT / "LICENSE").read_text(encoding="utf-8")
-    assert text.startswith("Required Notice: " + about.REQUIRED_NOTICE)
+    assert text.startswith("Required Notice: " + about.REQUIRED_NOTICE + "\nRequired Notice: "
+                           + about.OFFICIAL_NOTICE + "\n")
     assert "PolyForm Noncommercial License 1.0.0" in text
 
 

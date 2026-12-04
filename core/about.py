@@ -16,6 +16,9 @@ LICENSE_URL = "https://polyformproject.org/licenses/noncommercial/1.0.0"
 AUTHOR = "Pavlo Diedik"
 EMAIL = "paultzade@gmail.com"
 REQUIRED_NOTICE = f"Copyright 2026 {AUTHOR} <{EMAIL}> ({REPO_URL})"
+# другий Required Notice: кожна копія (і змінена) мусить казати, де справжня програма
+OFFICIAL_NOTICE = (f"Офіційні версії — лише з {REPO_URL} і {TRAINER_URL}. Ця копія може бути "
+                   "зміненою; за змінені версії автор не відповідає.")
 
 DOCS = {   # підпис -> файл у репо (у zip exe лежать поруч з програмою)
     "Ліцензія": "LICENSE",
@@ -51,7 +54,8 @@ CREDITS_TEXT = (
     "Статистика мови — з корпусу UberText (lang-uk), уривки класики — з Вікіджерел (суспільне надбання)."
 )
 
-WARRANTY_TEXT = "Надається «як є», без гарантій."
+WARRANTY_TEXT = ("Надається «як є», без гарантій. Завантажуйте лише з офіційної сторінки проєкту "
+                 "і звіряйте SHA-256 з описом релізу.")
 
 
 def doc_url(path: str) -> str:

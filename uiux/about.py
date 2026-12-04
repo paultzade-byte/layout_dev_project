@@ -75,6 +75,7 @@ class AboutWindow:
 
         section(f"Ліцензія — {about.LICENSE_NAME}", about.LICENSE_TEXT)
         self._text(body, about.REQUIRED_NOTICE, fg=TEXT_DIM, size=9, pady=(px(2), 0))
+        self._text(body, about.OFFICIAL_NOTICE, fg=TEXT_DIM, size=9, pady=(px(2), 0))
         section("Приватність", about.PRIVACY_TEXT)
         section("Подяки", about.CREDITS_TEXT)
         self._text(body, about.WARRANTY_TEXT, fg=TEXT_DIM, pady=(px(10), 0))
