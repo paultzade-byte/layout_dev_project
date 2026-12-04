@@ -26,4 +26,6 @@ Get-FileHash ukr-layout-windows.zip
 gh attestation verify ukr-layout-windows.zip -R {REPO}
 ```
 
+**Ліцензія**: відкритий код для некомерційного використання ([PolyForm Noncommercial 1.0.0](https://github.com/{REPO}/blob/main/LICENSE), [умови використання](https://github.com/{REPO}/blob/main/TERMS.md)); копії ліцензії й документів — у теці з програмою і в кнопці ⓘ.
+
 Знайшли помилку чи щось незручно — напишіть, що робили і що побачили (скрін дуже допоможе).

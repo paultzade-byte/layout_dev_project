@@ -23,6 +23,8 @@ from uiux import layer_view
 from uiux.widgets import RoundButton
 from uiux import render
 from uiux.toast import Toasts
+from uiux.about import INFO_TIP, AboutWindow
+from core.about import VERSION
 from uiux import tooltip
 from core import knobs
 from core import heat
@@ -295,7 +297,7 @@ class LayoutBuilderApp():
         statistic_file=None,
     ):
         self.root = root
-        self.root.title("Оптимізатор розкладки")
+        self.root.title(f"Оптимізатор розкладки {VERSION}")
         set_window_icon(self.root, "ukr-layout")
         self.width = 900
         self.heigh = 470
@@ -349,6 +351,10 @@ class LayoutBuilderApp():
         # і до стартової розкладки режиму (start_layout у geometry.json, для ANSI — A)
         self.button_default = make_button(self.mode_bar, "↺ За замовчуванням", self.on_default_layout,
                                           small=True)
+        # ⓘ «Про програму» — найправіша: пакується першою, тож ↺-кнопки (_apply_mode_ui) стають лівіше
+        self.button_about = make_button(self.mode_bar, "ⓘ", lambda: AboutWindow.show(self.root, "ukr-layout"),
+                                        small=True)
+        self.button_about.pack(side="right", padx=(px(6), 0))
 
         # tkinter / buttons
         self.status_var = tk.StringVar(value="Штраф: -")
@@ -433,6 +439,7 @@ class LayoutBuilderApp():
             self.mode_buttons.get("generic_105_alpha"):
                 "Звичайна клавіатура (рядами сходинками, як на ноутбуці чи ПК).",
             self.mode_buttons.get("corne_42"): "Розділена клавіатура Corne (42 клавіші).",
+            self.button_about: INFO_TIP + ".",
             self.button_ycuken: "Поставити на дошку стандартну ЙЦУКЕН. "
                                 "Спершу спитає, чи зберегти поточну розкладку.",
             self.button_default: "Повернути вбудовану рекомендовану розкладку. "
@@ -1550,7 +1557,7 @@ class LayoutBuilderApp():
         self.current_file = Path(path) if path else None
         self._last_dir = self.current_file.parent if self.current_file else self._last_dir
         name = f" — {self.current_file.name}" if self.current_file else ""
-        self.root.title(f"Оптимізатор розкладки{name}")
+        self.root.title(f"Оптимізатор розкладки {VERSION}{name}")
 
     def on_save(self):
         """Перезаписує відкритий/збережений файл; якщо його ще нема — як «Зберегти як…»."""

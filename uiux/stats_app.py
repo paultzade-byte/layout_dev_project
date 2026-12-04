@@ -24,6 +24,8 @@ from config.stats_files import stats_dir
 from core import corpus
 from uiux.theme import (ACCENT, BG, BUTTON, BUTTON_HOVER, FONT, KEY_TEXT, PANEL, TEXT, TEXT_DIM, init_ui_scale, px,
                         set_window_icon)
+from core.about import VERSION
+from uiux.about import INFO_TIP, AboutWindow
 from uiux.toast import Toasts
 from uiux.tooltip import Tooltip
 from uiux.widgets import RoundButton
@@ -53,7 +55,7 @@ def _duration(sec: float) -> str:
 class StatsApp:
     def __init__(self, root: tk.Tk, corpus_dir: str | None = None):
         self.root = root
-        root.title("Статистика текстів — ukr-layout")
+        root.title(f"Статистика текстів — ukr-layout {VERSION}")
         set_window_icon(root, "ukr-stats")
         root.configure(bg=BG)
         root.resizable(False, False)
@@ -137,6 +139,11 @@ class StatsApp:
                                         bg=ACCENT, fg=KEY_TEXT, parent_bg=BG, padx=24)
         self.button_start.pack(side="left")
         Tooltip(self.button_start, self._start_tip)
+        # ⓘ «Про програму» — найправіша, CPU — ліворуч від неї
+        self.button_about = _button(f, "ⓘ", lambda: AboutWindow.show(self.root, "ukr-stats"))
+        self.button_about.config(padx=10)
+        self.button_about.pack(side="right", padx=(px(6), 0))
+        Tooltip(self.button_about, INFO_TIP + ".")
         self.button_cpu = _button(f, "", self.show_cpu_menu)
         self.button_cpu.pack(side="right")
         Tooltip(self.button_cpu, "Яку частку процесора можна зайняти. Менше — повільніше, "
