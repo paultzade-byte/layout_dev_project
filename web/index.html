@@ -21,6 +21,7 @@
   <button id="layoutBtn" type="button" class="chip" title="Розкладка"><span id="layoutName">…</span></button>
   <button id="chartsBtn" type="button" class="icon" aria-label="Графіки швидкості" title="Графіки швидкості" aria-controls="charts" aria-expanded="false">📈</button>
   <button id="settingsBtn" type="button" class="icon" aria-label="Налаштування" title="Налаштування">⚙</button>
+  <button id="aboutBtn" type="button" class="icon" aria-label="Про тренажер: версія, ліцензія, приватність" title="Про тренажер: версія, ліцензія, приватність" aria-controls="about" aria-expanded="false">ⓘ</button>
 </header>
 
 <div id="msg" role="status" aria-live="polite" hidden></div>
@@ -165,13 +166,6 @@
     </div>
     <p class="hint">На комп'ютер: «Скопіювати статистику», перешли собі й встав у десктопній апці (Тренування → Телефон). Код статистики з комп'ютера встав у поле «Вставити код» вище.</p>
   </fieldset>
-
-  <fieldset class="about">
-    <legend>Про тренажер</legend>
-    <p>Без акаунтів, cookies і аналітики. Сторінка нічого не надсилає: налаштування і статистика лежать лише в цьому браузері. Розкладку з посилання видно тільки у фрагменті адреси (після #), а його браузер на сервер не передає.</p>
-    <p>Після першого відкриття працює без інтернету. На iPhone додай на домашній екран (Поділитися → На початковий екран), тоді Safari не стиратиме дані. Додавай зі сторінки з потрібною розкладкою: вона в адресі й поїде разом з іконкою.</p>
-    <p><a href="./keytest.html">Перевірка клавіатури</a>: що шле твоя клавіатура (для діагностики).</p>
-  </fieldset>
 </section>
 
 <section id="charts" class="settings charts" hidden aria-labelledby="chartsTitle">
@@ -194,6 +188,45 @@
       <button id="clearHistory" type="button">Очистити історію</button>
     </div>
     <p class="hint">Історія лежить лише в цьому браузері (до 300 рядків) і може зникнути разом з даними сайту. «Стерти статистику» в ⚙ її не чіпає.</p>
+  </fieldset>
+</section>
+
+<section id="about" class="settings about" hidden aria-labelledby="aboutTitle">
+  <div class="settings-head">
+    <h2 id="aboutTitle">Про тренажер</h2>
+    <button id="closeAbout" type="button" class="icon" aria-label="Закрити «Про тренажер»" title="Закрити (Esc)">✕</button>
+  </div>
+  <p class="lead">Тренажер друку для оптимізованої української розкладки (звичайна клавіатура і Corne) — частина проєкту «Оптимізатор розкладки».</p>
+  <p id="aboutVersion" class="version"></p>
+
+  <fieldset>
+    <legend>Ліцензія</legend>
+    <p>Відкритий код для некомерційного використання (PolyForm Noncommercial 1.0.0). Можна безкоштовно користуватися, вивчати, змінювати й ділитися — некомерційно. Кожна копія мусить зберігати ліцензію і згадку про джерело. Продаж і комерційне використання — лише з письмового дозволу автора. Програма не продається.</p>
+    <p class="notice">Copyright 2026 paultzade-byte (<a href="https://github.com/paultzade-byte/layout_dev_project" target="_blank" rel="noopener noreferrer">https://github.com/paultzade-byte/layout_dev_project</a>)</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Приватність</legend>
+    <p>Без акаунтів, cookies, реклами й аналітики. Сторінка нічого не надсилає: налаштування і статистика лежать лише в цьому браузері. Розкладку з посилання видно тільки у фрагменті адреси (після #), а його браузер на сервер не передає.</p>
+    <p>Після першого відкриття працює без інтернету. На iPhone додай на домашній екран (Поділитися → На початковий екран), тоді Safari не стиратиме дані. Додавай зі сторінки з потрібною розкладкою: вона в адресі й поїде разом з іконкою.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Подяки</legend>
+    <p>Без сторонніх бібліотек. Статистика мови — з корпусу UberText (lang-uk), уривки класики — з Вікіджерел (суспільне надбання).</p>
+    <p>Надається «як є», без гарантій.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Документи</legend>
+    <ul class="links">
+      <li><a href="https://github.com/paultzade-byte/layout_dev_project/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Ліцензія</a></li>
+      <li><a href="https://github.com/paultzade-byte/layout_dev_project/blob/main/TERMS.md" target="_blank" rel="noopener noreferrer">Умови використання</a></li>
+      <li><a href="https://github.com/paultzade-byte/layout_dev_project/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Приватність</a></li>
+      <li><a href="https://github.com/paultzade-byte/layout_dev_project/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">Сторонні компоненти</a></li>
+      <li><a href="https://github.com/paultzade-byte/layout_dev_project" target="_blank" rel="noopener noreferrer">Код на GitHub</a></li>
+    </ul>
+    <p><a href="./keytest.html">Перевірка клавіатури</a>: що шле твоя клавіатура (для діагностики).</p>
   </fieldset>
 </section>
 </body>

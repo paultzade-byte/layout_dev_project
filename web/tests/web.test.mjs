@@ -305,6 +305,7 @@ function files(dir) {
   });
 }
 const SITE = files(web).filter((p) => !relative(web, p).startsWith("tests"));
+const REPO = "https://github.com/paultzade-byte/layout_dev_project";
 
 test("no dangerous sinks or remote URLs in site code", () => {
   for (const p of SITE.filter((f) => /\.(js|html|css)$/.test(f))) {
@@ -318,7 +319,16 @@ test("no dangerous sinks or remote URLs in site code", () => {
       assert.match(src, /Content-Security-Policy/, name);
       assert.match(src, /default-src 'none'/, name);
     }
-    for (const m of src.matchAll(/https?:\/\/[^\s"')]+/g)) assert.fail(`remote URL in ${name}: ${m[0]}`);
+    for (const m of src.matchAll(/https?:\/\/[^\s"')<]+/g)) {
+      // виняток — лише посилання на свій репозиторій у HTML (панель ⓘ): навігація, не ресурс
+      if (name.endsWith(".html") && (m[0] === REPO || m[0].startsWith(`${REPO}/`))) continue;
+      assert.fail(`remote URL in ${name}: ${m[0]}`);
+    }
+    // зовнішні посилання — у новій вкладці, без opener і referrer
+    for (const a of src.matchAll(/<a\s[^>]*href="https?:[^>]*>/g)) {
+      assert.match(a[0], /target="_blank"/, `${name}: ${a[0]}`);
+      assert.match(a[0], /rel="noopener noreferrer"/, `${name}: ${a[0]}`);
+    }
   }
 });
 
