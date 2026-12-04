@@ -42,14 +42,13 @@ def test_chars_words_speed():
     s = LiveStats(char_of)
     typed(s, "Привіт як привіт ")
     assert s.words == 3 and s.mean_word_len() == pytest.approx(14 / 3)
-    assert s.chars["п"] == 2 and "П" not in s.chars        # великі — разом з малими
     assert s.typed == 17
     assert s.cpm_session() == pytest.approx(300)            # крок 0,2 с → 300 зн/хв
     assert s.cpm_now() == pytest.approx(300)
     assert s.cpm_in_words() == pytest.approx(300)
     assert s.wpm_session() == pytest.approx(3 / (16 * 0.2) * 60)
-    ch, n, part, ms = s.top_chars(1)[0]
-    assert ms == pytest.approx(200)
+    assert s.mean_interval_ms() == pytest.approx(200)
+    assert list(s.word_speeds) == pytest.approx([300, 300, 300])
 
 
 def test_pause_not_counted_words_only_by_spaces():
@@ -58,7 +57,6 @@ def test_pause_not_counted_words_only_by_spaces():
     typed(s, "як, так.", t=t + 30)                        # 30 с перерви — не час друку
     assert s.cpm_session() == pytest.approx(300)
     assert s.words == 1 and s.word_chars == 5            # «якяк,» — слово лише між пробілами; «так.» ще не скінчене
-    assert s.chars[","] == 1
 
 
 def test_backspace_and_chords():
@@ -67,15 +65,16 @@ def test_backspace_and_chords():
     assert s.backspaces == 1 and s.words == 1 and s.word_chars == 2
     assert s.word_timed == 0                               # з виправленням — без швидкості
     s.key(29, 1, 200.0)                                    # Ctrl+C — скорочення, не друк
+    n = s.typed
     s.key(UA_CODE["с"], 1, 200.1)
     s.key(29, 0, 200.2)
-    assert s.chars["с"] == 0
+    assert s.typed == n
     s.key(UA_CODE["т"], 2, 200.3)                          # автоповтор
-    assert s.chars["т"] == 0
+    assert s.typed == n
 
 
-def test_word_text_is_never_kept():
-    """Слова можуть бути паролями: у пам'яті статистики — лише окремі символи й числа."""
+def test_no_text_is_ever_kept():
+    """Слова й символи можуть бути паролем: у пам'яті статистики — лише числа, жодного рядка."""
     s = LiveStats(char_of)
     typed(s, "Секрет тайна, Секрет ")
 
@@ -89,7 +88,7 @@ def test_word_text_is_never_kept():
         elif isinstance(obj, (list, tuple, set, frozenset)) or type(obj).__name__ == "deque":
             for v in obj:
                 yield from strings(v)
-    found = [x for x in strings([v for k, v in vars(s).items() if k != "char_of"]) if len(x) > 1]
+    found = [x for x in strings([v for k, v in vars(s).items() if k != "char_of"]) ]
     assert found == []
 
 
@@ -97,7 +96,7 @@ def test_reset_forgets_everything():
     s = LiveStats(char_of)
     typed(s, "привіт ")
     s.reset()
-    assert not s.chars and s.words == 0 and s.typed == 0 and s.cpm_session() == 0
+    assert not s.word_speeds and s.words == 0 and s.typed == 0 and s.cpm_session() == 0
 
 
 def test_reader_reads_events_from_any_device(tmp_path, monkeypatch):

@@ -4,8 +4,8 @@
 
 Читає клавіатури на вході в систему (core/live_keys.py — як keyd), рахує в
 пам'яті (core/live_stats.py) і показує: швидкість зараз / за сесію, ⌫,
-найчастіші символи (частка, середній інтервал) і слова лише числами
-(скільки, сл/хв, довжина) — текст слів не зберігається й не показується.
+темп, слова лише числами (сл/хв, довжина) і графік швидкості по словах.
+Ні символи, ні слова не зберігаються й не показуються.
 Нічого не зберігає: закрив — забулось. Мережі, сокетів, файлів — нема.
 
 Керування: тягни мишею за будь-яке місце; коліщатко — прозорість;
@@ -23,7 +23,6 @@ from uiux.theme import ACCENT, BG, FONT, PANEL, TEXT, TEXT_DIM, px
 
 REFRESH_MS = 250
 WIDTH = 300
-TOP_CHARS = 10
 ALPHA = 0.82
 
 
@@ -112,7 +111,7 @@ class LiveWidget:
         tooltip.add(title, "Лише поки друкуєш: нічого не зберігається\nі нікуди не йде. Тягни — перемістити,\nколіщатко — прозорість.\n\n"
                            "зн/хв — символів за хвилину з пробілами,\nпаузи понад 1,5 с не рахуються;\n"
                            "зараз — останні 40 символів.\n⌫ — частка виправлень.\n"
-                           "Символи: скільки · частка · мс до натискання.\nСлова — лише числа: слово = між пробілами;\nсамі слова не зберігаються й не показуються.")
+                           "Ні символи, ні слова не зберігаються й не показуються —\nлише числа. Слово = між пробілами.\nГрафік — зн/хв останніх слів без виправлень.")
         # side=right: справа наліво ✕ ↺ ⏸
         self._button(head, "✕", self.close, "Закрити (статистика зникне)")
         self._button(head, "↺", self.reset, "Забути все й почати заново")
@@ -190,20 +189,21 @@ class LiveWidget:
         with self.lock:
             s = self.stats
             snap = (round(s.cpm_now()), round(s.cpm_session()), s.typed, s.backspaces,
-                    s.correction_share(), s.top_chars(TOP_CHARS), s.words,
-                    round(s.wpm_session(), 1), round(s.mean_word_len(), 1), round(s.cpm_in_words()),
-                    self.reader.paused.is_set())
+                    round(s.correction_share() * 100), round(s.mean_interval_ms()), int(s.active_s),
+                    s.words, round(s.wpm_session(), 1), round(s.mean_word_len(), 1), round(s.cpm_in_words()),
+                    tuple(round(v) for v in s.word_speeds), self.reader.paused.is_set())
         if snap != self._shown:
             self._shown = snap
             self._draw(*snap)
         self.root.after(REFRESH_MS, self._tick)
 
-    def _draw(self, now, session, typed, bs, share, chars, n_words, wpm, word_len, cpm_words, paused):
+    def _draw(self, now, session, typed, bs, share, interval, active, n_words, wpm, word_len,
+              cpm_words, curve, paused):
         c, W = self.canvas, px(WIDTH)
         c.delete("all")
         y = px(4)
         # великі числа, як у тренажері: значення + підпис
-        cols = [(str(now), "зн/хв зараз"), (str(session), "зн/хв сесія"), (f"{share * 100:.0f}%", "⌫ виправл.")]
+        cols = [(str(now), "зн/хв зараз"), (str(session), "зн/хв сесія"), (f"{share}%", "⌫ виправл.")]
         cw = W / len(cols)
         for i, (val, cap) in enumerate(cols):
             x = cw * i + cw / 2
@@ -215,30 +215,44 @@ class LiveWidget:
         c.create_text(0, y, text=line, anchor="nw", fill=TEXT_DIM, font=(FONT, 9))
         y += px(24)
 
-        y = self._section(c, y, "Символи", "скільки · частка · мс")
-        if not chars:
-            c.create_text(0, y, text="почни друкувати…", anchor="nw", fill=TEXT_DIM, font=(FONT, 9))
-            y += px(20)
-        top = chars[0][1] if chars else 1
-        bar_x, bar_w = px(26), W - px(140)
-        for ch, n, part, ms in chars:
-            label = "␣" if ch == " " else ch
-            c.create_text(px(8), y + px(8), text=label, fill=TEXT, font=(FONT, 11, "bold"))
-            c.create_rectangle(bar_x, y + px(3), bar_x + max(2, bar_w * n / top), y + px(14),
-                               fill=ACCENT, outline="")
-            ms_txt = f"{ms:.0f}" if ms is not None else "–"
-            c.create_text(W, y + px(8), anchor="e", fill=TEXT_DIM, font=(FONT, 9),
-                          text=f"{n} · {part * 100:.1f}% · {ms_txt}")
-            y += px(18)
-        y += px(8)
+        def rows(y, items):
+            for label, val in items:
+                c.create_text(0, y, text=label, anchor="nw", fill=TEXT, font=(FONT, 10))
+                c.create_text(W, y, text=val, anchor="ne", fill=TEXT_DIM, font=(FONT, 10))
+                y += px(18)
+            return y
 
-        y = self._section(c, y, "Слова", "лише числа")
-        for label, val in (("слів за хвилину", f"{wpm:.1f}"), ("середня довжина", f"{word_len:.1f}"),
-                           ("зн/хв усередині слів", str(cpm_words))):
-            c.create_text(0, y, text=label, anchor="nw", fill=TEXT, font=(FONT, 10))
-            c.create_text(W, y, text=val if n_words else "–", anchor="ne", fill=TEXT_DIM, font=(FONT, 10))
-            y += px(18)
+        y = self._section(c, y, "Темп", "лише числа")
+        y = rows(y, (("час друку (без пауз)", f"{active // 60}:{active % 60:02d}"),
+                     ("між натисканнями, мс", str(interval) if typed > 1 else "–")))
+        y += px(8)
+        y = self._section(c, y, "Слова", "слово = між пробілами")
+        dash = (lambda v: v) if n_words else (lambda v: "–")
+        y = rows(y, (("слів за хвилину", dash(f"{wpm:.1f}")), ("середня довжина", dash(f"{word_len:.1f}")),
+                     ("зн/хв усередині слів", dash(str(cpm_words)) if cpm_words else "–")))
+        y += px(8)
+        y = self._section(c, y, "Швидкість по словах", f"останні {len(curve)}" if curve else "")
+        y = self._curve(c, y, curve)
         c.configure(height=y + px(2))
+
+    @staticmethod
+    def _curve(c, y, curve):
+        """Графік зн/хв останніх слів (без виправлень); пунктир — середнє."""
+        W, H = px(WIDTH), px(54)
+        if len(curve) < 2:
+            c.create_text(0, y, text="з'явиться після кількох слів", anchor="nw", fill=TEXT_DIM, font=(FONT, 9))
+            return y + px(20)
+        top = max(curve) * 1.1
+        step = W / (len(curve) - 1)
+        pts = []
+        for i, v in enumerate(curve):
+            pts += [i * step, y + H - H * v / top]
+        mean = sum(curve) / len(curve)
+        my = y + H - H * mean / top
+        c.create_line(0, my, W, my, fill=TEXT_DIM, dash=(2, 3))
+        c.create_text(W, my - px(2), text=f"сер. {mean:.0f}", anchor="se", fill=TEXT_DIM, font=(FONT, 8))
+        c.create_line(*pts, fill=ACCENT, width=2, smooth=True)
+        return y + H + px(4)
 
     @staticmethod
     def _section(c, y, title, hint):

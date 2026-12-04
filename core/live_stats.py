@@ -5,24 +5,25 @@
 яка знає поточну розкладку (core/live_keys.py). Тут — чиста логіка, без ОС:
 її перевіряють тести з вигаданою розкладкою.
 
-Що рахуємо:
-  • символи — кількість, частка, середній інтервал до символу (мс);
-  • слова — лише рахуємо, примітивно: слово = символи між пробілами (Enter, Tab).
-    Текст слів НЕ зберігається й ніде не показується — серед них можуть бути паролі.
-    Від слова лишаються тільки числа: його довжина й час;
+Що рахуємо — лише числа (рішення автора 2026-12-04: ні слів, ні символів не
+зберігаємо й не показуємо — серед них можуть бути паролі):
   • швидкість зн/хв — «зараз» (останні RECENT символів) і за сесію;
-    паузи довші за PAUSE_S не рахуються як час друку;
+    паузи довші за PAUSE_S не рахуються як час друку; середній інтервал, мс;
+  • слова — примітивно: слово = символи між пробілами (Enter, Tab); від слова
+    лишаються довжина й час: сл/хв, середня довжина, зн/хв усередині слів і
+    графік швидкості останніх CURVE слів;
   • ⌫ — скільки разів, частка від надрукованих символів.
 
-Літери рахуються малими (Ф і ф — одна літера). Поки затиснуто Ctrl, лівий Alt
+Поки затиснуто Ctrl, лівий Alt
 чи Super — це скорочення, а не друк: символ не рахуємо, слово обриваємо.
 Автоповтор (затиснута клавіша) не рахується.
 """
 
-from collections import Counter, deque
+from collections import deque
 
 PAUSE_S = 1.5        # довша пауза — перерва, не час друку
 RECENT = 40          # «зараз» — по стількох останніх символах
+CURVE = 60           # графік — швидкість останніх стількох слів
 WORD_MAX = 40        # довше «слово» — не слово (затиснута клавіша, сміття), не рахуємо
 
 # коди evdev (linux/input-event-codes.h)
@@ -43,13 +44,11 @@ class LiveStats:
 
     def reset(self):
         """Забути все (кнопка ↺ і вихід)."""
-        self.chars = Counter()                 # символ → скільки
-        self.char_time = Counter()             # символ → сума інтервалів, с
-        self.char_timed = Counter()            # символ → скільки інтервалів у сумі
         self.words = 0                         # скільки слів (лише число)
         self.word_chars = 0                    # сума довжин слів
         self.word_time = 0.0                   # сума інтервалів усередині слів без виправлень
         self.word_timed = 0                    # скільки інтервалів у word_time
+        self.word_speeds: deque = deque(maxlen=CURVE)   # зн/хв останніх слів без виправлень — для графіка
         self.typed = 0                         # усі надруковані символи, з пробілами
         self.backspaces = 0
         self.active_s = 0.0                    # час друку без пауз
@@ -95,12 +94,7 @@ class LiveStats:
         ch = self.char_of(code, level)
         if not ch or not ch.isprintable():
             return
-        ch = ch.lower()
-        self._count_typed(gap, live)
-        self.chars[ch] += 1
-        if live:
-            self.char_time[ch] += gap
-            self.char_timed[ch] += 1
+        self._count_typed(gap, live)            # сам символ не зберігаємо — лише «щось надруковано»
         if live and self._word_len:
             self._word_t += gap
             self._word_n += 1
@@ -122,6 +116,8 @@ class LiveStats:
             if self._word_clean and self._word_n:
                 self.word_time += self._word_t
                 self.word_timed += self._word_n
+                if self._word_t > 0:
+                    self.word_speeds.append(self._word_n / self._word_t * 60)
         self._break_word()
 
     def _break_word(self):
@@ -135,14 +131,9 @@ class LiveStats:
     def cpm_session(self) -> float:
         return self.live_typed / self.active_s * 60 if self.active_s > 0 else 0.0
 
-    def top_chars(self, n: int):
-        """[(символ, скільки, частка 0..1, мс або None)] — найчастіші, без пробілу."""
-        total = sum(self.chars.values())
-        out = []
-        for ch, c in self.chars.most_common(n):
-            k = self.char_timed[ch]
-            out.append((ch, c, c / total, self.char_time[ch] / k * 1000 if k else None))
-        return out
+    def mean_interval_ms(self) -> float:
+        """Середній час між натисканнями під час друку."""
+        return self.active_s / self.live_typed * 1000 if self.live_typed else 0.0
 
     def wpm_session(self) -> float:
         """Слів за хвилину друку (паузи не рахуються)."""
