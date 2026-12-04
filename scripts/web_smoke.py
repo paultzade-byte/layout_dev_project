@@ -212,7 +212,7 @@ try:
     txt = page.text_content("#about")
     check("PolyForm Noncommercial 1.0.0" in txt and "Copyright 2026 Pavlo Diedik <paultzade@gmail.com>" in txt and "Офіційні версії" in txt and "Перевірка клавіатури" in txt,
           "about: license, required notice, keytest link")
-    check(page.eval_on_selector_all("#about a[target=_blank]", "e=>e.length") == 6, "about: notice + 4 docs + repo links")
+    check(page.eval_on_selector_all("#about a[target=_blank]", "e=>e.length") == 7, "about: notice + 4 docs + official builds + repo links")
     check(page.evaluate("document.documentElement.scrollWidth") <= 390, "about fits phone width")
     check(page.eval_on_selector_all("#settings .about", "e=>e.length") == 0, "about text moved out of settings")
     page.screenshot(path=str(SCR/"phone_about.png"), full_page=True)
