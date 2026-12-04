@@ -122,6 +122,49 @@ def test_hard_ngrams_lines():
     assert few and all(set(g) <= set("олнзср") for g, _ in few)
 
 
+
+@pytest.mark.parametrize("name", ["generic_105_alpha", "corne_42"])
+def test_alternation_and_roll_lines(name):
+    geo = geometry_config(name)
+    chars = _chars(name)
+    fingers = T.key_fingers(chars, geo)
+    pos = {p["id"]: p for p in geo["positions"]}
+    for pid, ch in chars.items():
+        if ch in fingers:
+            assert fingers[ch][0] == pos[pid]["hand"] and 1 <= fingers[ch][1] <= 4
+    assert all(ch in fingers for ch in T.ALPHABET if ch in chars.values())
+    hands = {ch: f[0] for ch, f in fingers.items()}
+    a, b = next(c for c in hands if hands[c] == "L"), next(c for c in hands if hands[c] == "R")
+    assert T.is_alternation(a + b, fingers) and not T.is_roll(a + b, fingers)
+    assert T.alternation_share(a + b + a, fingers) == 1.0 and T.alternation_share(a, fingers) == 0.0
+    order = T.make_order(chars, geo, STATISTIC["unigrams"])
+    src = T.WordSource(T.quote_words(T.load_quotes()), STATISTIC["bigrams"], random.Random(3))
+    for level in (0, T.level_count(order) - 1):
+        allowed = T.letters_at(order, level)
+        words = T.alternation_words(src.words, fingers, allowed)
+        assert words and all(len(w) >= T.ALT_MIN_LEN and set(w) <= set(allowed)
+                             and T.alternation_share(w, fingers) >= T.ALT_MIN_SHARE for w, _ in words)
+        line = src.alternation_line(allowed, fingers, allowed[-1])
+        assert len(line) >= T.LINE_CHARS - 10 and set(line) <= set(allowed) | {" "}
+        for w in line.split():          # справжнє слово з переліку або псевдослово зі строгим чергуванням
+            assert w in dict(words) or T.alternation_share(w, fingers) == 1.0
+        rolls = T.roll_targets(STATISTIC["bigrams"], fingers, allowed)
+        assert len(rolls) == T.ROLL_TOP and sum(w for _, w in rolls) == pytest.approx(1.0)
+        assert all(T.is_roll(p, fingers) and set(p) <= set(allowed) for p, _ in rolls)
+        freq = [STATISTIC["bigrams"][p] for p, _ in rolls]
+        assert freq == sorted(freq, reverse=True)
+        line = src.ngram_line(rolls, allowed)
+        assert all(any(p in w for p, _ in rolls) for w in line.split())
+    # одна рука — псевдослова як звичайні, без зациклення
+    left = [c for c, f in fingers.items() if f[0] == "L" and c in T.ALPHABET][:5]
+    assert src.alternation_line(left, fingers).split()
+
+
+def test_history_accepts_new_modes():
+    recs = [T.history_record(300.0, 97.0, m, 50, now=1.0) for m in ("alternation", "rolls")]
+    assert [r["mode"] for r in T.clean_history(recs)] == ["alternation", "rolls"]
+
+
 def test_classics_and_weak_weighting():
     quotes = T.load_quotes()
     rng = random.Random(1)
@@ -199,6 +242,14 @@ def test_trainer_window_types_through_translator(tmp_path, monkeypatch):
         assert len(tw.allowed) == len(T.letters_at(tw.order, 0)) + 2 * T.STEP
         tw._set_mode("ngrams")
         assert tw.hard_ngrams and any(g in tw.session.text for g, _ in T.hard_targets(tw.hard_ngrams, tw.allowed))
+        tw._set_mode("alternation")
+        words = tw.session.text.split()
+        assert words and set(tw.session.text) <= set(tw.allowed) | {" "}
+        assert sum(T.alternation_share(w, tw.fingers) >= T.ALT_MIN_SHARE for w in words) >= len(words) // 2
+        tw._set_mode("rolls")
+        rolls = T.roll_targets(tw.source.bigrams, tw.fingers, tw.allowed)
+        assert rolls and all(any(p in w for p, _ in rolls) or w[:2] in dict(rolls) for w in tw.session.text.split())
+        assert rolls[0][0] in tw.letters_label["text"]
         tw._set_mode("quotes")
         assert tw.quote and tw.session.text == T.quote_text(tw.quote) and str(tw.scale["state"]) == "disabled"
         assert tw.quote["author"] in tw._text_tip()

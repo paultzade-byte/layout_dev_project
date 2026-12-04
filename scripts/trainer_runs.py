@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core import trainer  # noqa: E402
 
 GEOMETRIES = ("generic_105_alpha", "corne_42", "dactyl")
-MODE_NAMES = {"words": "Слова", "ngrams": "Поєднання", "quotes": "Класика", "own": "Свій текст"}
+MODE_NAMES = {"words": "Слова", "ngrams": "Поєднання", "alternation": "Чергування", "rolls": "Перекати", "quotes": "Класика", "own": "Свій текст"}
 
 
 def _row(r: dict) -> str:

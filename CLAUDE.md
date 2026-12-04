@@ -105,7 +105,8 @@
 - `core/trainer.py` + `uiux/trainer.py` — тренажер друку (кнопка «Тренування», модальне вікно з
   розкладкою з дошки): слова з цитат `config/quotes_uk.json` + псевдослова за біграмами, рівні =
   скільки літер відкрито (домашній ряд -> усі), перекладач фізичних клавіш для звичайної клавіатури;
-  «Поєднання» — найдорожчі бі/триграми розкладки (`MovementScoringEngine.ngram_penalty`), статистика
+  «Поєднання» — найдорожчі бі/триграми розкладки (`MovementScoringEngine.ngram_penalty`); «Чергування» — слова з
+  чергуванням рук, «Перекати» — найчастіші пари сусідніми пальцями (`key_fingers`, `alternation_line`, `roll_targets`); статистика
   по літерах між сесіями (`trainer_stats.json` у теці налаштувань), «Сам підвищуй»; «Класика» (цитати,
   автор тултіпом) і «Свій текст…» (.txt уривками) з «Великі» / «Розділові» (зміна вигляду не міняє цитату / місце в тексті — `keep_quote`, `same_place`);
   розмір тексту/схеми — «− +»; лупа — пошук цитати (`uiux/quote_search.py`, `trainer.search_quotes`: префікси слів, І).
@@ -161,7 +162,7 @@ python ukr_layout.py          # GUI через точку входу exe (--smok
 systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 .venv/bin/python -m PyInstaller \
   --noconfirm --distpath dist --workpath build packaging/ukr_layout.spec
 ```
-Тести (`tests/`, разом ~2,7 хв, 269 тестів; GUI-тест потребує дисплея):
+Тести (`tests/`, разом ~2,7 хв, 294 тести; GUI-тест потребує дисплея):
 ```bash
 systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 \
   xvfb-run -a env OPENBLAS_NUM_THREADS=1 .venv/bin/python -m pytest -q -p no:cacheprovider

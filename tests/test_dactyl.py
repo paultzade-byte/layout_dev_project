@@ -44,3 +44,11 @@ def test_corne_variant_matches_corne_letters():
     for d in corne:
         if len(d["char"]) <= 1 and d["char"]:
             assert data[d["position_id"]] == d["char"]
+
+
+def test_trainer_fingers_skip_empty_slots():
+    """Порожні слоти Dactyl (ряд цифр, нижній ряд) не стають «літерою» '' у key_fingers."""
+    from core import trainer as T
+    chars = {k.position_id: k.char for k in start_layout("dactyl").keys}
+    fingers = T.key_fingers(chars, geometry_config("dactyl"))
+    assert "" not in fingers and "ґ" in fingers and len(fingers) == 35
