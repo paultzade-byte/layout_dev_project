@@ -108,7 +108,7 @@ class AboutWindow:
         place_over(win, root.winfo_toplevel())
         win.deiconify()
         win.lift()
-        win.focus_set()
+        win.focus_force()       # Esc одразу закриває, без кліку по вікну
 
     def _text(self, parent, text, fg=TEXT_DIM, size=10, pady=(px(2), 0)):
         label = tk.Label(parent, text=text, bg=BG, fg=fg, font=(FONT, size), justify="left",
@@ -140,7 +140,7 @@ class AboutWindow:
     def raise_(self) -> None:
         self.win.deiconify()
         self.win.lift()
-        self.win.focus_set()
+        self.win.focus_force()
 
     @classmethod
     def show(cls, root: tk.Misc, program: str = "ukr-layout") -> "AboutWindow":
