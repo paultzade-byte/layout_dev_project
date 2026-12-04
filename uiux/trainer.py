@@ -44,6 +44,12 @@ MODES = (("words", "Слова", "Слова з цитат українсько�
          ("ngrams", "Поєднання", "Найважчі для цієї розкладки пари й трійки літер (ті, що найбільше "
                                  "додають до штрафу): по кілька слів поспіль на кожне поєднання. "
                                  "Лише з відкритих літер."),
+         ("alternation", "Чергування", "Слова, у яких руки чергуються (ліва-права-ліва…) — щонайменше "
+                                       "3 з 4 пар літер різними руками на цій розкладці. Тренує ритм. "
+                                       "Поки таких слів мало — і псевдослова зі строгим чергуванням."),
+         ("rolls", "Перекати", "Найчастіші в мові пари літер, що на цій розкладці йдуть сусідніми "
+                               "пальцями однієї руки (в обидва боки): по кілька слів поспіль на кожну. "
+                               "Лише з відкритих літер."),
          ("quotes", "Класика", "Цілі цитати української класики (Франко, Леся Українка, Коцюбинський, "
                                "Стефаник, Нечуй-Левицький…) — усі літери, малими, без розділових. "
                                "Хто й звідки — наведи мишу на текст."),
@@ -91,8 +97,9 @@ class TrainerWindow:
         level = _saved_int(_saved_dict("trainer_levels", saved).get(geometry_name))
         self.level = max(0, min(level, self.levels - 1))
         self.hard_ngrams = hard_ngrams or []
+        self.fingers = trainer.key_fingers(self.chars, geometry)   # «Чергування» / «Перекати»
         self.mode = saved.get("trainer_mode", "words")
-        if self.mode not in ("words", "ngrams", "quotes", "own") or (self.mode == "ngrams" and not self.hard_ngrams):
+        if self.mode not in {m for m, _, _ in MODES} or (self.mode == "ngrams" and not self.hard_ngrams):
             self.mode = "words"
         self.auto_level = saved.get("trainer_auto_level", True)
         words = saved.get("trainer_words")       # «Слова»: скільки слів у рядку (кнопка «10 сл.»)
@@ -620,7 +627,7 @@ class TrainerWindow:
         """advance — до наступного уривка «Свого тексту» (рядок дописано чи «Інший рядок»).
         keep_quote — у «Класиці» лишити поточну цитату (змінено лише вигляд: «Великі»,
         «Розділові», рівень…): той самий текст у новому вигляді, набір — з початку.
-        same_text — «Слова»/«Поєднання»: той самий рядок з початку (↻)."""
+        same_text — «Слова»/«Поєднання»/«Чергування»/«Перекати»: той самий рядок з початку (↻)."""
         old_text = self.session.text if same_text and hasattr(self, "session") else None
         self._merge_session()
         if advance and self.mode == "own" and self.own_chunks:
@@ -639,7 +646,14 @@ class TrainerWindow:
         own = self.mode == "own" and bool(self.own_chunks)
         self.scale.config(state="disabled" if quote or own else "normal")
         n, total = len(self.allowed), len(self.order)
-        targets = trainer.hard_targets(self.hard_ngrams, self.allowed) if self.mode == "ngrams" else []
+        if self.mode == "ngrams":
+            targets = trainer.hard_targets(self.hard_ngrams, self.allowed)
+        elif self.mode == "rolls":
+            targets = trainer.roll_targets(self.source.bigrams, self.fingers, self.allowed)
+        else:
+            targets = []
+        alternation = self.mode == "alternation" and len({self.fingers[c][0] for c in self.allowed
+                                                          if c in self.fingers}) > 1
         if own:
             self.allowed, self.focus = list(self.order), None
             text = self.own_chunks[self.own_idx]
@@ -652,6 +666,9 @@ class TrainerWindow:
         elif targets:
             text = old_text or self.source.ngram_line(targets, self.allowed)
             info = " · " + " ".join(g for g, _ in targets[:6]) + ("…" if len(targets) > 6 else "")
+        elif alternation:
+            text = old_text or self.source.alternation_line(self.allowed, self.fingers, self.focus)
+            info = f" · нова: «{self.focus}»" if self.focus else " · домашній ряд"
         else:
             weak = [ch for ch, _, _ in trainer.weak_letters(trainer.combined_stats(self.stats, self.imported),
                                                             set(self.allowed), trainer.WEAK_TOP)]
@@ -660,6 +677,10 @@ class TrainerWindow:
             info = f" · нова: «{self.focus}»" if self.focus else " · домашній ряд"
             if self.mode == "ngrams":
                 info += " · важких поєднань з цих літер нема"
+            elif self.mode == "rolls":
+                info += " · перекатів з цих літер нема"
+            elif self.mode == "alternation":
+                info += " · відкриті літери лише на одній руці"
             elif self.mode == "quotes":
                 info += " · цитат, що набираються цією розкладкою, нема"
         self.session = trainer.Session(text)
