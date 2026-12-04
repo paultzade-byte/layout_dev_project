@@ -1,6 +1,6 @@
 """Смоук веб-тренажера в справжньому Chrome (Playwright): CSP, ввід, імпорт посилання, шкідливе
 посилання, «Вставити код», офлайн, «Як є», рамка, keytest, дошка не стрибає під час друку,
-кнопка «10 сл.» (10 → … → 50 → 10), панель графіків, панель «Про тренажер» (ⓘ). Скріни — у теку OUT.
+кнопка «10 сл.» (10 → … → 50 → 10), «Чергування» / «Перекати» (два ряди режимів), панель графіків, панель «Про тренажер» (ⓘ). Скріни — у теку OUT.
 
     .venv/bin/python scripts/web_smoke.py [OUT]      # потрібні playwright і google-chrome
 """
@@ -79,6 +79,18 @@ def board_still(b, cdump, w, h, tag):
     type_line(errors=2, per_char=False)
     type_line(per_char=False)
     pg.click("#wordsBtn"); pg.wait_for_timeout(100)
+    # «Чергування» і «Перекати»: рівні діють, «10 сл.» сховано, дошка не рухається
+    for mode in ("alternation", "rolls"):
+        pg.click(f'[data-mode="{mode}"]'); pg.wait_for_timeout(100)
+        check(pg.is_visible("#levelRow") and pg.is_hidden("#wordsBtn") and pg.is_hidden("#lookRow"),
+              f"{tag} {mode}: level row, no word-count button, no caps/punct")
+        if mode == "rolls":
+            check(pg.inner_text("#source").startswith("Перекати:"), f"{tag} rolls: pairs shown ({pg.inner_text('#source')})")
+        rebase(f"{tag} {mode}")
+        type_line(); type_line(errors=2, per_char=False)
+        pg.click("#lvlUp"); look("level up")
+        type_line(errors=1, per_char=False)
+        pg.click("#lvlDown"); look("level down")
     # «Класика»: найдовша й найкоротша цитата через пошук (список результатів — дія користувача, не друк)
     pg.click('[data-mode="classic"]'); pg.wait_for_timeout(100)
     rebase(f"{tag} classic")
@@ -144,6 +156,11 @@ def devices_fit(b, cdump):
             right = pg.eval_on_selector_all("header button, nav.modes button",
                                             "els=>Math.max(...els.filter(e=>e.offsetParent).map(e=>e.getBoundingClientRect().right))")
             check(right <= w + 0.5, f"header and modes inside screen: {tag} ({right:.0f})")
+            rows = pg.eval_on_selector_all("nav.modes button", "els=>els.map(e=>[e.dataset.mode,"
+                                            "Math.round(e.getBoundingClientRect().top),e.scrollWidth<=e.clientWidth+1])")
+            tops = {m: t for m, t, _ in rows}
+            check(tops["words"] == tops["classic"] == tops["own"] < tops["alternation"] == tops["rolls"]
+                  and all(fit for _, _, fit in rows), f"modes in two rows, labels not clipped: {tag} ({rows})")
             mids = pg.eval_on_selector_all("header.bar > *", "els=>els.map(e=>{const r=e.getBoundingClientRect();return (r.top+r.bottom)/2})")
             check(max(mids) - min(mids) <= 2 and pg.evaluate("document.querySelector('header.bar h1').scrollWidth <= "
                                                       "document.querySelector('header.bar h1').clientWidth + 1"),
@@ -212,7 +229,7 @@ try:
     txt = page.text_content("#about")
     check("PolyForm Noncommercial 1.0.0" in txt and "Copyright 2026 Pavlo Diedik <paultzade@gmail.com>" in txt and "Офіційні версії" in txt and "Перевірка клавіатури" in txt,
           "about: license, required notice, keytest link")
-    check(page.eval_on_selector_all("#about a[target=_blank]", "e=>e.length") == 6, "about: notice + 4 docs + repo links")
+    check(page.eval_on_selector_all("#about a[target=_blank]", "e=>e.length") == 7, "about: notice + 4 docs + official builds + repo links")
     check(page.evaluate("document.documentElement.scrollWidth") <= 390, "about fits phone width")
     check(page.eval_on_selector_all("#settings .about", "e=>e.length") == 0, "about text moved out of settings")
     page.screenshot(path=str(SCR/"phone_about.png"), full_page=True)

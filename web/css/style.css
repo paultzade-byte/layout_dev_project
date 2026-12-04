@@ -82,7 +82,10 @@ body.typing #msg { top: max(8px, env(safe-area-inset-top)); bottom: auto; }
 .banner .offer { flex-basis: 100%; margin-top: 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.modes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 8px; }
+/* два ряди: Слова · Класика · Свій текст, під ними Чергування · Перекати (по половині ширини) */
+.modes button { grid-column: span 2; }
+.modes button[data-mode="alternation"], .modes button[data-mode="rolls"] { grid-column: span 3; }
 /* режими, рівень і стрілки — нижчі за звичайні кнопки (прохання автора 2026-11-30) */
 .modes button, #levelRow .level button, .nav button, .size button, .words-btn { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
 .modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }

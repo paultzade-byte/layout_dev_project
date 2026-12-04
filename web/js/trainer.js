@@ -2,7 +2,7 @@
 // генератор рядків (слова з цитат + псевдослова за біграмами), сесія, статистика.
 
 import { ALPHABET, WORD_PUNCT } from "./text.js";
-import { keysOf, isHomeKey } from "./codec.js";
+import { keysOf, isHomeKey, fingerOf } from "./codec.js";
 
 export const STEP = 2;
 export const LINE_CHARS = 55;
@@ -24,7 +24,7 @@ export const WORD_COUNTS = [10, 20, 30, 40, 50];
 export const DEFAULT_WORDS = 10;
 // історія прогонів (графік «Усі прогони»): записів на розкладку в localStorage
 export const HISTORY_MAX = 300;
-export const HISTORY_MODES = ["words", "classic", "own"];
+export const HISTORY_MODES = ["words", "alternation", "rolls", "classic", "own"];
 const MAX_CPM = 3000;
 export const CURVE_MAX = 60;   // точок кривої «Останнього прогону» в записі
 export const LAST_RUN_EMPTY = "Допиши рядок — тут буде, як мінялась швидкість від слова до слова.";
@@ -98,11 +98,12 @@ export class WordSource {
     return out;
   }
 
-  pseudoWord(allowed, focus = null) {
+  // start — готовий початок (пара «Перекатів»)
+  pseudoWord(allowed, focus = null, start = "") {
     const letters = [...allowed].filter((c) => c !== "'" && !WORD_PUNCT.includes(c)).sort();
     if (!letters.length) return "";
-    const length = randint(this.rng, 3, 7);
-    let word = focus && letters.includes(focus) && this.rng() < 0.5 ? focus : null;
+    const length = Math.max(randint(this.rng, 3, 7), start.length + 1);
+    let word = start || (focus && letters.includes(focus) && this.rng() < 0.5 ? focus : null);
     if (word === null) word = choices(this.rng, letters, letters.map((c) => (this.bigrams[" " + c] || 0) + 1));
     while (word.length < length) {
       const last = word[word.length - 1];
@@ -142,6 +143,132 @@ export class WordSource {
     }
     return out.join(" ");
   }
+
+  // Псевдослово 3–7 літер, кожна наступна — на іншій руці; усі відкриті на одній руці — як pseudoWord
+  alternatingWord(allowed, fingers, focus = null) {
+    const letters = [...allowed].filter((c) => c !== "'" && !WORD_PUNCT.includes(c) && fingers.has(c)).sort();
+    if (new Set(letters.map((c) => fingers.get(c)[0])).size < 2) return this.pseudoWord(allowed, focus);
+    const length = randint(this.rng, 3, 7);
+    let word = focus && letters.includes(focus) && this.rng() < 0.5 ? focus
+      : choices(this.rng, letters, letters.map((c) => (this.bigrams[" " + c] || 0) + 1));
+    while (word.length < length) {
+      const last = word[word.length - 1];
+      const other = letters.filter((c) => fingers.get(c)[0] !== fingers.get(last)[0]);
+      word += choices(this.rng, other, other.map((c) => (this.bigrams[last + c] || 0) + 1));
+    }
+    return word;
+  }
+
+  // «Чергування»: справжні слова з чергуванням рук (частіші — частіше, з новою літерою — ×FOCUS_WEIGHT),
+  // поки таких мало — і псевдослова зі строгим чергуванням. Дзеркало WordSource.alternation_line.
+  alternationLine(allowedList, fingers, focus = null, chars = LINE_CHARS) {
+    const allowed = new Set(allowedList);
+    const real = alternationWords(this.words, fingers, allowed)
+      .map(([w, n]) => [w, Math.sqrt(n) * (focus && w.includes(focus) ? FOCUS_WEIGHT : 1)]);
+    const out = [];
+    let length = 0;
+    let last = null;
+    let guard = 0;
+    while (length < chars && guard++ < 1000) {
+      const w = real.length && (real.length >= MIN_REAL_WORDS || this.rng() < 0.3)
+        ? choices(this.rng, real.map((x) => x[0]), real.map((x) => x[1]))
+        : this.alternatingWord(allowed, fingers, focus);
+      if (!w) break;
+      if (w === last && real.length > 1) continue;
+      last = w;
+      out.push(w);
+      length += w.length + 1;
+    }
+    return out.join(" ");
+  }
+
+  // «Перекати»: на кожну вибрану (за вагою) пару — 2–3 слова поспіль, у яких вона є
+  // (з цитат; нема — псевдослово, що з неї починається). Дзеркало WordSource.ngram_line.
+  ngramLine(targets, allowedList, chars = LINE_CHARS) {
+    const allowed = new Set(allowedList);
+    const real = this.real(allowed);
+    const byTarget = new Map(targets.map(([t]) => [t, real.filter(([w]) => w.includes(t))]));
+    const out = [];
+    let length = 0;
+    let last = null;
+    let guard = 0;
+    while (length < chars && targets.length && guard++ < 1000) {
+      const t = choices(this.rng, targets.map((x) => x[0]), targets.map((x) => x[1]));
+      if (t === last && targets.length > 1) continue;
+      last = t;
+      const words = byTarget.get(t);
+      for (let i = randint(this.rng, REPEAT[0], REPEAT[1]); i > 0; i--) {
+        const w = words.length && this.rng() < 0.8
+          ? choices(this.rng, words.map((x) => x[0]), words.map((x) => Math.sqrt(x[1])))
+          : this.pseudoWord(allowed, null, t);
+        out.push(w);
+        length += w.length + 1;
+      }
+    }
+    return out.join(" ");
+  }
+}
+
+// ---------------------------------------------------------------- «Чергування» і «Перекати»
+export const ALT_MIN_SHARE = 0.75;   // частка пар різними руками
+export const ALT_MIN_LEN = 3;
+export const ROLL_TOP = 12;
+const REPEAT = [2, 3];
+
+// літера -> [рука, палець 1..4]; AltGr-літера — як її базова клавіша. Дзеркало trainer.key_fingers
+export function keyFingers(payload) {
+  const out = new Map();
+  keysOf(payload).forEach((key, i) => {
+    const ch = payload.b[i];
+    const f = fingerOf(key);
+    if (f && (IN_ALPHABET.has(ch) || WORD_PUNCT.includes(ch))) out.set(ch, f);
+  });
+  for (const [base, ch] of Object.entries(payload.g || {})) {
+    if (IN_ALPHABET.has(ch) && !out.has(ch) && out.has(base)) out.set(ch, out.get(base));
+  }
+  return out;
+}
+
+export function isAlternation(pair, fingers) {
+  const a = fingers.get(pair[0]);
+  const b = fingers.get(pair[1]);
+  return Boolean(a && b) && a[0] !== b[0];
+}
+
+// перекат: одна рука, сусідні пальці (в обидва боки)
+export function isRoll(pair, fingers) {
+  const a = fingers.get(pair[0]);
+  const b = fingers.get(pair[1]);
+  return Boolean(a && b) && a[0] === b[0] && Math.abs(a[1] - b[1]) === 1;
+}
+
+export function alternationShare(word, fingers) {
+  const n = word.length - 1;
+  if (n < 1) return 0;
+  let k = 0;
+  for (let i = 0; i < n; i++) if (isAlternation(word.slice(i, i + 2), fingers)) k += 1;
+  return k / n;
+}
+
+export function alternationWords(words, fingers, allowedList) {
+  const allowed = new Set(allowedList);
+  const out = [];
+  for (const [w, n] of words) {
+    if (w.length >= ALT_MIN_LEN && [...w].every((c) => allowed.has(c))
+      && alternationShare(w, fingers) >= ALT_MIN_SHARE) out.push([w, n]);
+  }
+  return out;
+}
+
+// найчастіші в корпусі пари-перекати з відкритих літер: [[пара, вага]], ваги в сумі 1
+export function rollTargets(bigrams, fingers, allowedList, top = ROLL_TOP) {
+  const allowed = new Set([...allowedList].filter((c) => c !== "'" && !WORD_PUNCT.includes(c)));
+  const rolls = Object.entries(bigrams)
+    .filter(([p]) => p.length === 2 && allowed.has(p[0]) && allowed.has(p[1]) && isRoll(p, fingers))
+    .sort((a, b) => b[1] - a[1]).slice(0, top);
+  const weights = rolls.map(([, n]) => Math.sqrt(n));
+  const total = weights.reduce((a, b) => a + b, 0) || 1;
+  return rolls.map(([p], i) => [p, weights[i] / total]);
 }
 
 // ---------------------------------------------------------------- сесія

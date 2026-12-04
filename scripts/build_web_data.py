@@ -64,6 +64,42 @@ def corpus() -> dict:
     return {"unigrams": uni, "bigrams": bi}
 
 
+def fingers() -> dict:
+    """{геометрія: {клавіша: [рука, палець 1..4]}} — для fingerOf у web/js/codec.js."""
+    out = {}
+    for name in (GEOMETRY, CORNE):
+        out[name] = {}
+        for p in geometry_config(name)["positions"]:
+            if p.get("role") == "mod":
+                continue
+            key = p.get("key") or f"P{p['id']}"
+            out[name][key] = [p["hand"], trainer._FINGER_NO[p["finger"].split("_", 1)[1]]]
+    return out
+
+
+def alt_rolls(payload: dict, all_quotes: list[dict]) -> list[dict]:
+    """«Чергування» / «Перекати» на рівні 0 і з усіма літерами — для обох типових розкладок."""
+    stats = json.loads((CONFIG_DIR / "statistic.json").read_text(encoding="utf-8"))
+    words = trainer.quote_words(all_quotes)
+    out = []
+    for p, name in ((payload, GEOMETRY), (corne_payload(), CORNE)):
+        geometry = geometry_config(name)
+        if name == CORNE:
+            chars = {k.position_id: k.char for k in start_layout(CORNE).keys}
+        else:
+            chars = {q["id"]: p["b"][codec.KEYS.index(q["key"])] for q in geometry["positions"] if q.get("key")}
+        geometry = {**geometry, "altgr": p.get("g", {})} if name == GEOMETRY else geometry
+        fing = trainer.key_fingers(chars, geometry)
+        order = trainer.make_order(chars, geometry, stats["unigrams"])
+        for level in (0, trainer.level_count(order) - 1):
+            allowed = trainer.letters_at(order, level)
+            out.append({"k": name, "level": level,
+                        "fingers": {c: list(f) for c, f in sorted(fing.items())},
+                        "alternation": sorted(w for w, _ in trainer.alternation_words(words, fing, allowed)),
+                        "rolls": [g for g, _ in trainer.roll_targets(stats["bigrams"], fing, allowed)]})
+    return out
+
+
 def quotes() -> list[dict]:
     return [{"author": q["author"], "work": q["work"], "text": q["text"], "source": q.get("source", "")}
             for q in trainer.load_quotes()]
@@ -176,6 +212,8 @@ def vectors(payload: dict, all_quotes: list[dict]) -> dict:
         raise SystemExit(f"поганий вектор статистики пройшов у Python: {item['why']}")
     grid, thumbs = corne_grid()
     return {
+        "fingers": fingers(),
+        "alt_rolls": alt_rolls(payload, all_quotes),
         "stats_good": [{"payload": p, "code": codec.encode_stats(p)} for p in stats_good],
         "stats_bad": stats_bad,
         "keys": codec.KEYS,

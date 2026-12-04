@@ -12,6 +12,7 @@ import {
   WordSource, Session, makeOrder, levelCount, lettersAt, weakLetters, shouldLevelUp,
   mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP, WORD_COUNTS, DEFAULT_WORDS, nextWordCount,
   speedCurve, cleanHistory, historyRecord, nextRunIndex, lastRunCaption, allRunsCaption, HISTORY_MAX,
+  keyFingers, rollTargets, seeded,
 } from "./trainer.js";
 import { drawChart } from "./charts.js";
 import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
@@ -19,7 +20,10 @@ import { startLayout, ownHash } from "./start.js";
 import { fillAbout } from "./about.js";
 
 const $ = (id) => document.getElementById(id);
-const MODES = ["words", "classic", "own"];
+const MODES = ["words", "alternation", "rolls", "classic", "own"];
+// згенеровані рядки з рівнями (відкриті літери); «Великі» / «Розділові» не діють
+const LEVELED = ["words", "alternation", "rolls"];
+const isLeveled = (m) => LEVELED.includes(m);
 const INPUTS = ["translate", "asis"];
 const SIZES = [18, 20, 22, 24, 27, 30, 34, 38];
 const MAX_OWN = 150_000;      // символів свого тексту, що зберігаємо
@@ -32,6 +36,7 @@ const S = {
   source: "default",      // default | saved | test
   code: "",               // код активної розкладки
   order: null,
+  fingers: new Map(),
   translator: null,
   levels: null,           // keymap
   stats: {},
@@ -87,6 +92,7 @@ function setLayout(payload, source) {
   S.source = source;
   S.code = encode(payload);
   S.order = makeOrder(payload, S.data.corpus.unigrams);
+  S.fingers = keyFingers(payload);     // «Чергування» / «Перекати»
   S.translator = isCorne(payload) ? null : new Translator(payload);
   S.levels = keymap(payload);
   S.stats = cleanStats(store.load(`stats.${layoutId(payload)}`, {}));
@@ -331,6 +337,22 @@ function lineForWords() {
   return S.ws.line(letters, focus, LINE_CHARS, weak, S.settings.words);
 }
 
+// рядок згенерованого режиму на рівні lv (ws — інший генератор для зразків висоти)
+function lineFor(mode, lv = S.settings.level, ws = S.ws) {
+  const letters = lettersAt(S.order, lv);
+  const focus = lv > 0 ? letters[letters.length - 1] : null;
+  if (mode === "alternation") return ws.alternationLine(letters, S.fingers, focus);
+  if (mode === "rolls") return ws.ngramLine(rollTargets(S.data.corpus.bigrams || {}, S.fingers, letters), letters);
+  return ws.line(letters, focus, LINE_CHARS, [], S.settings.words);
+}
+
+// підпис над текстом «Перекатів»: які пари тренуються
+function rollsCaption() {
+  const pairs = rollTargets(S.data.corpus.bigrams || {}, S.fingers, lettersAt(S.order, S.settings.level)).map((x) => x[0]);
+  if (!pairs.length) return "Перекатів з цих літер нема — відкрий більше літер (+).";
+  return `Перекати: ${pairs.slice(0, 6).join(" ")}${pairs.length > 6 ? "…" : ""}`;
+}
+
 function pickNextQuote() {
   return pickQuote(quotePool(), (q) => quoteText(q.text), allLetters(), Math.random, S.quote);
 }
@@ -340,8 +362,11 @@ function newLine(fresh = false, nav = null) {
   const m = S.settings.mode;
   let text = "";
   $("source").textContent = "";
-  if (m === "words") {
-    text = nav === "restart" && S.session ? S.session.text.join("") : lineForWords();
+  if (isLeveled(m)) {
+    const same = nav === "restart" && S.session;
+    text = same ? S.session.text.join("") : m === "words" ? lineForWords() : lineFor(m);
+    if (m === "rolls") $("source").textContent = rollsCaption();
+    else if (m === "alternation" && !text) $("source").textContent = "Відкриті літери лише на одній руці.";
   } else if (m === "classic") {
     if (nav === "prev" && S.hIdx > 0) S.hIdx -= 1;
     else if (nav === "next" || fresh || S.hIdx < 0) {
@@ -383,7 +408,7 @@ function newLine(fresh = false, nav = null) {
 
 function updateNav() {
   const m = S.settings.mode;
-  $("prev").disabled = m === "words" || (m === "classic" ? S.hIdx <= 0 : S.cIdx <= 0);
+  $("prev").disabled = isLeveled(m) || (m === "classic" ? S.hIdx <= 0 : S.cIdx <= 0);
 }
 
 const now = () => performance.now() / 1000;
@@ -395,7 +420,7 @@ function typeChar(ch) {
   S.justDone = false;
   // пробіл після останнього слова попереднього рядка: без помилки і без старту таймера
   if (justDone && ch === " " && s.pos === 0 && s.errors === 0 && s.text[0] !== " ") return;
-  s.type(fit(ch, S.settings.mode !== "words" && S.settings.caps), now());
+  s.type(fit(ch, !isLeveled(S.settings.mode) && S.settings.caps), now());
   renderText();
   renderBoardHighlight();
   renderMeta();
@@ -417,7 +442,7 @@ function finishLine() {
   if (S.runs.length > HISTORY_MAX) S.runs = S.runs.slice(-HISTORY_MAX);
   store.save(historyKey(), S.runs);
   if (!$("charts").hidden) renderCharts();
-  if (S.settings.mode === "words") {
+  if (isLeveled(S.settings.mode)) {
     S.levelLines.push([s.cpm(now()), s.accuracy()]);
     if (S.settings.autoLevel && shouldLevelUp(S.levelLines) && S.settings.level < levelCount(S.order) - 1) {
       S.settings.level += 1;
@@ -427,7 +452,7 @@ function finishLine() {
     }
   }
   if (S.settings.mode === "own") store.save("ownIdx", S.cIdx + 1);
-  setTimeout(() => newLine(false, S.settings.mode === "words" ? null : "next"), 350);
+  setTimeout(() => newLine(false, isLeveled(S.settings.mode) ? null : "next"), 350);
 }
 
 // ---------------------------------------------------------------- рендер
@@ -464,7 +489,8 @@ function renderText() {
 const MAX_TEXT_LINES = 6;
 const WORDS_TEXT_LINES = 3;   // «Слова» по 10 слів: рядки короткі й випадкові — вікно менше
 // 20–50 слів — довгий текст, як цитата: до MAX_TEXT_LINES (fitScreen зменшить на низькому екрані)
-const maxTextLines = () => (S.settings.mode === "words" && S.settings.words <= DEFAULT_WORDS ? WORDS_TEXT_LINES : MAX_TEXT_LINES);
+const maxTextLines = () => (S.settings.mode === "words" && S.settings.words > DEFAULT_WORDS || !isLeveled(S.settings.mode)
+  ? MAX_TEXT_LINES : WORDS_TEXT_LINES);   // «Чергування» / «Перекати» — короткі рядки, як «Слова» по 10
 const MIN_TEXT_LINES = 3;
 let textLines = MAX_TEXT_LINES;   // менше — коли екран низький (fitScreen)
 const reserve = { key: "", stageKey: "", text: 0, source: 0, line: 0, cap: 0, chunks: null, chunksGen: 0 };
@@ -490,10 +516,9 @@ function measure(cls, fontSize, width, texts) {
 
 function wordSamples() {
   const out = [];
+  const ws = new WordSource(S.ws.words, S.ws.bigrams, seeded(S.settings.level + 1));   // зразки не чіпають вправи
   for (const lv of new Set([S.settings.level, levelCount(S.order) - 1])) {
-    const letters = lettersAt(S.order, lv);
-    const focus = lv > 0 ? letters[letters.length - 1] : null;
-    for (let i = 0; i < 30; i++) out.push(S.ws.line(letters, focus, LINE_CHARS, [], S.settings.words));
+    for (let i = 0; i < 30; i++) out.push(lineFor(S.settings.mode, lv, ws));
   }
   return out;
 }
@@ -505,7 +530,7 @@ function stageTexts() {
     const n = S.chunks.length;
     return { texts: [...S.chunks].sort((a, b) => b.length - a.length).slice(0, 40), sources: [`Уривок ${n} з ${n}`] };
   }
-  return { texts: wordSamples(), sources: [""] };
+  return { texts: wordSamples(), sources: [m === "rolls" ? rollsCaption() : ""] };
 }
 
 // text — щойно вибраний текст: якщо він вищий за резерв, резерв підростає (до textLines рядків)
@@ -630,13 +655,14 @@ function renderMeta() {
   $("err").textContent = String(errors);
   $("lastNote").classList.toggle("off", !last);
   const m = S.settings.mode;
-  $("levelRow").hidden = m !== "words";
+  $("levelRow").hidden = !isLeveled(m);
+  $("wordsBtn").hidden = m !== "words";
   $("classicRow").hidden = m !== "classic";
   $("ownRow").hidden = m !== "own";
-  $("lookRow").hidden = m === "words";
+  $("lookRow").hidden = isLeveled(m);
   placeSize(m);
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
-  if (m === "words") {
+  if (isLeveled(m)) {
     const letters = lettersAt(S.order, S.settings.level);
     $("lvlText").textContent = `${S.settings.level + 1} / ${levelCount(S.order)}`;
     syncWords();
@@ -1140,7 +1166,7 @@ function changeSize(d) {
 // − A + стоїть праворуч від рівня («Слова») або від «Великі / Розділові» (цитати, свій текст)
 function placeSize(mode) {
   const box = $("sizeBox");
-  if (mode === "words") {
+  if (isLeveled(mode)) {
     if (box.parentElement !== $("levelRow")) $("levelRow").insertBefore(box, $("letters"));
   } else if (box.parentElement !== $("lookRow")) {
     $("lookRow").appendChild(box);
