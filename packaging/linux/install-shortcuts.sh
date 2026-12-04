@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ярлики оптимізатора і статистики в меню застосунків Linux (freedesktop .desktop).
+# Ярлики оптимізатора, статистики і «Живого друку» в меню застосунків Linux (freedesktop .desktop).
 #
 #   packaging/linux/install-shortcuts.sh            — створити (меню + робочий стіл, якщо є)
 #   packaging/linux/install-shortcuts.sh --remove   — прибрати
@@ -13,10 +13,10 @@ APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 DESKTOP="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
 PY="$ROOT/.venv/bin/python"
 
-names=(ukr-layout ukr-stats)
-titles=("Оптимізатор розкладки" "Статистика текстів")
-notes=("Оптимізатор української розкладки" "Частоти літер і n-грам ваших текстів")
-scripts=(ukr_layout.py ukr_stats.py)
+names=(ukr-layout ukr-stats ukr-live)
+titles=("Оптимізатор розкладки" "Статистика текстів" "Живий друк")
+notes=("Оптимізатор української розкладки" "Частоти літер і n-грам ваших текстів" "Швидкість друку в реальному часі — лише числа, нічого не зберігає")
+scripts=(ukr_layout.py ukr_stats.py ukr_live.py)
 
 if [[ "${1:-}" == "--remove" ]]; then
     for n in "${names[@]}"; do rm -f "$APPS/$n.desktop" "$DESKTOP/$n.desktop"; done
@@ -47,4 +47,4 @@ EOF
     fi
 done
 update-desktop-database "$APPS" 2>/dev/null || true
-echo "Готово: «${titles[0]}» і «${titles[1]}» — у меню застосунків${DESKTOP:+ і на робочому столі}."
+echo "Готово: «${titles[0]}», «${titles[1]}» і «${titles[2]}» — у меню застосунків${DESKTOP:+ і на робочому столі}."
