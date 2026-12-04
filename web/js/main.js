@@ -170,6 +170,7 @@ function renderCharts() {
 const PANELS = { settings: null, charts: "chartsBtn", about: "aboutBtn" };   // панель -> кнопка з aria-expanded
 const anyPanelOpen = () => Object.keys(PANELS).some((id) => !$(id).hidden);
 
+// лише ховає інші панелі: якщо якась отримає свою дію при закритті — викликати тут її toggle(false)
 function closePanelsExcept(keep) {
   for (const [id, btn] of Object.entries(PANELS)) {
     if (id === keep) continue;
@@ -775,8 +776,8 @@ const isOwnField = (el) => el && el !== sink() && (el.tagName === "INPUT" || el.
 
 function onKeyDown(e) {
   if (isOwnField(e.target)) return;
-  if (!$("charts").hidden && e.key === "Escape" && e.target !== sink()) { toggleCharts(false); e.preventDefault(); return; }
-  if (!$("about").hidden && e.key === "Escape" && e.target !== sink()) { toggleAbout(false); e.preventDefault(); return; }
+  // Esc закриває відкриту панель (⚙ / 📈 / ⓘ), навіть коли фокус лишився в полі друку (iOS: кнопка фокус не бере)
+  if (anyPanelOpen() && e.key === "Escape") { toggleSettings(false); toggleCharts(false); toggleAbout(false); e.preventDefault(); return; }
   if (anyPanelOpen() && e.target !== sink()) return;
   if (e.key === "Escape") { newLine(false, "restart"); e.preventDefault(); return; }
   const k = readKey(e);
