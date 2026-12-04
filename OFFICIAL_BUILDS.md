@@ -1,0 +1,68 @@
+# Офіційні збірки
+
+Ліцензія і авторство (див. [`LICENSE`](LICENSE), [`TERMS.md`](TERMS.md)) стосуються **лише** коду з
+репозиторію <https://github.com/paultzade-byte/layout_dev_project> і збірок, перелічених нижче. Будь-який інший набір файлів —
+інший архів, exe з іншим відбитком, «перепакована» версія — **не є офіційним**, навіть якщо в ньому
+правильно вказано автора.
+
+Як перевірити свій файл:
+
+- Windows (PowerShell): `Get-FileHash ukr-layout-windows.zip` — має збігтися з SHA-256 нижче;
+- Linux / macOS: `sha256sum ukr-layout-windows.zip`;
+- підпис походження (що архів зібрав саме GitHub з цього репо): `gh attestation verify ukr-layout-windows.zip -R paultzade-byte/layout_dev_project`;
+- код з git: коміт тегу має збігатися з колонкою «Коміт».
+
+Цей файл має силу лише в офіційному репозиторії: копія, що лежить поруч зі сторонньою збіркою, нічого
+не доводить. Веб-тренажер офіційний лише за адресою <https://paultzade-byte.github.io/layout_dev_project/>.
+
+Файл генерує `scripts/official_builds.py` з релізів GitHub — руками не редагувати.
+
+## v0.1.0-beta.6 — 2026-12-02
+Коміт: `235c6022d3d7fc619dbd068fb350f2ab53a6b047` · реліз: <https://github.com/paultzade-byte/layout_dev_project/releases/tag/v0.1.0-beta.6>
+
+| Файл | SHA-256 |
+|---|---|
+| `ukr-layout-windows.zip` | `380c314f5b1da95287e5df71e62f4fac8f7d0236fd21416e8de229fdf47c3048` |
+| `ukr-layout.exe` | `6c97fae09b7aded4bf162d2385ac8f1577570c4597b2b6f2435b4380415259f9` |
+| `ukr-stats.exe` | `9e0f4124a77bb365553b0e9a6ae005db9046f0ccdd988947de3265ce44044f2b` |
+
+## v0.1.0-beta.5 — 2026-11-30
+Коміт: `a08e55fe1a59e397b76483239aafe8c1406a3e69` · реліз: <https://github.com/paultzade-byte/layout_dev_project/releases/tag/v0.1.0-beta.5>
+
+| Файл | SHA-256 |
+|---|---|
+| `ukr-layout-windows.zip` | `5e40c14a74de14f9bfaae075cff2fa06e7da3249f1e4c1c68a7e00fc44a3483b` |
+| `ukr-layout.exe` | `f12283064ed19b95dfbbc39b025593c43985a7e37a7dd3f5c7c797e169c6d7dd` |
+| `ukr-stats.exe` | `ca1700b80d812a6636f17370b0b1e935f8628b8d07c0b734b77dfbadf2066ffc` |
+
+## v0.1.0-beta.4 — 2026-11-27
+Коміт: `60797e352f58166509add509366e85a8aea22cbf` · реліз: <https://github.com/paultzade-byte/layout_dev_project/releases/tag/v0.1.0-beta.4>
+
+| Файл | SHA-256 |
+|---|---|
+| `ukr-layout-windows.zip` | `f50e18e1dc934d23ec202d89f76655b6c6d1b3642277e367f96dd7725fb2df33` |
+| `ukr-layout.exe` | `4d58d14aa61673b055ab8ac2612a748fcb7387712d92e6bc416b681525fcb5c9` |
+| `ukr-stats.exe` | `8c163727ec4e123108c36a60a1c41a06ac5abc54a6da781f9850536fb31a6990` |
+
+## v0.1.0-beta.3 — 2026-11-25
+Коміт: `9458b9a5bbe90203aedf0b612fb913ef272af5c8` · реліз: <https://github.com/paultzade-byte/layout_dev_project/releases/tag/v0.1.0-beta.3>
+
+| Файл | SHA-256 |
+|---|---|
+| `ukr-layout-windows.zip` | `fbff1c061b2fcfbe785529042cffb75dc32b4406480ca6e8d6988542fb35b023` |
+| `ukr-layout.exe` | `75fc6196426a59b0dd2e7e2380cac5d9fd2be7d312b5ed21417c6d22c0093fb6` |
+| `ukr-stats.exe` | `82eea56e1dbed76cbe36d00bb9d0d4aad5a78eae25f57462236c69d90f08d9ff` |
+
+## v0.1.0-beta.2 — 2026-11-25
+Коміт: `2534dc40d78cbf8ff34e1aeb310fc305c3ede3bc` · реліз: <https://github.com/paultzade-byte/layout_dev_project/releases/tag/v0.1.0-beta.2>
+
+| Файл | SHA-256 |
+|---|---|
+| `ukr-layout-windows.zip` | `5ba415d505c15aca0890dc73844fd3b7449080e012469384a8edaa51e0ccd0f1` |
+| `ukr-layout.exe` | `930378ed3838f0b6ca3cdce534e910b39edeb7801b561a365814436e92965248` |
+| `ukr-stats.exe` | `403eabc145188400012236f7ffeeb731cb590d619a65d64d22625f513b5a67a9` |
+
+## v0.1.0-beta.1 — 2026-11-24
+Коміт: `3e4a6dbdd52e332e524f8540d5393cf0b670d6a0` · реліз: <https://github.com/paultzade-byte/layout_dev_project/releases/tag/v0.1.0-beta.1>
+
+SHA256SUMS.txt у цьому релізі нема — відбиток архіву див. в описі релізу.
