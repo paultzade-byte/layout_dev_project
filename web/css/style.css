@@ -67,6 +67,8 @@ button.icon { min-width: 40px; padding: 6px; font-size: 20px; line-height: 1; }
   max-width: min(92vw, 560px); padding: 10px 14px; border-radius: var(--radius);
   background: #fff3c4; color: #3d3100; box-shadow: 0 4px 16px rgba(0,0,0,.2); font-size: 15px;
 }
+/* Під час друку внизу iOS показує свою панель (↑ ↓ ✓) — повідомлення вгору, поверх заголовка. */
+body.typing #msg { top: max(8px, env(safe-area-inset-top)); bottom: auto; }
 #msg[data-kind="error"] { background: #ffd9c7; color: #4a1600; }
 
 .banner {
@@ -329,3 +331,9 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
 a.chip { color: var(--accent); text-decoration: none; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
 .offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .offer p { margin: 0; font-weight: 400; }
+
+/* Запуск з головного екрана (PWA): розмиття статус-бара iOS заходить нижче safe-area — опускаємо сторінку. */
+@media (display-mode: standalone) {
+  body { padding-top: calc(env(safe-area-inset-top) + 28px); }
+  body.typing #msg { top: calc(env(safe-area-inset-top) + 28px); }
+}
