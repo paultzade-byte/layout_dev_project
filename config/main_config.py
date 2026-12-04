@@ -29,7 +29,7 @@ MOVES_FILES = {
 }
 # Назви режимів для GUI
 GEOMETRY_TITLES = {
-    "corne_42": "Спліт (Corne)",
+    "corne_42": "Corne",
     "dactyl": "Dactyl",
     "generic_105_alpha": "Звичайна (ANSI)",
 }
