@@ -28,11 +28,9 @@ def test_version_is_semver():
     assert re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", about.VERSION)
 
 
-def test_doc_target_local_or_repo(tmp_path, monkeypatch):
+def test_doc_target_is_repo_page():
     from uiux import about as ui_about
-    assert ui_about.doc_target("LICENSE") == (ROOT / "LICENSE").resolve().as_uri()
-    monkeypatch.setattr(ui_about, "docs_dir", lambda: tmp_path)       # поруч з програмою файлу нема
-    assert ui_about.doc_target("TERMS.md") == about.doc_url("TERMS.md")
+    assert ui_about.doc_target("LICENSE") == about.doc_url("LICENSE")
 
 
 @needs_display
@@ -56,7 +54,7 @@ def test_about_window(program, monkeypatch):
         # посилання на документи: ліцензія — локальний файл з кореня репо
         assert len(w.links) == len(about.DOCS) + 2
         w.links[0].event_generate("<Button-1>")
-        assert opened == [(ROOT / "LICENSE").resolve().as_uri()]
+        assert opened == [about.doc_url("LICENSE")]
         w.win.event_generate("<Escape>")
         root.update()
         assert not w.exists()

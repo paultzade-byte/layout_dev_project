@@ -2,16 +2,15 @@
 
 Тексти й посилання — з core/about.py (одне джерело з вебом). Вікно не модальне (автор: інфо
 ніколи не блокує роботу), друге натискання ⓘ лише піднімає вже відкрите. Документи (LICENSE,
-TERMS.md…) відкриваються локальним файлом поруч з програмою, якщо він є (у zip exe лежать
-поруч з ukr-layout.exe; з коду — корінь репо), інакше — сторінкою в репо.
+TERMS.md…) відкриваються сторінкою в репо: локальний LICENSE без розширення і .md Windows
+не відкриває браузером (питає «Чим відкрити?»). Копії все одно лежать у zip поруч з exe — так
+вимагає ліцензія.
 """
 
 from __future__ import annotations
 
-import sys
 import tkinter as tk
 import webbrowser
-from pathlib import Path
 
 from core import about
 from uiux import tooltip
@@ -22,17 +21,9 @@ WRAP = 520          # ширина тексту, px до масштабуван�
 LINK_HOVER = "#a9c1fb"
 
 
-def docs_dir() -> Path:
-    """Де шукати LICENSE / *.md: зібраний exe — тека exe, з коду — корінь репо."""
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parent.parent
-
-
 def doc_target(path: str) -> str:
-    """Що відкривати для документа: локальний файл (file://…), якщо є, інакше сторінка в репо."""
-    local = docs_dir() / path
-    return local.resolve().as_uri() if local.is_file() else about.doc_url(path)
+    """Що відкривати для документа — сторінку в репо (див. докстрінг модуля)."""
+    return about.doc_url(path)
 
 
 def open_url(url: str) -> None:
@@ -96,8 +87,7 @@ class AboutWindow:
         row.pack(fill="x")
         for title, path in about.DOCS.items():
             self._link(row, title, lambda p=path: doc_target(p),
-                       lambda p=path: f"Відкрити {p}" + (" (файл поруч з програмою)."
-                                                         if (docs_dir() / p).is_file() else " у репозиторії."))
+                       f"Відкрити {path} у репозиторії (браузер). Копія файлу є й у теці програми.")
         row = tk.Frame(inner, bg=PANEL)
         row.pack(fill="x", pady=(px(4), 0))
         self._link(row, "Код програми", lambda: about.REPO_URL,
