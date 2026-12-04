@@ -117,6 +117,9 @@
   (і для Corne: код з `k: "corne_42"`, `make_payload(..., geometry_name)`; неповна розкладка — лише статистика),
   вставка коду статистики з телефона. Чужа статистика — окремо (`trainer.save_imported` /
   `load_imported` / `combined_stats`, файл `trainer_stats_imported.json`), заміна за пристроєм, без подвоєння.
+- `core/live_keys.py` + `core/live_stats.py` + `uiux/live_widget.py` (`ukr_live.py`) — віджет «Живий друк» (Linux/X11):
+  читання клавіатур як у keyd (без захоплення), статистика лише в пам'яті. Безпека — тест
+  `tests/test_live_stats.py` забороняє мережу, запис файлів, EVIOCGRAB, uinput; не послаблювати.
 - `config/stats_files.py` — файли статистики для оптимізатора: список у теці статистики,
   `load()`, підписи. GUI: «Статистика: … ▾» біля CPU (вбудована / файли з теки / «Вибрати
   файл…»; лише українська), вибір у settings.json `statistic_file`, `startup_statistic()`.

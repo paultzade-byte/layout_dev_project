@@ -1,4 +1,4 @@
-"""Іконки застосунків: оптимізатор (ukr-layout) і статистика (ukr-stats).
+"""Іконки застосунків: оптимізатор (ukr-layout), статистика (ukr-stats), «Живий друк» (ukr-live).
 
     python scripts/make_icons.py
 
@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from core.models import Finger  # noqa: E402
-from uiux.theme import BG, FINGER_COLORS, KEY_TEXT  # noqa: E402
+from uiux.theme import ACCENT, BG, FINGER_COLORS, KEY_TEXT, TEXT_DIM  # noqa: E402
 
 OUT = ROOT / "packaging" / "icons"
 S = 1024                     # малюємо великим, потім зменшуємо (згладжування)
@@ -72,9 +72,21 @@ def stats() -> Image.Image:
     return img
 
 
+def live() -> Image.Image:
+    """Крива швидкості, що йде вгору, і точка «зараз» — живий друк."""
+    img, draw = _base()
+    for y in (330, 530, 730):                       # тьмяна сітка
+        draw.line((170, y, S - 170, y), fill=TEXT_DIM + "55", width=10)
+    pts = [(170, 760), (300, 640), (420, 690), (550, 500), (680, 560), (810, 330)]
+    draw.line(pts, fill=ACCENT, width=64, joint="curve")
+    x, y = pts[-1]
+    draw.ellipse((x - 70, y - 70, x + 70, y + 70), fill=FINGER_COLORS[Finger.INDEX])
+    return img
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, make in (("ukr-layout", optimizer), ("ukr-stats", stats)):
+    for name, make in (("ukr-layout", optimizer), ("ukr-stats", stats), ("ukr-live", live)):
         img = make().resize((256, 256), Image.LANCZOS)
         img.save(OUT / f"{name}.png")
         img.save(OUT / f"{name}.ico", sizes=ICO_SIZES)
