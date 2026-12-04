@@ -210,7 +210,7 @@ try:
           "about opens and closes settings")
     check(page.text_content("#aboutVersion") == f"Версія {VERSION}", f"about version: {page.text_content('#aboutVersion')!r}")
     txt = page.text_content("#about")
-    check("PolyForm Noncommercial 1.0.0" in txt and "Copyright 2026 paultzade-byte" in txt and "Перевірка клавіатури" in txt,
+    check("PolyForm Noncommercial 1.0.0" in txt and "Copyright 2026 Pavlo Diedik <paultzade@gmail.com>" in txt and "Офіційні версії" in txt and "Перевірка клавіатури" in txt,
           "about: license, required notice, keytest link")
     check(page.eval_on_selector_all("#about a[target=_blank]", "e=>e.length") == 6, "about: notice + 4 docs + repo links")
     check(page.evaluate("document.documentElement.scrollWidth") <= 390, "about fits phone width")
