@@ -41,31 +41,31 @@ def typed(stats, text, t=100.0, step=0.2):
 def test_chars_words_speed():
     s = LiveStats(char_of)
     typed(s, "Привіт як привіт ")
-    assert s.words == {"привіт": 2, "як": 1}
+    assert s.words == 3 and s.mean_word_len() == pytest.approx(14 / 3)
     assert s.chars["п"] == 2 and "П" not in s.chars        # великі — разом з малими
     assert s.typed == 17
     assert s.cpm_session() == pytest.approx(300)            # крок 0,2 с → 300 зн/хв
     assert s.cpm_now() == pytest.approx(300)
-    (_w, n, cpm), = [w for w in s.top_words(5) if w[0] == "привіт"]
-    assert n == 2 and cpm == pytest.approx(300)
+    assert s.cpm_in_words() == pytest.approx(300)
+    assert s.wpm_session() == pytest.approx(3 / (16 * 0.2) * 60)
     ch, n, part, ms = s.top_chars(1)[0]
     assert ms == pytest.approx(200)
 
 
-def test_pause_not_counted_and_punctuation_ends_word():
+def test_pause_not_counted_words_only_by_spaces():
     s = LiveStats(char_of)
     t = typed(s, "як")
     typed(s, "як, так.", t=t + 30)                        # 30 с перерви — не час друку
     assert s.cpm_session() == pytest.approx(300)
-    assert s.words == {"якяк": 1, "так": 1}
+    assert s.words == 1 and s.word_chars == 5            # «якяк,» — слово лише між пробілами; «так.» ще не скінчене
     assert s.chars[","] == 1
 
 
 def test_backspace_and_chords():
     s = LiveStats(char_of)
     typed(s, "якк\b ")
-    assert s.backspaces == 1 and s.words == {"як": 1}
-    assert s.top_words(1)[0][2] is None                    # з виправленням — без швидкості
+    assert s.backspaces == 1 and s.words == 1 and s.word_chars == 2
+    assert s.word_timed == 0                               # з виправленням — без швидкості
     s.key(29, 1, 200.0)                                    # Ctrl+C — скорочення, не друк
     s.key(UA_CODE["с"], 1, 200.1)
     s.key(29, 0, 200.2)
@@ -74,11 +74,30 @@ def test_backspace_and_chords():
     assert s.chars["т"] == 0
 
 
+def test_word_text_is_never_kept():
+    """Слова можуть бути паролями: у пам'яті статистики — лише окремі символи й числа."""
+    s = LiveStats(char_of)
+    typed(s, "Секрет тайна, Секрет ")
+
+    def strings(obj, seen=()):
+        if isinstance(obj, str):
+            yield obj
+        elif isinstance(obj, dict):
+            for k, v in obj.items():
+                yield from strings(k)
+                yield from strings(v)
+        elif isinstance(obj, (list, tuple, set, frozenset)) or type(obj).__name__ == "deque":
+            for v in obj:
+                yield from strings(v)
+    found = [x for x in strings([v for k, v in vars(s).items() if k != "char_of"]) if len(x) > 1]
+    assert found == []
+
+
 def test_reset_forgets_everything():
     s = LiveStats(char_of)
     typed(s, "привіт ")
     s.reset()
-    assert not s.chars and not s.words and s.typed == 0 and s.cpm_session() == 0
+    assert not s.chars and s.words == 0 and s.typed == 0 and s.cpm_session() == 0
 
 
 def test_reader_reads_events_from_any_device(tmp_path, monkeypatch):

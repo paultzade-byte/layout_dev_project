@@ -4,7 +4,8 @@
 
 Читає клавіатури на вході в систему (core/live_keys.py — як keyd), рахує в
 пам'яті (core/live_stats.py) і показує: швидкість зараз / за сесію, ⌫,
-найчастіші символи (частка, середній інтервал) і слова (скільки, зн/хв).
+найчастіші символи (частка, середній інтервал) і слова лише числами
+(скільки, сл/хв, довжина) — текст слів не зберігається й не показується.
 Нічого не зберігає: закрив — забулось. Мережі, сокетів, файлів — нема.
 
 Керування: тягни мишею за будь-яке місце; коліщатко — прозорість;
@@ -23,7 +24,6 @@ from uiux.theme import ACCENT, BG, FONT, PANEL, TEXT, TEXT_DIM, px
 REFRESH_MS = 250
 WIDTH = 300
 TOP_CHARS = 10
-TOP_WORDS = 8
 ALPHA = 0.82
 
 
@@ -112,7 +112,7 @@ class LiveWidget:
         tooltip.add(title, "Лише поки друкуєш: нічого не зберігається\nі нікуди не йде. Тягни — перемістити,\nколіщатко — прозорість.\n\n"
                            "зн/хв — символів за хвилину з пробілами,\nпаузи понад 1,5 с не рахуються;\n"
                            "зараз — останні 40 символів.\n⌫ — частка виправлень.\n"
-                           "Символи: скільки · частка · мс до натискання.\nСлова: скільки · зн/хв (без виправлень).")
+                           "Символи: скільки · частка · мс до натискання.\nСлова — лише числа: слово = між пробілами;\nсамі слова не зберігаються й не показуються.")
         # side=right: справа наліво ✕ ↺ ⏸
         self._button(head, "✕", self.close, "Закрити (статистика зникне)")
         self._button(head, "↺", self.reset, "Забути все й почати заново")
@@ -190,14 +190,15 @@ class LiveWidget:
         with self.lock:
             s = self.stats
             snap = (round(s.cpm_now()), round(s.cpm_session()), s.typed, s.backspaces,
-                    s.correction_share(), s.top_chars(TOP_CHARS), s.top_words(TOP_WORDS),
-                    len(s.words) and sum(s.words.values()), self.reader.paused.is_set())
+                    s.correction_share(), s.top_chars(TOP_CHARS), s.words,
+                    round(s.wpm_session(), 1), round(s.mean_word_len(), 1), round(s.cpm_in_words()),
+                    self.reader.paused.is_set())
         if snap != self._shown:
             self._shown = snap
             self._draw(*snap)
         self.root.after(REFRESH_MS, self._tick)
 
-    def _draw(self, now, session, typed, bs, share, chars, words, n_words, paused):
+    def _draw(self, now, session, typed, bs, share, chars, n_words, wpm, word_len, cpm_words, paused):
         c, W = self.canvas, px(WIDTH)
         c.delete("all")
         y = px(4)
@@ -231,14 +232,11 @@ class LiveWidget:
             y += px(18)
         y += px(8)
 
-        y = self._section(c, y, "Слова", "скільки · зн/хв")
-        if not words:
-            c.create_text(0, y, text="слово рахується після пробілу", anchor="nw", fill=TEXT_DIM, font=(FONT, 9))
-            y += px(20)
-        for w, n, cpm in words:
-            c.create_text(0, y, text=w, anchor="nw", fill=TEXT, font=(FONT, 10))
-            c.create_text(W, y, anchor="ne", fill=TEXT_DIM, font=(FONT, 9),
-                          text=f"{n} · {cpm:.0f}" if cpm is not None else f"{n} · –")
+        y = self._section(c, y, "Слова", "лише числа")
+        for label, val in (("слів за хвилину", f"{wpm:.1f}"), ("середня довжина", f"{word_len:.1f}"),
+                           ("зн/хв усередині слів", str(cpm_words))):
+            c.create_text(0, y, text=label, anchor="nw", fill=TEXT, font=(FONT, 10))
+            c.create_text(W, y, text=val if n_words else "–", anchor="ne", fill=TEXT_DIM, font=(FONT, 10))
             y += px(18)
         c.configure(height=y + px(2))
 
