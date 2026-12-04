@@ -130,6 +130,10 @@
   «Про програму»; `uiux/about.py` — вікно ⓘ (не модальне) в оптимізаторі й «Статистиці текстів».
   Ліцензія PolyForm Noncommercial 1.0.0 — `LICENSE` (+ `TERMS.md`, `PRIVACY.md`, `THIRD_PARTY_NOTICES.md`
   у корені; у zip exe — поруч з програмою).
+  Реліз: підняти `VERSION` у `core/about.py` і `web/js/about.js` → тег `v<VERSION>` → після публікації
+  релізу `python scripts/official_builds.py` (переписує `OFFICIAL_BUILDS.md`: коміт + SHA-256 з релізів) і
+  закомітити; `--check` — чи актуальний. Нова програма в наборі — додати в `TERMS.md` §0, `PRIVACY.md`,
+  `core/about.py` `PROGRAMS`.
 - `.ignore*` — локальні файли автора (корпус ~16 ГБ у `.ignore_storage/`,
   нотатки, старі тести). У git не потрапляють.
 

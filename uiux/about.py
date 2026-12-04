@@ -19,6 +19,7 @@ from uiux.widgets import place_over
 
 WRAP = 520          # ширина тексту, px до масштабування
 LINK_HOVER = "#a9c1fb"
+LINKS_PER_ROW = 4
 
 
 def doc_target(path: str) -> str:
@@ -84,17 +85,18 @@ class AboutWindow:
         links.pack(fill="x", pady=(px(14), 0))
         inner = tk.Frame(links, bg=PANEL)
         inner.pack(fill="x", padx=px(12), pady=px(8))
-        row = tk.Frame(inner, bg=PANEL)
-        row.pack(fill="x")
-        for title, path in about.DOCS.items():
-            self._link(row, title, lambda p=path: doc_target(p),
-                       f"Відкрити {path} у репозиторії (браузер). Копія файлу є й у теці програми.")
-        row = tk.Frame(inner, bg=PANEL)
-        row.pack(fill="x", pady=(px(4), 0))
-        self._link(row, "Код програми", lambda: about.REPO_URL,
-                   f"Репозиторій з кодом і новими версіями:\n{about.REPO_URL}")
-        self._link(row, "Текст ліцензії (англ.)", lambda: about.LICENSE_URL,
-                   f"Офіційний текст PolyForm Noncommercial 1.0.0:\n{about.LICENSE_URL}")
+        links = [(title, lambda p=path: doc_target(p),
+                  f"Відкрити {path} у репозиторії (у браузері).")
+                 for title, path in about.DOCS.items()]
+        links += [("Код програми", lambda: about.REPO_URL,
+                   f"Репозиторій з кодом і новими версіями:\n{about.REPO_URL}"),
+                  ("Текст ліцензії (англ.)", lambda: about.LICENSE_URL,
+                   f"Офіційний текст PolyForm Noncommercial 1.0.0:\n{about.LICENSE_URL}")]
+        for i in range(0, len(links), LINKS_PER_ROW):      # рядами: вікно не ширше за текст
+            row = tk.Frame(inner, bg=PANEL)
+            row.pack(fill="x", pady=(px(4) if i else 0, 0))
+            for title, url, tip in links[i:i + LINKS_PER_ROW]:
+                self._link(row, title, url, tip)
 
         place_over(win, root.winfo_toplevel())
         win.deiconify()
