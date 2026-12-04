@@ -120,6 +120,80 @@ def test_reader_reads_events_from_any_device(tmp_path, monkeypatch):
         r.close()
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="читач клавіатур — лише Linux (evdev)")
+def test_pause_really_closes_keyboards(tmp_path, monkeypatch):
+    """⏸ — не «читати й викидати», а закрити всі /dev/input; ▶ — відкрити знову; ✕ — потік завершується."""
+    import queue
+    import threading
+    import time
+    from core import live_keys
+    from uiux.live_widget import Reader
+
+    monkeypatch.setattr(live_keys, "_is_keyboard", lambda fd: True)
+    dev = tmp_path / "event3"
+    os.mkfifo(dev)
+    w = os.open(dev, os.O_RDWR)          # тримає fifo живим; O_RDWR — лише в тесті
+    real = live_keys.KeyReader
+    made = []
+
+    def reader_on_tmp():
+        r = real(str(tmp_path))
+        made.append(r)
+        return r
+
+    class NoX:
+        def __call__(self, code, level):
+            return None
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(live_keys, "KeyReader", reader_on_tmp)
+    monkeypatch.setattr(live_keys, "XkbChars", NoX)
+
+    def open_on_dev():
+        n = 0
+        for fd in os.listdir("/proc/self/fd"):
+            if int(fd) == w:
+                continue
+            try:
+                n += os.readlink(f"/proc/self/fd/{fd}") == str(dev)
+            except OSError:
+                pass
+        return n
+
+    def until(cond):
+        end = time.monotonic() + 5
+        while not cond():
+            assert time.monotonic() < end, "не дочекались"
+            time.sleep(0.02)
+
+    stats = LiveStats(char_of)
+    rd = Reader((threading.Lock(), stats), queue.Queue())
+    rd.start()
+    try:
+        until(lambda: made and made[0].fds)
+        assert open_on_dev() == 1
+        rd.pause()
+        until(lambda: rd.paused_closed)
+        assert open_on_dev() == 0 and not made[0].fds
+        ev = struct.Struct("llHHi")
+        os.write(w, ev.pack(1, 0, 1, 30, 1) + ev.pack(1, 50000, 1, 30, 0))
+        time.sleep(0.3)
+        assert stats.typed == 0 and open_on_dev() == 0
+        rd.resume()
+        until(lambda: made[0].fds)
+        assert open_on_dev() == 1
+        rd.pause()
+        until(lambda: rd.paused_closed)
+        rd.halt()
+        rd.join(5)
+        assert not rd.is_alive() and open_on_dev() == 0
+    finally:
+        rd.halt()
+        os.close(w)
+
+
 SOURCES = ["core/live_keys.py", "core/live_keys_win.py", "core/live_stats.py", "uiux/live_widget.py", "ukr_live.py"]
 FORBIDDEN_IMPORTS = {"socket", "ssl", "http", "urllib", "requests", "asyncio", "xmlrpc", "ftplib",
                      "smtplib", "subprocess", "multiprocessing", "dbus", "pickle", "logging", "shutil"}

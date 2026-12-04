@@ -124,7 +124,7 @@
   вставка коду статистики з телефона. Чужа статистика — окремо (`trainer.save_imported` /
   `load_imported` / `combined_stats`, файл `trainer_stats_imported.json`), заміна за пристроєм, без подвоєння.
 - `core/live_keys.py` + `core/live_stats.py` + `uiux/live_widget.py` (`ukr_live.py`) — віджет «Живий друк» (Linux/X11):
-  читання клавіатур як у keyd (без захоплення), статистика лише в пам'яті. Безпека — тест
+  читання клавіатур як у keyd (без захоплення), статистика лише в пам'яті; ⏸ закриває всі /dev/input (`Reader.pause/resume/halt`). Безпека — тест
   `tests/test_live_stats.py` забороняє мережу, запис файлів, EVIOCGRAB, uinput; не послаблювати.
   Windows (`ukr-live.exe`, третій exe у spec): `core/live_keys_win.py` — Raw Input (`RIDEV_INPUTSINK`, лише
   підписка), скан-коди → evdev, фільтр фантомного LCtrl перед AltGr, символ через `MapVirtualKeyEx`;
