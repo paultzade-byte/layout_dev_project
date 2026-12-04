@@ -128,6 +128,19 @@ def make_button(parent, text, command, small=False, color=None, row=False):
 OTHER_KEYBOARD = "це розкладка для іншої клавіатури"
 
 
+def adapt_layout_data(data, geometry: dict):
+    """Файл іншої геометрії з тими самими id літер (`same_ids_as`, Dactyl <- Corne) —
+    лише його літерні позиції (великі пальці Corne на Dactyl — інші клавіші). Інакше — як є."""
+    other = geometry.get("same_ids_as")
+    if not other or not isinstance(data, list) or not all(isinstance(d, dict) for d in data):
+        return data
+    positions = GEOMETRIES[other]["positions"]
+    if {d.get("position_id") for d in data} != {p["id"] for p in positions}:
+        return data
+    letter_ids = {p["id"] for p in positions if p.get("role") != "mod"}
+    return [d for d in data if d["position_id"] in letter_ids]
+
+
 def layout_data_problem(data, layout) -> str | None:
     """Чи підходить файл розкладки до layout: ті самі позиції (не позиції іншої
     геометрії) й той самий набір літер (інакше — розкладка іншої клавіатури або
@@ -1603,7 +1616,7 @@ class LayoutBuilderApp():
         if not path:
             return
         try:
-            data = self.processor.layout_load(path)
+            data = adapt_layout_data(self.processor.layout_load(path), self.geometry)
             problem = self.layout_file_problem(data)
         except (OSError, ValueError, KeyError, TypeError) as error:
             problem = f"файл не читається як розкладка: {error}"

@@ -164,3 +164,10 @@ def test_dactyl_letters_match_corne():
             assert dactyl[pid][field] == p[field], (pid, field)
     extra = [p for pid, p in dactyl.items() if pid not in corne]
     assert all(p.get("role") == "mod" or p["default"] == "" for p in extra)
+
+
+def test_dactyl_thumbs_are_not_letters():
+    """Підписи великих пальців Dactyl — службові назви (довші за символ), інакше
+    перевірка набору літер (layout_data_problem) рахує їх літерами."""
+    thumbs = [p for p in geometry_config("dactyl")["positions"] if p.get("role") == "mod"]
+    assert len(thumbs) == 12 and all(len(p["default"]) > 1 for p in thumbs)

@@ -34,6 +34,8 @@ HOMING_W, HOMING_H, HOMING_BOTTOM = 14, 3, 5
 # переплутані (WORKLOG «Наступні кроки» 4): 33 — Backspace, 36 — пробіл.
 MOD_LABELS = {
     "corne_42": {"SPA": "⌫", "CE": "␣"},
+    # Dactyl: службові назви довші за 1 символ — щоб не рахувались літерами
+    "dactyl": {"BSPC": "⌫", "SHFT": "⇧", "SPC": "␣"},
     "generic_105_alpha": {"Shft": "⇧ Shift", "SPA": "", "CE": "AltGr", "Enter": "Enter ⏎"},
 }
 
