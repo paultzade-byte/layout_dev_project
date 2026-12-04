@@ -62,7 +62,7 @@ WORD_COUNTS = (10, 20, 30, 40, 50)   # «Слова»: скільки слів �
 DEFAULT_WORDS = 10
 HISTORY_FILE = "trainer_history.json"   # результати дописаних рядків (графік «Усі прогони»)
 HISTORY_MAX = 5000       # записів на геометрію (старіші відкидаються)
-HISTORY_MODES = ("words", "ngrams", "quotes", "own")
+HISTORY_MODES = ("words", "ngrams", "alternation", "rolls", "quotes", "own")
 HISTORY_MAX_CPM = 3000.0
 CURVE_MAX = 60           # точок кривої «Останнього прогону» в записі (слів у рядку ≤ 50)
 LAST_RUN_EMPTY = "Допиши рядок — тут буде, як мінялась швидкість від слова до слова."
@@ -364,6 +364,45 @@ class WordSource:
                 length += len(w) + 1
         return " ".join(out)
 
+    def alternating_word(self, allowed: set[str], fingers: dict, focus: str | None = None) -> str:
+        """Псевдослово 3–7 літер, де кожна наступна — на іншій руці (ланцюжок Маркова
+        за біграмами корпусу); на одній руці всі відкриті літери — як pseudo_word."""
+        letters = sorted(c for c in allowed - {"'"} - set(WORD_PUNCT) if c in fingers)
+        hands = {fingers[c][0] for c in letters}
+        if len(hands) < 2:
+            return self.pseudo_word(allowed, focus)
+        length = self.rng.randint(3, 7)
+        if focus in letters and self.rng.random() < 0.5:
+            word = focus
+        else:
+            word = self.rng.choices(letters, [self.bigrams.get(" " + c, 0) + 1 for c in letters])[0]
+        while len(word) < length:
+            other = [c for c in letters if fingers[c][0] != fingers[word[-1]][0]]
+            word += self.rng.choices(other, [self.bigrams.get(word[-1] + c, 0) + 1 for c in other])[0]
+        return word
+
+    def alternation_line(self, allowed: list[str] | set[str], fingers: dict, focus: str | None = None,
+                         chars: int = LINE_CHARS) -> str:
+        """Рядок для «Чергування»: справжні слова, де руки чергуються (alternation_words;
+        частіші — частіше, з новою літерою — у FOCUS_WEIGHT разів), а поки таких мало —
+        і псевдослова зі строгим чергуванням рук."""
+        allowed = set(allowed)
+        real = [(w, n ** 0.5 * (FOCUS_WEIGHT if focus and focus in w else 1.0))
+                for w, n in alternation_words(self.words, fingers, allowed)]
+        population, cum = [w for w, _ in real], list(accumulate(n for _, n in real))
+        out, length, last = [], 0, None
+        while length < chars:
+            if real and (len(real) >= MIN_REAL_WORDS or self.rng.random() < 0.3):
+                w = self.rng.choices(population, cum_weights=cum)[0]
+            else:
+                w = self.alternating_word(allowed, fingers, focus)
+            if w == last and len(real) > 1:
+                continue
+            last = w
+            out.append(w)
+            length += len(w) + 1
+        return " ".join(out)
+
 
 def hard_targets(penalties: list[tuple[str, float]], allowed, top: int = HARD_TOP) -> list[tuple[str, float]]:
     """Найважчі поєднання з відкритих літер: [(n-грама, вага)], ваги в сумі 1.
@@ -377,6 +416,70 @@ def hard_targets(penalties: list[tuple[str, float]], allowed, top: int = HARD_TO
     weights = [v ** 0.5 for _, v in chosen]
     total = sum(weights) or 1.0
     return [(g, w / total) for (g, _), w in zip(chosen, weights)]
+
+
+# ----------------------------------------------------------------------
+# «Чергування» і «Перекати»: пари за руками й пальцями цієї розкладки
+# ----------------------------------------------------------------------
+_FINGER_NO = {"pinky": 1, "ring": 2, "middle": 3, "index": 4}   # як core.models.Finger (великий — ні)
+ALT_MIN_SHARE = 0.75     # «Чергування»: слово, у якому стільки пар — різними руками
+ALT_MIN_LEN = 3          # ... і щонайменше стільки літер (у «на», «та» — лише одна пара)
+ROLL_TOP = HARD_TOP      # «Перекати»: скільки найчастіших пар-перекатів тренувати
+
+
+def key_fingers(chars: dict[int, str], geometry: dict) -> dict[str, tuple[str, int]]:
+    """{літера: (рука 'L'/'R', палець 1..4)} для літер і , . на дошці; великий палець — ні.
+    AltGr-символ (' ї ґ) — як його базова клавіша (AltGr тримає інша рука, рух — цієї)."""
+    pos = {p["id"]: p for p in geometry["positions"]}
+    out = {}
+    for pid, ch in chars.items():
+        p = pos.get(pid)
+        if p is None or not (ch in ALPHABET or ch in WORD_PUNCT):
+            continue
+        finger = _FINGER_NO.get(str(p.get("finger", "")).split("_", 1)[-1])
+        if finger and p.get("hand") in ("L", "R"):
+            out[ch] = (p["hand"], finger)
+    from core.layout_codec import altgr_map
+    for base, ch in altgr_map(chars, geometry).items():
+        if ch in ALPHABET and ch not in out and base in out:
+            out[ch] = out[base]
+    return out
+
+
+def is_alternation(pair: str, fingers: dict) -> bool:
+    """Дві літери — різними руками."""
+    a, b = fingers.get(pair[0]), fingers.get(pair[1])
+    return bool(a and b) and a[0] != b[0]
+
+
+def is_roll(pair: str, fingers: dict) -> bool:
+    """Перекат: одна рука, сусідні пальці (в обидва боки) — як «перекати сусідніми» в метриках."""
+    a, b = fingers.get(pair[0]), fingers.get(pair[1])
+    return bool(a and b) and a[0] == b[0] and abs(a[1] - b[1]) == 1
+
+
+def alternation_share(word: str, fingers: dict) -> float:
+    """Частка пар слова, що набираються різними руками (0 — для слова з однієї літери)."""
+    pairs = [word[i:i + 2] for i in range(len(word) - 1)]
+    return sum(is_alternation(p, fingers) for p in pairs) / len(pairs) if pairs else 0.0
+
+
+def alternation_words(words: Counter, fingers: dict, allowed) -> list[tuple[str, int]]:
+    """Слова з відкритих літер, де руки чергуються на ≥ ALT_MIN_SHARE пар."""
+    allowed = set(allowed)
+    return [(w, n) for w, n in words.items()
+            if len(w) >= ALT_MIN_LEN and set(w) <= allowed and alternation_share(w, fingers) >= ALT_MIN_SHARE]
+
+
+def roll_targets(bigrams: dict, fingers: dict, allowed, top: int = ROLL_TOP) -> list[tuple[str, float]]:
+    """Найчастіші в корпусі пари-перекати з відкритих літер: [(пара, вага)], ваги в сумі 1
+    (корінь з частоти — щоб «ст» не з'їдало весь рядок)."""
+    allowed = set(allowed) - {"'"} - set(WORD_PUNCT)
+    rolls = sorted(((p, n) for p, n in bigrams.items()
+                    if len(p) == 2 and set(p) <= allowed and is_roll(p, fingers)), key=lambda x: -x[1])[:top]
+    weights = [n ** 0.5 for _, n in rolls]
+    total = sum(weights) or 1.0
+    return [(p, w / total) for (p, _), w in zip(rolls, weights)]
 
 
 # ----------------------------------------------------------------------
