@@ -58,4 +58,5 @@
 
 ## Питання
 
-Пишіть у [Issues репозиторію](https://github.com/paultzade-byte/layout_dev_project/issues).
+Автор — Pavlo Diedik. Пишіть на <paultzade@gmail.com> або в
+[Issues репозиторію](https://github.com/paultzade-byte/layout_dev_project/issues).

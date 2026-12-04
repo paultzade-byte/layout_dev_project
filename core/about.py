@@ -13,7 +13,9 @@ LICENSE_NAME = "PolyForm Noncommercial 1.0.0"
 LICENSE_URL = "https://polyformproject.org/licenses/noncommercial/1.0.0"
 # рядок «Required Notice» з LICENSE — його мусить зберігати кожна копія (умова ліцензії);
 # дослівно й у web/index.html (тест tests/test_web_version.py)
-REQUIRED_NOTICE = f"Copyright 2026 paultzade-byte ({REPO_URL})"
+AUTHOR = "Pavlo Diedik"
+EMAIL = "paultzade@gmail.com"
+REQUIRED_NOTICE = f"Copyright 2026 {AUTHOR} <{EMAIL}> ({REPO_URL})"
 
 DOCS = {   # підпис -> файл у репо (у zip exe лежать поруч з програмою)
     "Ліцензія": "LICENSE",

@@ -1,4 +1,5 @@
 """Версія веб-тренажера (web/js/about.js) == core/about.py VERSION; у index.html є ⓘ і панель."""
+import html as htmllib
 import re
 from pathlib import Path
 
@@ -23,5 +24,5 @@ def test_index_has_about_panel():
 def test_index_has_required_notice():
     """Рядок «Required Notice» з LICENSE (умова ліцензії) — у панелі ⓘ дослівно (теги прибрано)."""
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", html))
+    text = re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", "", html)))
     assert REQUIRED_NOTICE in text

@@ -24,7 +24,7 @@
 
 - **зберігати згадку про джерело.** Кожна копія, повна чи часткова, змінена
   чи ні, повинна містити текст ліцензії (або посилання на неї) і рядок
-  `Required Notice: Copyright 2026 paultzade-byte (https://github.com/paultzade-byte/layout_dev_project)`;
+  `Required Notice: Copyright 2026 Pavlo Diedik <paultzade@gmail.com> (https://github.com/paultzade-byte/layout_dev_project)`;
 - не видавати чужу роботу за свою. Якщо ви зробили свою версію, чесно
   вкажіть, на чому вона заснована.
 
@@ -35,8 +35,8 @@
 - використовувати програми в комерційній діяльності, де вони приносять
   прибуток.
 
-Потрібна комерційна ліцензія? Напишіть у
-[Issues репозиторію](https://github.com/paultzade-byte/layout_dev_project/issues).
+Потрібна комерційна ліцензія? Напишіть автору, Pavlo Diedik, на
+<paultzade@gmail.com> або в [Issues репозиторію](https://github.com/paultzade-byte/layout_dev_project/issues).
 
 ## 2. Розкладки, які ви створили
 

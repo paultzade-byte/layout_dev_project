@@ -369,6 +369,6 @@ test("index.html has the ⓘ button and the about panel", () => {
   assert.match(html, /<section id="about"[^>]*hidden/);
   assert.match(html, /id="aboutVersion"/);
   assert.match(html, /id="closeAbout"/);
-  assert.match(html, /Copyright 2026 paultzade-byte \(/);
+  assert.match(html, /Copyright 2026 Pavlo Diedik &lt;paultzade@gmail.com&gt; \(/);
   assert.equal((html.match(/keytest\.html/g) || []).length, 1, "keytest link only once (moved, not duplicated)");
 });
