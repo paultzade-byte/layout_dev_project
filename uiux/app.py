@@ -24,6 +24,7 @@ from uiux.widgets import RoundButton
 from uiux import render
 from uiux.toast import Toasts
 from uiux.about import INFO_TIP, AboutWindow
+from core.about import VERSION
 from uiux import tooltip
 from core import knobs
 from core import heat
@@ -296,7 +297,7 @@ class LayoutBuilderApp():
         statistic_file=None,
     ):
         self.root = root
-        self.root.title("Оптимізатор розкладки")
+        self.root.title(f"Оптимізатор розкладки {VERSION}")
         set_window_icon(self.root, "ukr-layout")
         self.width = 900
         self.heigh = 470
@@ -1556,7 +1557,7 @@ class LayoutBuilderApp():
         self.current_file = Path(path) if path else None
         self._last_dir = self.current_file.parent if self.current_file else self._last_dir
         name = f" — {self.current_file.name}" if self.current_file else ""
-        self.root.title(f"Оптимізатор розкладки{name}")
+        self.root.title(f"Оптимізатор розкладки {VERSION}{name}")
 
     def on_save(self):
         """Перезаписує відкритий/збережений файл; якщо його ще нема — як «Зберегти як…»."""

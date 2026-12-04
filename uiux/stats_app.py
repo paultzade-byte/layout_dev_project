@@ -24,6 +24,7 @@ from config.stats_files import stats_dir
 from core import corpus
 from uiux.theme import (ACCENT, BG, BUTTON, BUTTON_HOVER, FONT, KEY_TEXT, PANEL, TEXT, TEXT_DIM, init_ui_scale, px,
                         set_window_icon)
+from core.about import VERSION
 from uiux.about import INFO_TIP, AboutWindow
 from uiux.toast import Toasts
 from uiux.tooltip import Tooltip
@@ -54,7 +55,7 @@ def _duration(sec: float) -> str:
 class StatsApp:
     def __init__(self, root: tk.Tk, corpus_dir: str | None = None):
         self.root = root
-        root.title("Статистика текстів — ukr-layout")
+        root.title(f"Статистика текстів — ukr-layout {VERSION}")
         set_window_icon(root, "ukr-stats")
         root.configure(bg=BG)
         root.resizable(False, False)
