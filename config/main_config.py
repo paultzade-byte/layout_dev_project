@@ -25,10 +25,12 @@ STRICT_LETTERS_ONLY = False # 1 - тільки букви, пробіл, ком�
 MOVES_FILES = {
     "corne_42": "moves.yaml",
     "generic_105_alpha": "moves_standard.yaml",
+    "dactyl": "moves.yaml",   # той самий спліт: ваги Corne (поки окремих немає)
 }
 # Назви режимів для GUI
 GEOMETRY_TITLES = {
-    "corne_42": "Спліт (Corne)",
+    "corne_42": "Corne",
+    "dactyl": "Dactyl",
     "generic_105_alpha": "Звичайна (ANSI)",
 }
 

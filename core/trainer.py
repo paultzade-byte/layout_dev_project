@@ -434,7 +434,7 @@ def key_fingers(chars: dict[int, str], geometry: dict) -> dict[str, tuple[str, i
     out = {}
     for pid, ch in chars.items():
         p = pos.get(pid)
-        if p is None or not (ch in ALPHABET or ch in WORD_PUNCT):
+        if p is None or not ch or not (ch in ALPHABET or ch in WORD_PUNCT):   # "" in str — завжди True
             continue
         finger = _FINGER_NO.get(str(p.get("finger", "")).split("_", 1)[-1])
         if finger and p.get("hand") in ("L", "R"):

@@ -38,7 +38,7 @@ from pathlib import Path
 
 ZMK_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts" / "zmk"
 # порядок кнопок перемикача: спершу «Звичайна» (для більшості людей)
-GEOMETRIES_ORDER = ["generic_105_alpha", "corne_42"]
+GEOMETRIES_ORDER = ["generic_105_alpha", "corne_42", "dactyl"]
 # режим, у якому є шари клавіатури і запис по USB (ZMK Studio)
 ZMK_GEOMETRY = "corne_42"
 # штраф показується в тій самій шкалі, що й у scripts/ (x1e8)
@@ -126,6 +126,19 @@ def make_button(parent, text, command, small=False, color=None, row=False):
     )
 
 OTHER_KEYBOARD = "це розкладка для іншої клавіатури"
+
+
+def adapt_layout_data(data, geometry: dict):
+    """Файл іншої геометрії з тими самими id літер (`same_ids_as`, Dactyl <- Corne) —
+    лише його літерні позиції (великі пальці Corne на Dactyl — інші клавіші). Інакше — як є."""
+    other = geometry.get("same_ids_as")
+    if not other or not isinstance(data, list) or not all(isinstance(d, dict) for d in data):
+        return data
+    positions = GEOMETRIES[other]["positions"]
+    if {d.get("position_id") for d in data} != {p["id"] for p in positions}:
+        return data
+    letter_ids = {p["id"] for p in positions if p.get("role") != "mod"}
+    return [d for d in data if d["position_id"] in letter_ids]
 
 
 def layout_data_problem(data, layout) -> str | None:
@@ -439,6 +452,8 @@ class LayoutBuilderApp():
             self.mode_buttons.get("generic_105_alpha"):
                 "Звичайна клавіатура (рядами сходинками, як на ноутбуці чи ПК).",
             self.mode_buttons.get("corne_42"): "Розділена клавіатура Corne (42 клавіші).",
+            self.mode_buttons.get("dactyl"): "Розділена клавіатура Dactyl (68 клавіш): літери як на Corne, "
+                                             "ряд цифр і нижній ряд поки порожні.",
             self.button_about: INFO_TIP + ".",
             self.button_ycuken: "Поставити на дошку стандартну ЙЦУКЕН. "
                                 "Спершу спитає, чи зберегти поточну розкладку.",
@@ -1601,7 +1616,7 @@ class LayoutBuilderApp():
         if not path:
             return
         try:
-            data = self.processor.layout_load(path)
+            data = adapt_layout_data(self.processor.layout_load(path), self.geometry)
             problem = self.layout_file_problem(data)
         except (OSError, ValueError, KeyError, TypeError) as error:
             problem = f"файл не читається як розкладка: {error}"

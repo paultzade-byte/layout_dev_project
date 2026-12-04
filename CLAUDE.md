@@ -71,6 +71,11 @@
   `column_multiplier`: `col_index` / `col_pinky` — дотичні колонки вказівного
   і мізинця окремо.
 - `config/geometry.json` — фізичні позиції (`active_layout`).
+  `dactyl` — класична Dactyl (34 клавіші на половину, для одного користувача): літерний блок 3x6 з тими
+  самими id/row/col, що й `corne_42` (розкладка 1:1), ряд цифр (row -1), нижній ряд (row 3) і кути — порожні;
+  `offset_y` — стаггер колонок, `split_gap` — зсув правої половини (`render.key_cells`). Ваги — `moves.yaml`.
+  Файл Corne відкривається в режимі Dactyl (`same_ids_as`, `uiux.app.adapt_layout_data`); ґ — AltGr+г.
+  Варіанти для людей (Corne / ANSI -> Dactyl, файли + PNG): `scripts/dactyl_variants.py --corne F --ansi F --out ТЕКА`.
 - `config/statistic.json` — уні/бі/три/скіп-грами корпусу UberText.
 - `config/word_stats.json` — частоти слів (для `hand_runs`); генерується разом
   зі `statistic.json` (див. `core/corpus.py`).
