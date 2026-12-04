@@ -1,10 +1,10 @@
 """Смоук веб-тренажера в справжньому Chrome (Playwright): CSP, ввід, імпорт посилання, шкідливе
 посилання, «Вставити код», офлайн, «Як є», рамка, keytest, дошка не стрибає під час друку,
-кнопка «10 сл.» (10 → … → 50 → 10), панель графіків. Скріни — у теку OUT.
+кнопка «10 сл.» (10 → … → 50 → 10), панель графіків, панель «Про тренажер» (ⓘ). Скріни — у теку OUT.
 
     .venv/bin/python scripts/web_smoke.py [OUT]      # потрібні playwright і google-chrome
 """
-import json, sys, base64, subprocess, time, pathlib, tempfile
+import json, re, sys, base64, subprocess, time, pathlib, tempfile
 from playwright.sync_api import sync_playwright
 WEB = pathlib.Path(__file__).resolve().parent.parent / "web"
 SCR = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="web_smoke_"))
@@ -21,6 +21,8 @@ for i,c in enumerate("QWERTYUIOP"): X2C[f"AD{i+1:02d}"]=f"Key{c}"
 for i,c in enumerate("ASDFGHJKL"): X2C[f"AC{i+1:02d}"]=f"Key{c}"
 for i,c in enumerate("ZXCVBNM"): X2C[f"AB{i+1:02d}"]=f"Key{c}"
 QUOTES = json.loads((WEB/"data/quotes.json").read_text())
+# версія — з core/about.py (єдине джерело), панель ⓘ має показати саме її
+VERSION = re.search(r'^VERSION = "([^"]+)"', (WEB.parent/"core/about.py").read_text(encoding="utf-8"), re.M)[1]
 # дошка під час друку не зсувається: позиція й розмір #board у координатах документа
 BOX_JS = """()=>{const r=document.getElementById('board').getBoundingClientRect();
   return [r.top+scrollY, r.left+scrollX, r.height, r.width]}"""
@@ -142,9 +144,19 @@ def devices_fit(b, cdump):
             right = pg.eval_on_selector_all("header button, nav.modes button",
                                             "els=>Math.max(...els.filter(e=>e.offsetParent).map(e=>e.getBoundingClientRect().right))")
             check(right <= w + 0.5, f"header and modes inside screen: {tag} ({right:.0f})")
+            mids = pg.eval_on_selector_all("header.bar > *", "els=>els.map(e=>{const r=e.getBoundingClientRect();return (r.top+r.bottom)/2})")
+            check(max(mids) - min(mids) <= 2 and pg.evaluate("document.querySelector('header.bar h1').scrollWidth <= "
+                                                      "document.querySelector('header.bar h1').clientWidth + 1"),
+                  f"header one row, title not clipped: {tag} ({[round(m) for m in mids]})")
             pg.click("#chartsBtn"); pg.wait_for_timeout(150)
             sw = pg.evaluate("document.documentElement.scrollWidth")
             check(sw <= w, f"charts fit width: {tag} (scrollWidth {sw})")
+            pg.click("#aboutBtn"); pg.wait_for_timeout(150)
+            sw = pg.evaluate("document.documentElement.scrollWidth")
+            check(pg.is_visible("#about") and pg.is_hidden("#charts") and sw <= w,
+                  f"about opens, closes charts, fits width: {tag} (scrollWidth {sw})")
+            if kind == "ansi" and (w == 320 or name.startswith("iPhone 11")):
+                pg.screenshot(path=str(SCR / f"about_{name.replace(' ', '_')}.png"), full_page=True)
             if name.startswith("iPhone 11") and kind == "ansi":
                 pg.screenshot(path=str(SCR / f"{name.replace(' ', '_')}.png"), full_page=True)
             ctx.close()
@@ -192,6 +204,24 @@ try:
     page.screenshot(path=str(SCR/"phone_charts.png"), full_page=True)
     page.keyboard.press("Escape"); page.wait_for_timeout(100)
     check(page.is_hidden("#charts"), "Esc closes charts")
+    # «Про тренажер» (ⓘ): версія з core/about.py, ліцензія, посилання; одна панель за раз; Esc закриває
+    page.click("#settingsBtn"); page.click("#aboutBtn"); page.wait_for_timeout(150)
+    check(page.is_visible("#about") and page.is_hidden("#settings") and page.get_attribute("#aboutBtn", "aria-expanded") == "true",
+          "about opens and closes settings")
+    check(page.text_content("#aboutVersion") == f"Версія {VERSION}", f"about version: {page.text_content('#aboutVersion')!r}")
+    txt = page.text_content("#about")
+    check("PolyForm Noncommercial 1.0.0" in txt and "Copyright 2026 paultzade-byte" in txt and "Перевірка клавіатури" in txt,
+          "about: license, required notice, keytest link")
+    check(page.eval_on_selector_all("#about a[target=_blank]", "e=>e.length") == 6, "about: notice + 4 docs + repo links")
+    check(page.evaluate("document.documentElement.scrollWidth") <= 390, "about fits phone width")
+    check(page.eval_on_selector_all("#settings .about", "e=>e.length") == 0, "about text moved out of settings")
+    page.screenshot(path=str(SCR/"phone_about.png"), full_page=True)
+    page.click("#chartsBtn"); page.wait_for_timeout(100)
+    check(page.is_hidden("#about") and page.get_attribute("#aboutBtn", "aria-expanded") == "false", "charts close about")
+    page.click("#aboutBtn"); page.wait_for_timeout(100)
+    check(page.is_hidden("#charts") and page.get_attribute("#chartsBtn", "aria-expanded") == "false", "about closes charts")
+    page.keyboard.press("Escape"); page.wait_for_timeout(100)
+    check(page.is_hidden("#about") and page.get_attribute("#aboutBtn", "aria-expanded") == "false", "Esc closes about")
     page.click("#stage")
     page.keyboard.press("Space")
     check(page.text_content("#err")=="0", "one trailing space after a line is forgiven")

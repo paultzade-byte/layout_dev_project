@@ -18,6 +18,7 @@ import {
   movingAverage, runsSummary, nextRunIndex, runByIndex, lastRunCaption, allRunsCaption,
   LAST_RUN_EMPTY, ALL_RUNS_EMPTY, CURVE_MAX,
 } from "../js/trainer.js";
+import { VERSION } from "../js/about.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const web = join(here, "..");
@@ -305,6 +306,7 @@ function files(dir) {
   });
 }
 const SITE = files(web).filter((p) => !relative(web, p).startsWith("tests"));
+const REPO = "https://github.com/paultzade-byte/layout_dev_project";
 
 test("no dangerous sinks or remote URLs in site code", () => {
   for (const p of SITE.filter((f) => /\.(js|html|css)$/.test(f))) {
@@ -318,7 +320,16 @@ test("no dangerous sinks or remote URLs in site code", () => {
       assert.match(src, /Content-Security-Policy/, name);
       assert.match(src, /default-src 'none'/, name);
     }
-    for (const m of src.matchAll(/https?:\/\/[^\s"')]+/g)) assert.fail(`remote URL in ${name}: ${m[0]}`);
+    for (const m of src.matchAll(/https?:\/\/[^\s"')<]+/g)) {
+      // виняток — лише посилання на свій репозиторій у HTML (панель ⓘ): навігація, не ресурс
+      if (name.endsWith(".html") && (m[0] === REPO || m[0].startsWith(`${REPO}/`))) continue;
+      assert.fail(`remote URL in ${name}: ${m[0]}`);
+    }
+    // зовнішні посилання — у новій вкладці, без opener і referrer
+    for (const a of src.matchAll(/<a\s[^>]*href="https?:[^>]*>/g)) {
+      assert.match(a[0], /target="_blank"/, `${name}: ${a[0]}`);
+      assert.match(a[0], /rel="noopener noreferrer"/, `${name}: ${a[0]}`);
+    }
   }
 });
 
@@ -342,4 +353,22 @@ test("run index and captions match Python (tests/test_trainer.py)", () => {
   assert.equal(lastRunCaption({ i: 1, cpm: 0, c: [] }), LAST_RUN_EMPTY);
   assert.equal(lastRunCaption({ i: 7, cpm: 212.5, c: [180.5, 250.6, 199.5] }),
     "Прогін №7 · слів 3 · рядок 213 · найшвидше 251 · найповільніше 181 зн/хв");
+});
+
+// ---------------------------------------------------------------- «Про тренажер» (ⓘ)
+test("web VERSION equals core/about.py VERSION", () => {
+  const py = readFileSync(join(web, "..", "core", "about.py"), "utf8");
+  const m = py.match(/^VERSION = "([^"]+)"/m);
+  assert.ok(m, "VERSION not found in core/about.py");
+  assert.equal(VERSION, m[1]);
+});
+
+test("index.html has the ⓘ button and the about panel", () => {
+  const html = readFileSync(join(web, "index.html"), "utf8");
+  assert.match(html, /<button id="aboutBtn"[^>]*aria-controls="about"[^>]*aria-expanded="false"/);
+  assert.match(html, /<section id="about"[^>]*hidden/);
+  assert.match(html, /id="aboutVersion"/);
+  assert.match(html, /id="closeAbout"/);
+  assert.match(html, /Copyright 2026 paultzade-byte \(/);
+  assert.equal((html.match(/keytest\.html/g) || []).length, 1, "keytest link only once (moved, not duplicated)");
 });
