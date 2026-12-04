@@ -5,9 +5,10 @@ import os
 import struct
 from pathlib import Path
 
+import sys
+
 import pytest
 
-from core import live_keys
 from core.live_stats import LiveStats
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -99,7 +100,9 @@ def test_reset_forgets_everything():
     assert not s.word_speeds and s.words == 0 and s.typed == 0 and s.cpm_session() == 0
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="читач клавіатур — лише Linux (evdev)")
 def test_reader_reads_events_from_any_device(tmp_path, monkeypatch):
+    from core import live_keys
     monkeypatch.setattr(live_keys, "_is_keyboard", lambda fd: True)
     os.mkfifo(tmp_path / "event7")
     (tmp_path / "mouse0").write_text("")
