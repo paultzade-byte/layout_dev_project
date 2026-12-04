@@ -151,3 +151,16 @@ def test_statistic_file_not_a_string_uses_builtin(tmp_path, monkeypatch, bad):
     with pytest.raises(ValueError):
         stats_files.load(bad)
     os.fstat(1)   # stdout живий
+
+
+def test_dactyl_letters_match_corne():
+    """Dactyl: літерний блок 3x6 — ті самі id/ряд/колонка/палець і літери, що й на Corne
+    (розкладка Corne переноситься 1:1); решта слотів — порожні або role mod."""
+    corne = {p["id"]: p for p in geometry_config("corne_42")["positions"] if p.get("role") != "mod"}
+    dactyl = {p["id"]: p for p in geometry_config("dactyl")["positions"]}
+    assert sorted(dactyl) == list(range(len(dactyl))) and len(dactyl) == 68
+    for pid, p in corne.items():
+        for field in ("row", "col", "hand", "finger", "home_row", "home_col", "default"):
+            assert dactyl[pid][field] == p[field], (pid, field)
+    extra = [p for pid, p in dactyl.items() if pid not in corne]
+    assert all(p.get("role") == "mod" or p["default"] == "" for p in extra)

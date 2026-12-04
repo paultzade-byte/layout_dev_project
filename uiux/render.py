@@ -49,10 +49,13 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tu
     scale — множник (GUI: theme.ui_scale() на екранах з масштабом Windows).
 
     stages: 0 — рівна сітка по col; 1 — col + offset_x (px);
-    2 — x і w в одиницях клавіші u (звичайна ANSI-клавіатура)."""
+    2 — x і w в одиницях клавіші u (звичайна ANSI-клавіатура).
+    offset_y (px) позиції — вертикальний зсув (стаггер колонок Dactyl);
+    split_gap геометрії — зсув правої половини (Corne — SPLIT_GAP за назвою)."""
     w, h = geometry["key_width"], geometry["key_height"]
     pitch_x, pitch_y = w + GAP, h + GAP
     stages = geometry["stages"]
+    split_gap = geometry.get("split_gap", SPLIT_GAP if geometry_name == "corne_42" else 0)
     raw = []
     for pos in geometry["positions"]:
         width = w
@@ -63,9 +66,9 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tu
             x = pos["col"] * pitch_x + (pos.get("offset_x", 0) if stages == 1 else 0)
         else:
             raise KeyError(f"невідоме stages={stages}")
-        if pos.get("hand") == "R" and geometry_name == "corne_42":
-            x += SPLIT_GAP
-        raw.append((pos, x, pos["row"] * pitch_y, width))
+        if pos.get("hand") == "R":
+            x += split_gap
+        raw.append((pos, x, pos["row"] * pitch_y + pos.get("offset_y", 0), width))
     min_x = min(x for _, x, _, _ in raw)
     min_y = min(y for _, _, y, _ in raw)
     return [(pos, round((x - min_x) * scale), round((y - min_y) * scale), round(width * scale))

@@ -38,7 +38,7 @@ from pathlib import Path
 
 ZMK_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts" / "zmk"
 # порядок кнопок перемикача: спершу «Звичайна» (для більшості людей)
-GEOMETRIES_ORDER = ["generic_105_alpha", "corne_42"]
+GEOMETRIES_ORDER = ["generic_105_alpha", "corne_42", "dactyl"]
 # режим, у якому є шари клавіатури і запис по USB (ZMK Studio)
 ZMK_GEOMETRY = "corne_42"
 # штраф показується в тій самій шкалі, що й у scripts/ (x1e8)
@@ -439,6 +439,8 @@ class LayoutBuilderApp():
             self.mode_buttons.get("generic_105_alpha"):
                 "Звичайна клавіатура (рядами сходинками, як на ноутбуці чи ПК).",
             self.mode_buttons.get("corne_42"): "Розділена клавіатура Corne (42 клавіші).",
+            self.mode_buttons.get("dactyl"): "Розділена клавіатура Dactyl (68 клавіш): літери як на Corne, "
+                                             "ряд цифр і нижній ряд поки порожні.",
             self.button_about: INFO_TIP + ".",
             self.button_ycuken: "Поставити на дошку стандартну ЙЦУКЕН. "
                                 "Спершу спитає, чи зберегти поточну розкладку.",
