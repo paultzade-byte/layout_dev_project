@@ -126,6 +126,10 @@
   «З клави» в GUI; автознімки — `config/zmk/snapshots/`, у .gitignore; у `config/zmk`
   лише віхи, архів — `~/Documents/layout/zmk_snapshots/`), `layers_html.py` (схема шарів для артефакту). Після
   кожної зміни розкладки на клавіатурі — оновити артефакт шарів (див. WORKLOG).
+- `core/about.py` — версія (`VERSION`, єдине джерело; CI на тегі `v*` вимагає тег == v+VERSION) і тексти
+  «Про програму»; `uiux/about.py` — вікно ⓘ (не модальне) в оптимізаторі й «Статистиці текстів».
+  Ліцензія PolyForm Noncommercial 1.0.0 — `LICENSE` (+ `TERMS.md`, `PRIVACY.md`, `THIRD_PARTY_NOTICES.md`
+  у корені; у zip exe — поруч з програмою).
 - `.ignore*` — локальні файли автора (корпус ~16 ГБ у `.ignore_storage/`,
   нотатки, старі тести). У git не потрапляють.
 
