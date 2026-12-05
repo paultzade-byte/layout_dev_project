@@ -79,8 +79,8 @@ l_a = Analysis(
     datas=[(str(ICONS / "ukr-live.png"), "icons")],
     hiddenimports=[],
     excludes=["pytest", "playwright", "greenlet", "pyee", "pygments", "dotenv",
-              "matplotlib", "scipy", "pandas", "IPython", "numba", "llvmlite", "PIL", "yaml", "numpy",
-              "socket", "ssl", "http", "urllib", "subprocess", "multiprocessing"],   # віджет — без мережі й процесів
+              "matplotlib", "scipy", "pandas", "IPython", "numba", "llvmlite", "PIL", "yaml", "numpy"],
+    # stdlib не виключаємо (pathlib тягне urllib.parse); «без мережі й процесів» тримає тест безпеки коду
     noarchive=False,
 )
 l_exe = EXE(

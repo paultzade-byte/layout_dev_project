@@ -84,6 +84,7 @@ jobs:
       # друкувати на раннері нема кому: лише вікно + підписка Raw Input (код 1, якщо не вдалася)
       - name: Перевірка exe «Живого друку» (вікно, підписка на клавіатуру)
         shell: pwsh
+        timeout-minutes: 2   # віконний exe при помилці показує діалог і чекає — не вішати збірку
         run: |
           $p = Start-Process -FilePath dist\ukr-layout\ukr-live.exe -ArgumentList "--smoke" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Error "ukr-live.exe завершився з кодом $($p.ExitCode)"; exit 1 }
