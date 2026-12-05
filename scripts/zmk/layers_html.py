@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import draw_layers as dl  # noqa: E402
 from studio import keycode_name  # noqa: E402
 
-ORDER = ["GRAPH", "CYR", "GRAPH_ALT", "CYR_S", "DIGITS", "SYMBOL", "FN", "FN_C", "KAOMOJI"]
+ORDER = ["GRAPH", "CYR", "GRAPH_ALT", "CYR_S", "DIGITS", "SYMBOL", "FN", "FN_C", "KAOMOJI", "BT"]
 ABOUT = {
     "GRAPH": "База, латиниця.",
     "CYR": "База, кирилиця (розкладка з оптимізатора).",
@@ -28,9 +28,13 @@ ABOUT = {
     "SYMBOL": "Пунктуація. Спільний: де кирилиця друкує інше, воно показане в кутку.",
     "FN": "Медіа, F-клавіші, мишка, мова, Bluetooth.",
     "FN_C": "Умовний: вмикається сам, коли CYR + FN. Перекриває FN у кирилиці.",
-    "KAOMOJI": "Текстові смайлики: ⌫ + ⇥ разом (лівий тхамб, лише на GRAPH) вмикає шар на одне "
+    "KAOMOJI": "Текстові смайлики: N + R разом (лівий безіменний + мізинець, домашній ряд, лише на GRAPH) вмикає шар на одне "
                "натискання. Друкує через Ctrl+Shift+U, тож мова ОС має бути латиниця.",
+    "BT": "Службовий: Bluetooth-профілі (hp, mac, phone, nout), USB⇄BT, очищення активного профілю. "
+          "Кожна дія сама вимикає шар і повертає туди, де була.",
 }
+# Профілі BT (макрос «BT Select» з параметром = номер профілю).
+BT_NAMES = {0: "hp", 1: "mac", 2: "phone", 3: "nout"}
 LANG = {"GRAPH": "us", "GRAPH_ALT": "us", "CYR": "ua", "CYR_S": "ua"}
 ROWS = [list(range(0, 6)) + [None] + list(range(7, 13)),
         list(range(13, 19)) + [None] + list(range(22, 28)),
@@ -118,6 +122,12 @@ def key(b, lang):
         return dict(tap="1× " + hold_lab(p1), kind="key")
     if n == "esc_fn":
         return dict(tap="Esc", hold="FN", kind="lt", layer="FN")
+    if n == "BT Select":
+        return dict(tap=BT_NAMES.get(p1, f"BT{p1}"), kind="key")
+    if n == "BT Clear":
+        return dict(tap="BT clr", kind="key")
+    if n == "USB/BT":
+        return dict(tap="USB⇄BT", kind="key")
     if n == "Underglow":
         return dict(tap=dl.RGB_LABELS.get(p1, f"RGB{p1}"), kind="key")
     simple = {"Colon/Semi": ": ⇧;", "ua_comma_dot": ", ⇧.", "Lang CYR": "→ КИР", "Lang LAT": "→ LAT",
@@ -176,6 +186,8 @@ def activators(name, d):
                     out.append(f"утримання: {pos_name(i)} на {l['name']}")
     if name == "FN_C":
         out.append("автоматично: CYR + FN разом")
+    if name == "BT":  # комбо (не біндинг шару), тож з дампу не видно
+        out.insert(0, "увімк./вимк.: Esc + Enter разом (обидва верхні кути, тап), з будь-якого шару")
     return out
 
 
@@ -207,19 +219,19 @@ CSS = """
   --bg: #f4f5f7; --panel: #ffffff; --fg: #1c2230; --muted: #626b7d; --line: #d8dce4;
   --key: #ffffff; --key-edge: #c9ced8; --faint: #b7bdc9; --mark: #d9480f;
   --l-graph: #3b6fd8; --l-cyr: #c2410c; --l-graph-alt: #0f8a7e; --l-cyr-s: #b45309;
-  --l-digits: #7c3aed; --l-symbol: #be185d; --l-fn: #4b5563; --l-fn-c: #6b7280; --l-kaomoji: #a16207;
+  --l-digits: #7c3aed; --l-symbol: #be185d; --l-fn: #4b5563; --l-fn-c: #6b7280; --l-kaomoji: #a16207; --l-bt: #2563eb;
   --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #11141a; --panel: #181c24; --fg: #e4e8f0; --muted: #9aa3b5; --line: #2a303c;
   --key: #1f2430; --key-edge: #343b4a; --faint: #4a5263; --mark: #ff8a4c;
   --l-graph: #7ea2ff; --l-cyr: #ff9a6b; --l-graph-alt: #4fd1c0; --l-cyr-s: #f6b45a;
-  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; --l-kaomoji: #facc15; color-scheme: dark } }
+  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; --l-kaomoji: #facc15; --l-bt: #60a5fa; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #11141a; --panel: #181c24; --fg: #e4e8f0; --muted: #9aa3b5; --line: #2a303c;
   --key: #1f2430; --key-edge: #343b4a; --faint: #4a5263; --mark: #ff8a4c;
   --l-graph: #7ea2ff; --l-cyr: #ff9a6b; --l-graph-alt: #4fd1c0; --l-cyr-s: #f6b45a;
-  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; --l-kaomoji: #facc15; color-scheme: dark }
+  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; --l-kaomoji: #facc15; --l-bt: #60a5fa; color-scheme: dark }
 body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.5;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 main { max-width: 980px; margin: 0 auto; padding-block: 28px 64px; display: grid; gap: 22px; }
