@@ -1,4 +1,4 @@
-# Windows-збірка GUI (PyInstaller onedir: ukr-layout.exe + ukr-stats.exe) -> zip-артефакт.
+# Windows-збірка GUI (PyInstaller onedir: ukr-layout.exe + ukr-stats.exe + ukr-live.exe) -> zip-артефакт.
 # Запуск: автоматично на кожен пуш/PR (крім змін лише в docs/*.md), вручну з будь-якої гілки (Actions -> Build Windows -> Run workflow,
 # або `gh workflow run build-windows.yml --ref ГІЛКА`) чи тегом v* —
 # тоді zip ще й прикріплюється до GitHub Release.
@@ -81,6 +81,14 @@ jobs:
           $p = Start-Process -FilePath dist\ukr-layout\ukr-stats.exe -ArgumentList "--smoke" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Error "ukr-stats.exe завершився з кодом $($p.ExitCode)"; exit 1 }
 
+      # друкувати на раннері нема кому: лише вікно + підписка Raw Input (код 1, якщо не вдалася)
+      - name: Перевірка exe «Живого друку» (вікно, підписка на клавіатуру)
+        shell: pwsh
+        timeout-minutes: 2   # віконний exe при помилці показує діалог і чекає — не вішати збірку
+        run: |
+          $p = Start-Process -FilePath dist\ukr-layout\ukr-live.exe -ArgumentList "--smoke" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Write-Error "ukr-live.exe завершився з кодом $($p.ExitCode)"; exit 1 }
+
       # ліцензія (умова PolyForm: кожна копія — з LICENSE і Required Notice) і документи поруч з exe;
       # ⓘ «Про програму» відкриває їх звідси
       - name: Ліцензія і документи
@@ -106,7 +114,7 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File "$copy\shortcuts.ps1"
           $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'ukr-layout'
           $n = (Get-ChildItem -LiteralPath $lnk -Filter *.lnk).Count
-          if ($n -ne 2) { Write-Error "у «Пуск» $n ярликів замість 2"; exit 1 }
+          if ($n -ne 3) { Write-Error "у «Пуск» $n ярликів замість 3"; exit 1 }
           $ns = (New-Object -ComObject Shell.Application).NameSpace($lnk)   # Unicode, на відміну від WScript.Shell
           foreach ($f in Get-ChildItem -LiteralPath $lnk -Filter *.lnk) {
             $t = $ns.ParseName($f.Name).GetLink.Path
@@ -125,7 +133,7 @@ jobs:
         id: sums
         shell: pwsh
         run: |
-          $files = @('ukr-layout-windows.zip', 'dist\ukr-layout\ukr-layout.exe', 'dist\ukr-layout\ukr-stats.exe')
+          $files = @('ukr-layout-windows.zip', 'dist\ukr-layout\ukr-layout.exe', 'dist\ukr-layout\ukr-stats.exe', 'dist\ukr-layout\ukr-live.exe')
           $lines = foreach ($f in $files) {
             $h = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
             "$h  $((Split-Path $f -Leaf))"
@@ -143,6 +151,7 @@ jobs:
             ukr-layout-windows.zip
             dist/ukr-layout/ukr-layout.exe
             dist/ukr-layout/ukr-stats.exe
+            dist/ukr-layout/ukr-live.exe
 
       - uses: actions/upload-artifact@v5
         with:

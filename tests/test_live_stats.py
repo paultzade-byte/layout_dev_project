@@ -2,6 +2,7 @@
 
 import ast
 import os
+import re
 import struct
 from pathlib import Path
 
@@ -119,9 +120,90 @@ def test_reader_reads_events_from_any_device(tmp_path, monkeypatch):
         r.close()
 
 
-SOURCES = ["core/live_keys.py", "core/live_stats.py", "uiux/live_widget.py", "ukr_live.py"]
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="читач клавіатур — лише Linux (evdev)")
+def test_pause_really_closes_keyboards(tmp_path, monkeypatch):
+    """⏸ — не «читати й викидати», а закрити всі /dev/input; ▶ — відкрити знову; ✕ — потік завершується."""
+    import queue
+    import threading
+    import time
+    from core import live_keys
+    from uiux.live_widget import Reader
+
+    monkeypatch.setattr(live_keys, "_is_keyboard", lambda fd: True)
+    dev = tmp_path / "event3"
+    os.mkfifo(dev)
+    w = os.open(dev, os.O_RDWR)          # тримає fifo живим; O_RDWR — лише в тесті
+    real = live_keys.KeyReader
+    made = []
+
+    def reader_on_tmp():
+        r = real(str(tmp_path))
+        made.append(r)
+        return r
+
+    class NoX:
+        def __call__(self, code, level):
+            return None
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(live_keys, "KeyReader", reader_on_tmp)
+    monkeypatch.setattr(live_keys, "XkbChars", NoX)
+
+    def open_on_dev():
+        n = 0
+        for fd in os.listdir("/proc/self/fd"):
+            if int(fd) == w:
+                continue
+            try:
+                n += os.readlink(f"/proc/self/fd/{fd}") == str(dev)
+            except OSError:
+                pass
+        return n
+
+    def until(cond):
+        end = time.monotonic() + 5
+        while not cond():
+            assert time.monotonic() < end, "не дочекались"
+            time.sleep(0.02)
+
+    stats = LiveStats(char_of)
+    rd = Reader((threading.Lock(), stats), queue.Queue())
+    rd.start()
+    try:
+        until(lambda: made and made[0].fds)
+        assert open_on_dev() == 1
+        rd.pause()
+        until(lambda: rd.paused_closed)
+        assert open_on_dev() == 0 and not made[0].fds
+        ev = struct.Struct("llHHi")
+        os.write(w, ev.pack(1, 0, 1, 30, 1) + ev.pack(1, 50000, 1, 30, 0))
+        time.sleep(0.3)
+        assert stats.typed == 0 and open_on_dev() == 0
+        rd.resume()
+        until(lambda: made[0].fds)
+        assert open_on_dev() == 1
+        rd.pause()
+        until(lambda: rd.paused_closed)
+        rd.halt()
+        rd.join(5)
+        assert not rd.is_alive() and open_on_dev() == 0
+    finally:
+        rd.halt()
+        os.close(w)
+
+
+SOURCES = ["core/live_keys.py", "core/live_keys_win.py", "core/live_stats.py", "uiux/live_widget.py", "ukr_live.py"]
 FORBIDDEN_IMPORTS = {"socket", "ssl", "http", "urllib", "requests", "asyncio", "xmlrpc", "ftplib",
                      "smtplib", "subprocess", "multiprocessing", "dbus", "pickle", "logging", "shutil"}
+# Windows: хук стоїть у ланцюжку і може ковтати клавіші (так працюють кейлогери); створення подій;
+# блокування вводу; глобальні гарячі клавіші; ToUnicode* ламає мертві клавіші в чужій програмі;
+# RIDEV_NOLEGACY / CAPTUREMOUSE / NOHOTKEYS змінюють, як клавіатура працює.
+FORBIDDEN_WIN = {"SetWindowsHookExW", "SetWindowsHookExA", "SetWindowsHookEx", "SendInput", "keybd_event",
+                 "mouse_event", "BlockInput", "RegisterHotKey", "AttachThreadInput", "ToUnicode", "ToUnicodeEx",
+                 "ToAscii", "ToAsciiEx", "RIDEV_NOLEGACY", "RIDEV_CAPTUREMOUSE", "RIDEV_NOHOTKEYS",
+                 "RIDEV_APPKEYS", "WH_KEYBOARD_LL", "WH_KEYBOARD"}
 
 
 @pytest.mark.parametrize("rel", SOURCES)
@@ -140,10 +222,24 @@ def test_live_code_has_no_network_files_or_grab(rel):
             continue
         for n in names:
             assert n.split(".")[0] not in FORBIDDEN_IMPORTS, f"{rel}: import {n}"
+    docs = {id(n.body[0].value) for n in ast.walk(tree)
+            if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and n.body
+            and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+    win_word = re.compile(r"\b(" + "|".join(sorted(FORBIDDEN_WIN)) + r")\b")
     for node in ast.walk(tree):
         if isinstance(node, (ast.Name, ast.Attribute)):
             ident = node.id if isinstance(node, ast.Name) else node.attr
             assert ident not in ("O_WRONLY", "O_RDWR", "O_CREAT", "write_text", "write_bytes"), f"{rel}: {ident}"
+            assert ident not in FORBIDDEN_WIN, f"{rel}: {ident}"
         elif isinstance(node, ast.Constant):
+            # getattr(user32, "SendInput") тощо; документація (docstring) може про них розповідати
+            assert not (isinstance(node.value, str) and id(node) not in docs and win_word.search(node.value)), \
+                f"{rel}: {node.value!r}"
             assert node.value != 0x40044590, f"{rel}: EVIOCGRAB"
             assert not (isinstance(node.value, str) and "/dev/uinput" in node.value), f"{rel}: uinput"
+
+
+def test_raw_input_flags_only_listen():
+    """Підписка Raw Input — лише RIDEV_INPUTSINK (події у фоні); жодних прапорців, що змінюють клавіатуру."""
+    from core import live_keys_win as w
+    assert w.RIDEV_FLAGS == 0x100
