@@ -525,6 +525,35 @@ def test_heat_buttons_hold_click_and_tabs():
         root.destroy()
 
 
+@pytest.mark.parametrize("kind", ["freq", "pain"])
+def test_heat_letters_clear_of_percent(kind):
+    """«Частота» / «Незручність»: літера дрібніша, ніж без мапи, і цілком над відсотком —
+    хвостики у, р, ф не обрізаються й не налазять на цифри."""
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        ui._show_heat(kind)
+        root.update()
+        checked = 0
+        for slot in ui.slots:
+            w = slot.current_key
+            if not w.shown(w.note_id) or len(w.key.char) != 1:
+                continue
+            assert str(A.HEAT_KEY_FONT[1]) in w.itemcget(w.text_id, "font").split()
+            letter, note = w.bbox(w.text_id), w.bbox(w.note_id)
+            assert letter[1] >= 0 and letter[3] <= note[1], (w.key.char, letter, note)
+            checked += 1
+        assert checked >= 30
+        ui._show_heat(None)
+        w = ui.slots[0].current_key
+        assert str(A.KEY_FONT[1]) in w.itemcget(w.text_id, "font").split()
+    finally:
+        root.destroy()
+
+
 def test_statistic_menu_switch_and_remember(tmp_path, monkeypatch):
     from config import settings, stats_files
     from core import corpus

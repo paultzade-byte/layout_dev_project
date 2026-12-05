@@ -72,7 +72,7 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
     text = getattr(widget, "labels", {}).get(key.char, key.char)
     widget.config(bg=bg, highlightthickness=px(2), highlightbackground=border, highlightcolor=border)
     widget.itemconfig(widget.text_id, text=text, fill=fg,
-                      font=KEY_FONT if len(text) <= 2 else (FONT, 11, "bold"))
+                      font=(FONT, 11, "bold") if len(text) > 2 else HEAT_KEY_FONT if cell is not None else KEY_FONT)
     # AltGr-символ клавіші (geometry["altgr"]: літера -> символ) — дрібно в
     # правому верхньому куті, як на картинці; іде за літерою при перетягуванні.
     # altgr_positions (Corne: ґ на шарі CYR_S) — прив'язаний до позиції, як риска homing.
@@ -88,23 +88,26 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
     layout_key(widget)
 
 
+# літера на тепловій мапі: нижче — відсоток, тож дрібніша за KEY_FONT (17), інакше
+# хвостики у, р, ф обрізались / налазили на цифри
+HEAT_KEY_FONT = (FONT, 14, "bold")
+
+
 def layout_key(widget, width: int | None = None, height: int | None = None) -> None:
-    """Розставляє написи клавіші під її розмір (і після snap_to_slot / <Configure>).
-    З тепловою мапою внизу відсоток — літеру вгору, щоб він не накривав хвостики (р, у, д)."""
+    """Розставляє написи клавіші під її розмір (і після snap_to_slot / <Configure>)."""
     w = width or widget.winfo_width()
     h = height or widget.winfo_height()
     if w <= 1 or h <= 1:                         # ще не показана — розмір з place
         w, h = getattr(widget, "size", (w, h))
     widget.size = (w, h)
     edge = px(2)                                 # рамка (highlightthickness)
-    if getattr(widget, "heat_cell", False):
-        widget.coords(widget.text_id, w / 2, edge + px(4))
-        widget.itemconfig(widget.text_id, anchor="n")
-    else:
-        widget.coords(widget.text_id, w / 2, h / 2)
-        widget.itemconfig(widget.text_id, anchor="center")
     widget.coords(widget.altgr_id, w - px(5), px(2))
     widget.coords(widget.note_id, w / 2, h - px(2))
+    # з тепловою мапою — літера (дрібніша, HEAT_KEY_FONT) посередині між верхом і відсотком:
+    # за справжніми розмірами шрифту, тож хвостики у, р, ф не налазять на цифри (Windows, 175%)
+    note_box = widget.bbox(widget.note_id) if getattr(widget, "heat_cell", False) else None
+    top = note_box[1] if note_box else h
+    widget.coords(widget.text_id, w / 2, (edge + top) / 2 if note_box else h / 2)
     bottom = h - px(render.HOMING_BOTTOM + (11 if getattr(widget, "heat_cell", False) else 0))
     half = px(render.HOMING_W) / 2
     widget.coords(widget.homing_id, w / 2 - half, bottom - px(render.HOMING_H), w / 2 + half, bottom)
