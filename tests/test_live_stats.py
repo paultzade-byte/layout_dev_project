@@ -2,6 +2,7 @@
 
 import ast
 import os
+import re
 import struct
 from pathlib import Path
 
@@ -119,9 +120,16 @@ def test_reader_reads_events_from_any_device(tmp_path, monkeypatch):
         r.close()
 
 
-SOURCES = ["core/live_keys.py", "core/live_stats.py", "uiux/live_widget.py", "ukr_live.py"]
+SOURCES = ["core/live_keys.py", "core/live_keys_win.py", "core/live_stats.py", "uiux/live_widget.py", "ukr_live.py"]
 FORBIDDEN_IMPORTS = {"socket", "ssl", "http", "urllib", "requests", "asyncio", "xmlrpc", "ftplib",
                      "smtplib", "subprocess", "multiprocessing", "dbus", "pickle", "logging", "shutil"}
+# Windows: хук стоїть у ланцюжку і може ковтати клавіші (так працюють кейлогери); створення подій;
+# блокування вводу; глобальні гарячі клавіші; ToUnicode* ламає мертві клавіші в чужій програмі;
+# RIDEV_NOLEGACY / CAPTUREMOUSE / NOHOTKEYS змінюють, як клавіатура працює.
+FORBIDDEN_WIN = {"SetWindowsHookExW", "SetWindowsHookExA", "SetWindowsHookEx", "SendInput", "keybd_event",
+                 "mouse_event", "BlockInput", "RegisterHotKey", "AttachThreadInput", "ToUnicode", "ToUnicodeEx",
+                 "ToAscii", "ToAsciiEx", "RIDEV_NOLEGACY", "RIDEV_CAPTUREMOUSE", "RIDEV_NOHOTKEYS",
+                 "RIDEV_APPKEYS", "WH_KEYBOARD_LL", "WH_KEYBOARD"}
 
 
 @pytest.mark.parametrize("rel", SOURCES)
@@ -140,10 +148,24 @@ def test_live_code_has_no_network_files_or_grab(rel):
             continue
         for n in names:
             assert n.split(".")[0] not in FORBIDDEN_IMPORTS, f"{rel}: import {n}"
+    docs = {id(n.body[0].value) for n in ast.walk(tree)
+            if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and n.body
+            and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+    win_word = re.compile(r"\b(" + "|".join(sorted(FORBIDDEN_WIN)) + r")\b")
     for node in ast.walk(tree):
         if isinstance(node, (ast.Name, ast.Attribute)):
             ident = node.id if isinstance(node, ast.Name) else node.attr
             assert ident not in ("O_WRONLY", "O_RDWR", "O_CREAT", "write_text", "write_bytes"), f"{rel}: {ident}"
+            assert ident not in FORBIDDEN_WIN, f"{rel}: {ident}"
         elif isinstance(node, ast.Constant):
+            # getattr(user32, "SendInput") тощо; документація (docstring) може про них розповідати
+            assert not (isinstance(node.value, str) and id(node) not in docs and win_word.search(node.value)), \
+                f"{rel}: {node.value!r}"
             assert node.value != 0x40044590, f"{rel}: EVIOCGRAB"
             assert not (isinstance(node.value, str) and "/dev/uinput" in node.value), f"{rel}: uinput"
+
+
+def test_raw_input_flags_only_listen():
+    """Підписка Raw Input — лише RIDEV_INPUTSINK (події у фоні); жодних прапорців, що змінюють клавіатуру."""
+    from core import live_keys_win as w
+    assert w.RIDEV_FLAGS == 0x100
