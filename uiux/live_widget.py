@@ -11,7 +11,7 @@ Windows: core/live_keys_win.py — Raw Input, лише читання), раху
 Нічого не зберігає: закрив — забулось. Мережі, сокетів, файлів — нема.
 
 Керування: тягни мишею за будь-яке місце; коліщатко — прозорість;
-⏸ — пауза (події не читаються в статистику), ↺ — забути все, ✕ — закрити.
+⏸ — справжня пауза: усі клавіатури закриваються, читання нема; ▶ — відкрити знову; ↺ — забути все, ✕ — закрити.
 """
 
 import ctypes
@@ -59,6 +59,20 @@ class Reader(threading.Thread):
         self.paused = threading.Event()
         self.stop = threading.Event()
         self.ready = threading.Event()       # клавіатуру читаємо (для --smoke)
+        self.paused_closed = False           # потік на паузі й пристрої закриті
+        self._wake = threading.Event()       # будить потік, що спить на паузі
+
+    def pause(self):
+        """Справжня пауза: потік закриває всі /dev/input і нічого не читає до resume()."""
+        self.paused.set()
+
+    def resume(self):
+        self.paused.clear()
+        self._wake.set()
+
+    def halt(self):
+        self.stop.set()
+        self._wake.set()
 
     def run(self):
         try:
@@ -77,6 +91,18 @@ class Reader(threading.Thread):
         said = None
         try:
             while not self.stop.is_set():
+                if self.paused.is_set():
+                    reader.close()               # жодного відкритого пристрою на паузі
+                    self.paused_closed = True
+                    self._wake.wait()
+                    self._wake.clear()
+                    self.paused_closed = False
+                    if not self.stop.is_set() and not self.paused.is_set():
+                        try:
+                            reader.scan()            # Windows: підписка Raw Input заново
+                        except OSError as e:
+                            self.messages.put(f"Не вдалося відновити читання: {e}")
+                    continue
                 note = None
                 if not reader.fds:
                     note = ("Нема доступу до клавіатури.\nПотрібна група input:\n"
@@ -129,7 +155,7 @@ class LiveWidget:
         self._button(head, "✕", self.close, "Закрити (статистика зникне)")
         self._button(head, "↺", self.reset, "Забути все й почати заново")
         self.pause_btn = self._button(head, "⏸", self.toggle_pause,
-                                      "Пауза: не рахувати (напр., вводиш пароль)")
+                                      "Пауза: клавіатури закриваються, нічого не читається\n(напр., вводиш пароль)")
         self.about_btn = self._button(head, "ⓘ", lambda: AboutWindow.show(root, "ukr-live"),
                                       info_tip("ukr-live"))
 
@@ -159,10 +185,10 @@ class LiveWidget:
 
     def toggle_pause(self):
         if self.reader.paused.is_set():
-            self.reader.paused.clear()
+            self.reader.resume()
             self.pause_btn.configure(text="⏸")
         else:
-            self.reader.paused.set()
+            self.reader.pause()
             with self.lock:
                 self.stats.held.clear()
                 self.stats._break_word()
@@ -175,7 +201,7 @@ class LiveWidget:
         self._shown = None
 
     def close(self):
-        self.reader.stop.set()
+        self.reader.halt()
         with self.lock:
             self.stats.reset()
         self.root.destroy()
