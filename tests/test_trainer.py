@@ -686,6 +686,44 @@ def test_window_does_not_jump(tmp_path, monkeypatch):
 
 
 @needs_display
+@pytest.mark.parametrize("geometry_name", ["generic_105_alpha", "dactyl"])
+def test_window_size_steady_while_typing(tmp_path, monkeypatch, geometry_name):
+    """Баг 2026-12-05: під час друку вікно міняло ширину (рядок швидкості «Швидкість…» /
+    «Останній рядок…» — 208 / 242 px) і висоту (з'являвся рядок «Сесія»), а в «Поєднаннях»
+    текст між рядками ріс з 2 до 3 рядків. Розмір вікна — сталий у межах режиму."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves(geometry_name), geometry_name=geometry_name)
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        tw.translate, tw.auto_level = False, False
+        key = lambda ch: tw._on_key(SimpleNamespace(keysym="x", keycode=0, char=ch, state=0))
+        for mode in ("words", "ngrams", "rolls", "quotes"):
+            tw._set_mode(mode)
+            tw.win.update_idletasks()
+            sizes = {(tw.win.winfo_reqwidth(), tw.win.winfo_reqheight())}
+            for _ in range(3):
+                for i, ch in enumerate(tw.session.text):
+                    key(ch)
+                    if i % 7 == 0:
+                        key("\x01" if ch != "\x01" else "\x02")   # і помилки (не з алфавіту — пропуск)
+                    tw.win.update_idletasks()
+                    sizes.add((tw.win.winfo_reqwidth(), tw.win.winfo_reqheight()))
+            assert len(sizes) == 1, (mode, sizes)
+        # довгий список слабких літер не розширює вікно
+        width = tw.win.winfo_reqwidth()
+        tw.weak_label.config(text="Слабкі літери: " + " · ".join(["ї 55% 1234 мс"] * 12))
+        tw.win.update_idletasks()
+        assert tw.win.winfo_reqwidth() == width
+        tw.close()
+    finally:
+        root.destroy()
+
+
+@needs_display
 def test_new_line_shows_last_result_and_forgives_trailing_space(tmp_path, monkeypatch):
     """QA 2026-11-29: після рядка зверху було «0 зн/хв · 0%» — показувало новий рядок,
     а пробіл «за інерцією» після останнього слова йшов у нього помилкою."""

@@ -39,6 +39,9 @@ MIN_TEXT_PX = 560           # текст не вужчий за це, інакш
 TEXT_PAD_X, TEXT_PAD_Y, TEXT_SPACING = 14, 12, 6
 MAX_RESERVE_CHUNKS = 300    # «Свій текст»: висоту рамки міряємо по стількох перших уривках
 RESERVE_SAMPLES = 200       # «Слова»: висоту рамки міряємо по стількох пробних рядках
+PROBE_LINES = 60            # «Поєднання» / «Чергування» / «Перекати»: ... по стількох
+REROLLS = 20                # ... а задовгий рядок генеруємо заново до стількох разів
+GENERATED_MODES = ("words", "ngrams", "alternation", "rolls")   # рядки генеруються, не з тексту
 MODES = (("words", "Слова", "Слова з цитат української класики (поки мало літер — і псевдослова "
                             "з них). Слова з новою літерою трапляються частіше, а зі слабкими "
                             "(див. «Слабкі літери») — теж частіше."),
@@ -265,13 +268,18 @@ class TrainerWindow:
 
         bottom = tk.Frame(w, bg=BG)
         bottom.pack(fill="x", padx=px(16), pady=(0, px(14)))
-        self.stats_label = tk.Label(bottom, bg=BG, fg=TEXT, font=(FONT, 10), anchor="w", justify="left")
+        # розмір — під найширший можливий текст і завжди 2 рядки: інакше «Швидкість…» /
+        # «Останній рядок…» і поява рядка «Сесія» міняли ширину й висоту вікна під час друку
+        self.stats_label = tk.Label(bottom, bg=BG, fg=TEXT, font=(FONT, 10), anchor="nw", justify="left",
+                                    width=self._stats_chars(), height=2)
         self.stats_label.pack(side="left")
         tooltip.add(self.stats_label, "Швидкість — правильних знаків за хвилину (зн/хв). Точність — "
                                       "частка натискань без помилки. «Сесія» — середнє за всі "
                                       "завершені рядки, відколи відкрито вікно. Поки новий рядок "
                                       "не почато — зверху результат попереднього.")
-        self.weak_label = tk.Label(w, bg=BG, fg=TEXT_DIM, font=(FONT, 10), anchor="w", justify="left")
+        # width=1: довжина списку слабких літер не розширює вікно (ширина — від решти, fill="x")
+        self.weak_label = tk.Label(w, bg=BG, fg=TEXT_DIM, font=(FONT, 10), anchor="w", justify="left",
+                                   width=1)
         self.weak_label.pack(fill="x", padx=px(16), pady=(0, px(6)), before=bottom)
         tooltip.add(self.weak_label, "Найслабші літери за всі тренування на цій клавіатурі "
                                      f"(від {trainer.MIN_SAMPLES} натискань): точність і середній час "
@@ -298,6 +306,16 @@ class TrainerWindow:
         self._update_auto_button()
         self._update_mode_buttons()
         self._update_checks()
+
+    def _stats_chars(self) -> int:
+        """Ширина stats_label у «знаках» Tk (ширина «0» шрифту) — під найширший текст _show_stats."""
+        font = (FONT, 10)
+        widest = max(int(self.win.tk.call("font", "measure", font, t)) for t in (
+            "Останній рядок: 9999 зн/хв · 100%",
+            "Швидкість: 9999 зн/хв · Точність: 100%",
+            "Сесія (9999 ряд.): 9999 зн/хв · 100%"))
+        zero = max(1, int(self.win.tk.call("font", "measure", font, "0")))
+        return -(-widest // zero) + 1
 
     # ------------------------------------------------------------------
     def _translate_tip(self):
@@ -481,21 +499,38 @@ class TrainerWindow:
             else:
                 texts = []
             self._sticky_lines[key] = max((self._count_lines(t) for t in texts), default=0)
-        if self.mode == "words":
-            # рядок з N слів буває різної довжини: висоту беремо за найдовшим з пробних рядків
-            # цього рівня (окремий rng — вправи не міняються), щоб на 50 словах вікно не стрибало
+        if self.mode in GENERATED_MODES:
+            # рядки різної довжини (2 чи 3 рядки на екрані): висоту беремо за найдовшим з пробних
+            # рядків цього рівня (окремий rng — вправи не міняються), щоб вікно не стрибало
+            # від рядка до рядка (раніше — лише в «Словах», «Поєднання» росли з 2 до 3 рядків)
             sample_key = (key, self.level)
             if sample_key not in self._sample_lines:
-                allowed = trainer.letters_at(self.order, self.level)
-                focus = allowed[-1] if self.level > 0 else None
-                probe = trainer.WordSource(self.source.words, self.source.bigrams, random.Random(self.level))
-                n = self.words
-                # один довгий пробний рядок, нарізаний по n слів (вибір слів — один раз, швидко)
-                many = probe.line(allowed, focus, words=n * RESERVE_SAMPLES).split(" ")
                 self._sample_lines[sample_key] = max(
-                    self._count_lines(" ".join(many[i:i + n])) for i in range(0, len(many), n))
+                    (self._count_lines(t) for t in self._probe_lines()), default=0)
             return max(self._sticky_lines[key], self._sample_lines[sample_key])
         return self._sticky_lines[key]
+
+    def _probe_lines(self) -> list[str]:
+        """Пробні рядки поточного режиму й рівня (як у _new_line, але з окремим rng)."""
+        allowed = trainer.letters_at(self.order, self.level)
+        focus = allowed[-1] if self.level > 0 else None
+        probe = trainer.WordSource(self.source.words, self.source.bigrams, random.Random(self.level))
+        if self.mode == "ngrams":
+            targets = trainer.hard_targets(self.hard_ngrams, allowed)
+        elif self.mode == "rolls":
+            targets = trainer.roll_targets(self.source.bigrams, self.fingers, allowed)
+        else:
+            targets = []
+        if targets:
+            return [probe.ngram_line(targets, allowed) for _ in range(PROBE_LINES)]
+        if self.mode == "alternation" and len({self.fingers[c][0] for c in allowed if c in self.fingers}) > 1:
+            return [probe.alternation_line(allowed, self.fingers, focus) for _ in range(PROBE_LINES)]
+        if self.mode == "words":
+            n = self.words
+            # один довгий пробний рядок, нарізаний по n слів (вибір слів — один раз, швидко)
+            many = probe.line(allowed, focus, words=n * RESERVE_SAMPLES).split(" ")
+            return [" ".join(many[i:i + n]) for i in range(0, len(many), n)]
+        return [probe.line(allowed, focus) for _ in range(PROBE_LINES)]   # запасний рядок режиму
 
     def _text_tip(self):
         if self.mode == "quotes" and self.quote and trainer.quote_source(self.quote):
@@ -721,16 +756,13 @@ class TrainerWindow:
             text = trainer.quote_text(quote, self.caps.get(), self.punct.get())
             n, info = total, " · цитата: усі літери"
         elif targets:
-            text = old_text or self.source.ngram_line(targets, self.allowed)
+            text = old_text or self._generate(targets, alternation)
             info = " · " + " ".join(g for g, _ in targets[:6]) + ("…" if len(targets) > 6 else "")
         elif alternation:
-            text = old_text or self.source.alternation_line(self.allowed, self.fingers, self.focus)
+            text = old_text or self._generate(targets, alternation)
             info = f" · нова: «{self.focus}»" if self.focus else " · домашній ряд"
         else:
-            weak = [ch for ch, _, _ in trainer.weak_letters(trainer.combined_stats(self.stats, self.imported),
-                                                            set(self.allowed), trainer.WEAK_TOP)]
-            text = old_text or self.source.line(self.allowed, self.focus, weak=weak,
-                                                words=self.words if self.mode == "words" else None)
+            text = old_text or self._generate(targets, alternation)
             info = f" · нова: «{self.focus}»" if self.focus else " · домашній ряд"
             if self.mode == "ngrams":
                 info += " · важких поєднань з цих літер нема"
@@ -740,6 +772,13 @@ class TrainerWindow:
                 info += " · відкриті літери лише на одній руці"
             elif self.mode == "quotes":
                 info += " · цитат, що набираються цією розкладкою, нема"
+        if not (own or quote or old_text) and self.mode in GENERATED_MODES:
+            # рідкісний задовгий рядок (на рядок вище за пробні) — інший, щоб рамка не росла
+            limit = self._reserved_lines()
+            for _ in range(REROLLS):
+                if self._count_lines(text) <= limit:
+                    break
+                text = self._generate(targets, alternation)
         self.session = trainer.Session(text)
         self._merged = False
         self.letters_label.config(text=f"{n} з {total}{info}")
@@ -749,6 +788,17 @@ class TrainerWindow:
         self._show_stats()
         self._show_weak()
         self.button_prev.config(state="normal" if self._can_prev() else "disabled")
+
+    def _generate(self, targets, alternation: bool) -> str:
+        """Новий рядок «Слів» / «Поєднань» / «Чергування» / «Перекатів» (і запасний — «Класики»)."""
+        if targets:
+            return self.source.ngram_line(targets, self.allowed)
+        if alternation:
+            return self.source.alternation_line(self.allowed, self.fingers, self.focus)
+        weak = [ch for ch, _, _ in trainer.weak_letters(trainer.combined_stats(self.stats, self.imported),
+                                                        set(self.allowed), trainer.WEAK_TOP)]
+        return self.source.line(self.allowed, self.focus, weak=weak,
+                                words=self.words if self.mode == "words" else None)
 
     def _paint_board(self):
         nxt = self.session.text[self.session.pos] if not self.session.done else ""
