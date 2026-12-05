@@ -37,6 +37,8 @@
 - **Тренування:** кнопка «Тренування» — друк слів з української класики на розкладці з дошки;
   складність — скільки літер відкрито (від домашнього ряду до всіх). На звичайній клавіатурі
   можна вчитись, не встановлюючи розкладку: тренажер перекладає фізичні клавіші сам.
+- **Живий друк:** віджет поверх вікон (`ukr-live.exe`, `python ukr_live.py`) показує швидкість друку
+  в будь-якій програмі — лише числа в пам'яті, нічого не зберігає (див. [PRIVACY.md](PRIVACY.md)).
 - **Для звичайних людей:** exe для Windows, підказки при наведенні на кожну
   кнопку, перетягування клавіш мишкою, заморожування клавіші правою кнопкою.
 
@@ -47,11 +49,12 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m uiux.app            # вікно програми
 python -m uiux.stats_app      # статистика власних текстів
+python ukr_live.py            # віджет «Живий друк» (Linux: потрібна група input)
 python main.py --geometry generic_105_alpha --iterations 20000   # без вікна
 ```
 
-Windows: exe збирає GitHub Actions (`Build Windows`; у теці `ukr-layout.exe` і
-`ukr-stats.exe`): архів `ukr-layout-windows`
+Windows: exe збирає GitHub Actions (`Build Windows`; у теці `ukr-layout.exe`,
+`ukr-stats.exe` і `ukr-live.exe`): архів `ukr-layout-windows`
 у артефактах запуску або в Release для тегу `v*`.
 Ярлики на робочому столі й у меню «Пуск» — «Створити ярлики.bat» у тій самій теці
 («Видалити ярлики.bat» — прибрати; перенесли теку — створіть ще раз).
