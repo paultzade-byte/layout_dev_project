@@ -1161,3 +1161,45 @@ def test_trainer_runs_cli(tmp_path, monkeypatch, capsys):
     rec = json.loads(capsys.readouterr().out)
     assert rec["geometry"] == "corne_42" and rec["i"] == 2 and rec["cpm"] == 201.0 and rec["c"] == [191.0, 210.0]
     assert cli.main(["--run", "9"]) == 1
+
+
+@needs_display
+def test_trainer_shrinks_to_screen(tmp_path, monkeypatch):
+    """Dactyl на ноутбуці з масштабом 200%: збільшені схема й текст не влазять — фактичні
+    розміри менші за бажані (у settings лишаються бажані), а «+» понад екран не росте."""
+    import tkinter as tk
+    from config import settings
+    from uiux import app as A, trainer as UT
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    settings.save(trainer_board_scale=1.0, trainer_text_size=28, trainer_mode="quotes")
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("dactyl"), geometry_name="dactyl")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        full = tw.win.winfo_reqheight()
+        tw.close()
+        room = int(full * 0.8)
+        monkeypatch.setattr(UT, "screen_room", lambda win: room)
+        tw = ui.on_train()
+        root.update()
+        assert tw.win.winfo_reqheight() <= room
+        assert tw.board_scale < 1.0 or tw.text_size < 28
+        assert (tw.board_want, tw.text_want) == (1.0, 28)
+        assert settings.load()["trainer_board_scale"] == 1.0
+        board, text = tw.board_scale, tw.text_size
+        tw._resize("board", +1)                          # не влазить — лишається як було
+        root.update()
+        assert (tw.board_scale, tw.text_size) == (board, text)
+        assert tw.win.winfo_reqheight() <= room
+        tw._resize("text", -1)                           # «−» — від фактичного, і запам'ятовується
+        assert settings.load()["trainer_text_size"] == TEXT_LESS(text)
+        tw.close()
+    finally:
+        root.destroy()
+
+
+def TEXT_LESS(size):
+    from uiux.trainer import TEXT_SIZES
+    return TEXT_SIZES[max(0, TEXT_SIZES.index(size) - 1)]

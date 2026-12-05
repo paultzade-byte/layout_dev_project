@@ -29,7 +29,7 @@ from uiux.toast import Toasts
 from uiux.theme import (ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, FINGER_COLORS, FONT, KEY_TEXT,
                         PANEL, SLOT, TEXT, TEXT_DIM, px, ui_scale)
 from uiux import keynav
-from uiux.widgets import RoundButton, place_over
+from uiux.widgets import RoundButton, keep_on_screen, place_over, screen_room
 
 TEXT_SIZES = (14, 16, 18, 20, 22, 24, 28)            # кнопки «Текст − +»
 TEXT_SIZE = 18
@@ -116,6 +116,10 @@ class TrainerWindow:
         self.text_size = size if size in TEXT_SIZES else TEXT_SIZE
         scale = saved.get("trainer_board_scale", BOARD_SCALE)
         self.board_scale = scale if scale in BOARD_SCALES else BOARD_SCALE
+        # бажані розміри (кнопки «− +», settings); board_scale / text_size — фактичні: менші,
+        # якщо з бажаними вікно не влазить в екран (Dactyl, масштаб Windows 200%), див. _fit_screen
+        self.board_want, self.text_want = self.board_scale, self.text_size
+        self._fit_ctx = None
         self.done_lines = []        # (cpm, accuracy) завершених рядків цієї сесії
         self.level_lines = []       # ... лише на поточному рівні (для «Сам підвищуй»)
         self._just_done = False     # рядок щойно завершено: перший зайвий пробіл у новому — не помилка
@@ -364,20 +368,69 @@ class TrainerWindow:
         self.text_px = max(width, px(MIN_TEXT_PX))
 
     def _resize(self, what, step):
+        # від фактичного розміру: якщо його вже зменшено під екран, «−» одразу дає менше
+        sizes, attr = (TEXT_SIZES, "text_size") if what == "text" else (BOARD_SCALES, "board_scale")
+        before = getattr(self, attr)
+        i = max(0, min(len(sizes) - 1, sizes.index(before) + step))
+        want_before = (self.board_want, self.text_want)
         if what == "text":
-            i = max(0, min(len(TEXT_SIZES) - 1, TEXT_SIZES.index(self.text_size) + step))
-            self.text_size = TEXT_SIZES[i]
-            settings.save(trainer_text_size=self.text_size)
+            self.text_want = sizes[i]
         else:
-            i = max(0, min(len(BOARD_SCALES) - 1, BOARD_SCALES.index(self.board_scale) + step))
-            self.board_scale = BOARD_SCALES[i]
-            settings.save(trainer_board_scale=self.board_scale)
-            self._draw_board()
-            self._paint_board()
+            self.board_want = sizes[i]
+        self._fit_ctx = None
         self._fit_text()
+        if step > 0 and getattr(self, attr) <= before:
+            # більше не влазить на екран — лишаємо як було, у settings не пишемо
+            self.board_want, self.text_want = want_before
+            self._fit_ctx = None
+            self._fit_text()
+            self.toasts.show("Більше не влазить на екран")
+        elif what == "text":
+            settings.save(trainer_text_size=self.text_want)
+        else:
+            settings.save(trainer_board_scale=self.board_want)
         self._render()
 
+    def _too_big(self) -> bool:
+        """Вікно з поточними розмірами не влазить в екран (висота — без заголовка й панелі задач)."""
+        self.win.update_idletasks()
+        return (self.win.winfo_reqheight() > screen_room(self.win)
+                or self.win.winfo_reqwidth() > self.win.winfo_screenwidth())
+
+    def _set_sizes(self, board: float, text: int) -> None:
+        if board != self.board_scale:
+            self.board_scale = board
+            self._draw_board()
+            self._paint_board()
+        self.text_size = text
+        self._size_text()
+
     def _fit_text(self):
+        """Розміри тексту й схеми — бажані, а якщо вікно з ними не влазить в екран (Dactyl на
+        ноутбуці з масштабом 200%, «Класика» з найдовшою цитатою), — менші: по кроку то схема, то
+        текст, без запису в settings. Підбираємо заново лише коли змінився режим / вигляд / рівень
+        (інакше — з уже підібраних, щоб не перемальовувати схему на кожен рядок)."""
+        ctx = (self.mode, self.caps.get(), self.punct.get(), self.own_file if self.mode == "own" else None,
+               self.words if self.mode == "words" else None, self.level, self.board_want, self.text_want)
+        if ctx != self._fit_ctx:
+            self._fit_ctx = ctx
+            self._set_sizes(self.board_want, self.text_want)
+        else:
+            self._size_text()
+        shrink_board = True
+        while self._too_big():
+            bi, ti = BOARD_SCALES.index(self.board_scale), TEXT_SIZES.index(self.text_size)
+            if (shrink_board or ti == 0) and bi > 0:
+                self._set_sizes(BOARD_SCALES[bi - 1], self.text_size)
+            elif ti > 0:
+                self._set_sizes(self.board_scale, TEXT_SIZES[ti - 1])
+            else:
+                break                               # менше нікуди — хай буде як є
+            shrink_board = not shrink_board
+        if self.win.winfo_ismapped():
+            keep_on_screen(self.win)                # виросло на місці — не вилазити за край
+
+    def _size_text(self):
         """Шрифт, ширина (як схема) і висота тексту — без прокрутки. Висота — під найдовший
         текст режиму (усі цитати, усі уривки свого тексту; у «Словах» — найдовший рядок,
         відколи відкрито вікно), щоб схема під текстом не стрибала від рядка до рядка."""
