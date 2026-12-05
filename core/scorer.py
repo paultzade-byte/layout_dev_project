@@ -224,6 +224,7 @@ class MovementScoringEngine:
             finger=np.array([key.finger.value for key in layout_keys], dtype=np.int64),
             base_cost=np.array([key.base_cost for key in layout_keys], dtype=np.float64),
         )
+        self._pos.dev = self._column_deviation(layout_keys)
 
         # Per-char geometry arrays. These DO depend on current positions,
         # so they get refreshed by update_layout() — cheaply (O(n) here).
@@ -331,6 +332,33 @@ class MovementScoringEngine:
         self._loaded_hand: Optional[np.ndarray] = None
         self._ngram_total = 0.0
         self._pending = None
+
+    @staticmethod
+    def _column_deviation(layout_keys: List[Key]) -> np.ndarray:
+        """Зсув клавіші від «своєї» колонки пальця в тому самому ряду, в u:
+        x клавіші мінус x домашньої колонки (home_col == 1) цього пальця
+        цієї руки в цьому ряду. 0 — палець на своїй колонці, ±1 — дотична
+        колонка, ±2 — друга дотична (напр. ANSI-клавіша `\\` мізинцем).
+
+        На сходинковій (ANSI) клавіатурі ряди зсунуті (0 / 0.25 / 0.75 u),
+        тож сама різниця x між рядами — це стаггер, а не розведення
+        пальців чи інша колонка. На спліті x = col, і результат той самий,
+        що й порівняння колонок. Ряди без домашньої колонки пальця (цифровий
+        ряд) — від найближчого ряду, що її має. Пальці без домашньої колонки
+        (тхамби) — просто x, тобто порівняння фізичних x, як було."""
+        home = {}
+        for key in layout_keys:
+            if key.home_col == 1:
+                home.setdefault((key.hand, key.finger), {})[key.row] = key.x
+        dev = np.zeros(len(layout_keys), dtype=np.float64)
+        for i, key in enumerate(layout_keys):
+            rows = home.get((key.hand, key.finger))
+            if not rows:
+                dev[i] = key.x
+                continue
+            ref_row = min(rows, key=lambda r: (abs(r - key.row), r))
+            dev[i] = key.x - rows[ref_row]
+        return dev
 
     def _build_position_tables(self, terms, k: int) -> Dict[str, np.ndarray]:
         """{поле ScoreMetrics: штраф за одиницю частоти} для всіх P^k
@@ -842,9 +870,14 @@ class MovementScoringEngine:
         # --- same finger: класифікація руху пальця між двома клавішами ---
         # row: 0 = верхній, 1 = домашній, 2 = нижній (більше = нижче)
         row_diff = np.abs(row1 - row2)
-        # «та сама колонка» — фізично: на звичайній клавіатурі Й->Ф (зсув 0.25)
-        # вертикаль, К->П... за відстанню; на спліті x = col, тобто як раніше
-        same_col = dx <= 0.5
+        # «та сама колонка» — колонка пальця, а не близькість x: на ANSI кожна
+        # нижня клавіша рівно на 0.5 u від двох домашніх (А->М і П->М були б
+        # обидві вертикаллю). Колонку визначає зсув від домашньої колонки
+        # пальця в своєму ряду (_column_deviation): А->М — вертикаль, П->М
+        # (дотична -> своя) — діагональ, як на спліті. Фізичну довжину руху
+        # далі враховує distance_mult. На спліті x = col — як раніше.
+        dev1, dev2 = g.dev[idx1], g.dev[idx2]
+        same_col = np.abs(dev1 - dev2) <= 0.5
 
         sf_cfg = self.moves["same_finger"]
         # Одна клавіша двічі ("нн") — палець не переміщується, це не SFB.
@@ -923,9 +956,14 @@ class MovementScoringEngine:
         # (дотична вказівного або зовнішня мізинця в парі з іншим пальцем: "ри"
         # дотична+середній, "ий" дотична вказівного -> зовнішня мізинця = 2).
         # Штраф за кожну зайву колонку; бонус сусідніх пальців з розтягом не дається.
-        # фізична відстань: на звичайній клавіатурі ряди зсунуті, тож дрібні
-        # зсуви (< 0.3 u) — не розтяг; на спліті різниця ціла, як раніше
-        extra_cols = dx - np.abs(finger1 - finger2)
+        # Розведення — понад звичайну відстань між колонками цих пальців у цих
+        # рядах (x мінус зсув від своєї колонки). Сходинка рядів ANSI сама по
+        # собі не розтяг: В(home)+М(bottom) лівою — сусідні пальці на своїх
+        # колонках, хоч dx = 1.5; а Т(дотична, bottom)+Ш(top) правою — розтяг,
+        # хоч dx лише 1.25. Поріг 0.3 — запас на дробові зсуви. На спліті
+        # відстань між домашніми колонками = різниці пальців, як раніше.
+        natural = np.abs((x1 - dev1) - (x2 - dev2))
+        extra_cols = dx - natural
         stretch_mask = alt_mask & (extra_cols > 0.3) & (row1 <= 2) & (row2 <= 2) \
             & (finger1 != Finger.THUMB.value) & (finger2 != Finger.THUMB.value)
         alt_weight = np.where(stretch_mask & (alt_weight < 0), 0.0, alt_weight)
