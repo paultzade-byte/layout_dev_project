@@ -23,7 +23,7 @@ from config.paths import layouts_dir
 from config.stats_files import stats_dir
 from core import corpus
 from uiux.theme import (ACCENT, BG, BUTTON, BUTTON_HOVER, FONT, KEY_TEXT, PANEL, TEXT, TEXT_DIM, init_ui_scale, px,
-                        set_window_icon)
+                        set_window_icon, windows_dpi_aware)
 from core.about import VERSION
 from uiux.about import INFO_TIP, AboutWindow
 from uiux.toast import Toasts
@@ -319,6 +319,7 @@ class StatsApp:
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    windows_dpi_aware()
     root = tk.Tk()
     init_ui_scale(root)
     StatsApp(root, argv[0] if argv else None)
