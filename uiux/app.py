@@ -70,41 +70,47 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
     border = border or (FROZEN_FG if widget.is_frozen else bg)
     # службові клавіші (Shft, SPA...) — підписи як на картинці (render.MOD_LABELS)
     text = getattr(widget, "labels", {}).get(key.char, key.char)
-    font = KEY_FONT if len(text) <= 2 else (FONT, 11, "bold")
-    widget.config(
-        text=text, bg=bg, fg=fg, font=font,
-        highlightthickness=px(2), highlightbackground=border, highlightcolor=border,
-        # з тепловою мапою внизу відсоток — літеру вгору, щоб він не накривав хвостики (р, у, д)
-        anchor="n" if cell is not None else "center", pady=px(4) if cell is not None else px(1),
-    )
+    widget.config(bg=bg, highlightthickness=px(2), highlightbackground=border, highlightcolor=border)
+    widget.itemconfig(widget.text_id, text=text, fill=fg,
+                      font=(FONT, 11, "bold") if len(text) > 2 else HEAT_KEY_FONT if cell is not None else KEY_FONT)
     # AltGr-символ клавіші (geometry["altgr"]: літера -> символ) — дрібно в
     # правому верхньому куті, як на картинці; іде за літерою при перетягуванні.
     # altgr_positions (Corne: ґ на шарі CYR_S) — прив'язаний до позиції, як риска homing.
-    mark = getattr(widget, "altgr_label", None)
-    if mark is not None:
-        extra = "" if widget.is_frozen else _extra_char(widget, key)
-        if extra:
-            mark.config(text=extra, bg=bg, fg=fg)
-            mark.place(relx=1.0, x=-px(5), y=px(2), anchor="ne")
-        else:
-            mark.place_forget()
-    note = getattr(widget, "note_label", None)
-    if note is not None:
-        if cell is not None:
-            note.config(text=cell["text"], bg=bg, fg=fg)
-            note.place(relx=0.5, rely=1.0, y=-px(2), anchor="s")
-        else:
-            note.place_forget()
+    extra = "" if widget.is_frozen else _extra_char(widget, key)
+    widget.itemconfig(widget.altgr_id, text=extra, fill=fg, state="normal" if extra else "hidden")
+    widget.itemconfig(widget.note_id, text=cell["text"] if cell is not None else "", fill=fg,
+                      state="normal" if cell is not None else "hidden")
     # риска орієнтира (F/J, geometry "homing") — належить місцю, не літері:
     # після перетягування клавіша з новим position_id перемальовується
-    homing = getattr(widget, "homing_mark", None)
-    if homing is not None:
-        if key.position_id in getattr(widget, "homing_ids", ()):
-            homing.config(bg=fg)
-            homing.place(relx=0.5, rely=1.0, y=-px(render.HOMING_BOTTOM + (11 if cell is not None else 0)),
-                         anchor="s", width=px(render.HOMING_W), height=px(render.HOMING_H))
-        else:
-            homing.place_forget()
+    homing = key.position_id in getattr(widget, "homing_ids", ())
+    widget.itemconfig(widget.homing_id, fill=fg, state="normal" if homing else "hidden")
+    widget.heat_cell = cell is not None
+    layout_key(widget)
+
+
+# літера на тепловій мапі: нижче — відсоток, тож дрібніша за KEY_FONT (17), інакше
+# хвостики у, р, ф обрізались / налазили на цифри
+HEAT_KEY_FONT = (FONT, 14, "bold")
+
+
+def layout_key(widget, width: int | None = None, height: int | None = None) -> None:
+    """Розставляє написи клавіші під її розмір (і після snap_to_slot / <Configure>)."""
+    w = width or widget.winfo_width()
+    h = height or widget.winfo_height()
+    if w <= 1 or h <= 1:                         # ще не показана — розмір з place
+        w, h = getattr(widget, "size", (w, h))
+    widget.size = (w, h)
+    edge = px(2)                                 # рамка (highlightthickness)
+    widget.coords(widget.altgr_id, w - px(5), px(2))
+    widget.coords(widget.note_id, w / 2, h - px(2))
+    # з тепловою мапою — літера (дрібніша, HEAT_KEY_FONT) посередині між верхом і відсотком:
+    # за справжніми розмірами шрифту, тож хвостики у, р, ф не налазять на цифри (Windows, 175%)
+    note_box = widget.bbox(widget.note_id) if getattr(widget, "heat_cell", False) else None
+    top = note_box[1] if note_box else h
+    widget.coords(widget.text_id, w / 2, (edge + top) / 2 if note_box else h / 2)
+    bottom = h - px(render.HOMING_BOTTOM + (11 if getattr(widget, "heat_cell", False) else 0))
+    half = px(render.HOMING_W) / 2
+    widget.coords(widget.homing_id, w / 2 - half, bottom - px(render.HOMING_H), w / 2 + half, bottom)
 
 
 # Нижній ряд кнопок на Linux: шрифт Ubuntu ширший за Segoe UI, і ряд Corne (9 кнопок)
@@ -222,10 +228,33 @@ class Slot:
         self.finger = build_key_from_position(position).finger
 
 
-class KeyLabel(tk.Label):
+class KeyLabel(tk.Canvas):
+    """Клавіша дошки — одне полотно: літера, AltGr-символ, відсоток теплової мапи й риска
+    орієнтира малюються на ньому (style_key / layout_key), без дочірніх віконець.
+    Раніше це були tk.Label, покладені всередину клавіші (place): на Windows кожен —
+    окреме вікно (HWND) зі своїм перемальовуванням, тож під час перетягування AltGr-символ
+    зникав / не їхав за літерою, а відсотки теплових мап блимали."""
     key: Key
     is_frozen: bool
     current_slot: Slot
+
+    def __init__(self, master, width: int, height: int):
+        super().__init__(master, width=width, height=height, bd=0, highlightthickness=px(2),
+                         cursor="hand2", takefocus=0)
+        self.size = (width, height)
+        self.text_id = self.create_text(0, 0, text="", justify="center")
+        self.altgr_id = self.create_text(0, 0, text="", anchor="ne", font=(FONT, 10, "bold"), state="hidden")
+        self.note_id = self.create_text(0, 0, text="", anchor="s", font=(FONT, 8, "bold"), state="hidden")
+        self.homing_id = self.create_rectangle(0, 0, 0, 0, width=0, state="hidden")
+        self.bind("<Configure>", lambda e: layout_key(self, e.width, e.height))
+
+    def lift(self, aboveThis=None):
+        """Підняти саму клавішу над сусідами (у tk.Canvas lift — це tag_raise для фігур)."""
+        tk.Misc.tkraise(self, aboveThis)
+
+    def shown(self, item: int) -> str:
+        """Текст напису, якщо його видно (для тестів і підказок): "" — схований."""
+        return "" if self.itemcget(item, "state") == "hidden" else self.itemcget(item, "text")
 
 
 INNER_GAP = 6     # px між кнопками однієї групи
@@ -940,18 +969,13 @@ class LayoutBuilderApp():
         for pos, slot in zip(self.geometry["positions"], self.slots):
             key = self.keys_by_position[pos["id"]]
             #char = pos.get("default", "")
-            widget = KeyLabel(self.board, relief="flat", bd=0, cursor="hand2")
+            widget = KeyLabel(self.board, slot.width, self.key_height)
             widget.place(x=slot.x, y=slot.y, width=slot.width, height=self.key_height)
 
             # Внутрішній стан кнопки
             widget.labels = render.MOD_LABELS.get(self.geometry_name, {})
             widget.altgr = self.geometry.get("altgr", {})
             widget.altgr_fixed = {int(pid): ch for pid, ch in self.geometry.get("altgr_positions", {}).items()}
-            widget.altgr_label = tk.Label(widget, font=(FONT, 10, "bold"), bd=0, padx=0, pady=0,
-                                          cursor="hand2")
-            widget.note_label = tk.Label(widget, font=(FONT, 8, "bold"), bd=0, padx=0, pady=0,
-                                         cursor="hand2")
-            widget.homing_mark = tk.Frame(widget, bd=0, highlightthickness=0, cursor="hand2")
             widget.homing_ids = homing_ids
             widget.key = key
             widget.is_frozen = key.is_frozen
@@ -959,23 +983,13 @@ class LayoutBuilderApp():
             widget.current_slot = slot
             slot.current_key = widget
             # довша пауза, ніж у кнопок: дошку часто просто розглядають
-            tooltip.add(widget, lambda w=widget: self._key_tip(w), delay=1200)
+            tooltip.add(widget, lambda w=widget: self._key_tip(w), delay=1500)
 
             # Бінди подій / Binds
             widget.bind("<Button-1>", self.on_drag_start)
             widget.bind("<B1-Motion>", self.on_drag_motion)
             widget.bind("<ButtonRelease-1>", self.on_drag_release)
             widget.bind("<Button-3>", self.toggle_freeze)
-            # мітка AltGr лежить поверх клавіші — її події віддаємо клавіші
-            for sequence, handler in (("<Button-1>", self.on_drag_start), ("<B1-Motion>", self.on_drag_motion),
-                                      ("<ButtonRelease-1>", self.on_drag_release),
-                                      ("<Button-3>", self.toggle_freeze)):
-                widget.note_label.bind(sequence, lambda e, h=handler: h(SimpleNamespace(
-                    widget=e.widget.master, x_root=e.x_root, y_root=e.y_root)))
-                widget.altgr_label.bind(sequence, lambda e, h=handler: h(SimpleNamespace(
-                    widget=e.widget.master, x_root=e.x_root, y_root=e.y_root)))
-                widget.homing_mark.bind(sequence, lambda e, h=handler: h(SimpleNamespace(
-                    widget=e.widget.master, x_root=e.x_root, y_root=e.y_root)))
 
     def on_drag_start(self, event):
         widget = event.widget
@@ -1132,6 +1146,7 @@ class LayoutBuilderApp():
     def snap_to_slot(self, widget, slot):
         """Жорстка прив'язка віджета до координат слота"""
         widget.place(x=slot.x, y=slot.y, width=slot.width)
+        layout_key(widget, slot.width, widget.size[1])   # ширина слота могла змінитись
         widget.current_slot = slot
         slot.current_key = widget
 
