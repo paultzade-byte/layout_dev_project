@@ -189,3 +189,27 @@ def test_info_button_in_live_widget(monkeypatch):
         assert int(w.win.attributes("-topmost"))                  # не ховається під віджетом
     finally:
         root.destroy()
+
+
+@needs_display
+def test_about_scrolls_only_when_screen_too_low(monkeypatch):
+    """Масштаб Windows 200% на 2560×1600: «Про програму» вище за екран — прокрутка, і вікно
+    не вище за залишок екрана; на звичайному екрані — без смуги прокрутки."""
+    import tkinter as tk
+    from uiux import about as ui_about, widgets
+    root = tk.Tk()
+    try:
+        w = ui_about.AboutWindow(root)
+        root.update()
+        assert not w.scroll.scrolls and not w.scroll.bar.winfo_ismapped()
+        full = w.scroll.body.winfo_reqheight()
+        w.close()
+        monkeypatch.setattr(widgets, "screen_room", lambda win: full // 2)
+        w = ui_about.AboutWindow(root)
+        root.update()
+        assert w.scroll.scrolls and w.scroll.bar.winfo_ismapped()
+        assert w.win.winfo_height() <= full // 2
+        assert w.links[-1].winfo_exists()          # посилання внизу — досяжні прокруткою
+        w.close()
+    finally:
+        root.destroy()

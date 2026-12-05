@@ -78,6 +78,49 @@ _OWN = ("text", "command", "font", "bg", "fg", "activebackground", "disabledfore
         "padx", "pady", "state", "radius", "outline")
 
 
+class ScrollBody(tk.Frame):
+    """Вміст вікна, що прокручується, лише якщо не влазить в екран за висотою (довгий текст
+    на ноутбуці з масштабом Windows 200%). Вміст — у self.body; коли все вже збудовано —
+    fit(win): висота = вміст або залишок екрана, смуга прокрутки й коліщатко — лише тоді."""
+
+    def __init__(self, parent, bg):
+        super().__init__(parent, bg=bg)
+        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.bar = tk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.bar.set)
+        self.body = tk.Frame(self.canvas, bg=bg)
+        self.canvas.create_window(0, 0, window=self.body, anchor="nw")
+        self.scrolls = False
+
+    def fit(self, win) -> None:
+        win.update_idletasks()
+        w, h = self.body.winfo_reqwidth(), self.body.winfo_reqheight()
+        other = win.winfo_reqheight() - self.winfo_reqheight()     # що у вікні поза прокруткою
+        room = screen_room(win) - max(0, other)
+        self.scrolls = h > room
+        self.canvas.configure(width=w, height=min(h, room), scrollregion=(0, 0, w, h))
+        if self.scrolls:
+            self.bar.pack(side="right", fill="y")
+            # коліщатко — поки миша над вікном (bind_all: і над мітками всередині)
+            self.canvas.bind("<Enter>", lambda e: self._wheel(True))
+            self.canvas.bind("<Leave>", lambda e: self._wheel(False))
+
+    def _wheel(self, on: bool) -> None:
+        events = ("<MouseWheel>", "<Button-4>", "<Button-5>")
+        for ev in events:
+            if on:
+                self.canvas.bind_all(ev, self._on_wheel)
+            else:
+                self.canvas.unbind_all(ev)
+
+    def _on_wheel(self, e) -> None:
+        if e.num == 4 or getattr(e, "delta", 0) > 0:
+            self.canvas.yview_scroll(-3, "units")
+        else:
+            self.canvas.yview_scroll(3, "units")
+
+
 def _rounded(x1, y1, x2, y2, r):
     return [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
             x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
