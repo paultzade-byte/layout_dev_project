@@ -22,6 +22,7 @@ import tkinter as tk
 
 from core.live_stats import LiveStats
 from uiux import tooltip
+from uiux.about import AboutWindow, info_tip
 from uiux.theme import ACCENT, BG, FONT, PANEL, TEXT, TEXT_DIM, px
 
 REFRESH_MS = 250
@@ -124,11 +125,13 @@ class LiveWidget:
                            "зн/хв — символів за хвилину з пробілами,\nпаузи понад 1,5 с не рахуються;\n"
                            "зараз — останні 40 символів.\n⌫ — частка виправлень.\n"
                            "Ні символи, ні слова не зберігаються й не показуються —\nлише числа. Слово = між пробілами.\nГрафік — зн/хв останніх слів без виправлень.")
-        # side=right: справа наліво ✕ ↺ ⏸
+        # side=right: справа наліво ✕ ↺ ⏸ ⓘ
         self._button(head, "✕", self.close, "Закрити (статистика зникне)")
         self._button(head, "↺", self.reset, "Забути все й почати заново")
         self.pause_btn = self._button(head, "⏸", self.toggle_pause,
                                       "Пауза: не рахувати (напр., вводиш пароль)")
+        self.about_btn = self._button(head, "ⓘ", lambda: AboutWindow.show(root, "ukr-live"),
+                                      info_tip("ukr-live"))
 
         self.note = tk.Label(root, text="", bg=BG, fg="#f6c177", font=(FONT, 9), justify="left")
         self.canvas = tk.Canvas(root, width=px(WIDTH), height=px(120), bg=BG, highlightthickness=0)

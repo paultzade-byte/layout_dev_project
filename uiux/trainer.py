@@ -20,6 +20,7 @@ from tkinter import filedialog, messagebox
 from config import settings
 from core import layout_codec as codec, trainer
 from uiux import quote_search, tooltip
+from uiux.about import info_button
 from uiux.phone import open_phone
 from uiux.trainer_charts import open_charts
 from uiux import render
@@ -164,6 +165,9 @@ class TrainerWindow:
             self.mode_buttons[mode] = b
         quote_search.search_button(top, lambda: quote_search.open_search(self)).pack(side="left", padx=(px(6), 0))
 
+        # ⓘ — найправіша, як в оптимізаторі: тренажер — частина оптимізатора
+        self.button_about = info_button(top, _button, "ukr-layout", "Тренування")
+        self.button_about.pack(side="right", padx=(px(8), 0))
         self.button_translate = _button(top, "", self._toggle_translate)
         self.button_translate.pack(side="right")
         tooltip.add(self.button_translate, self._translate_tip)
