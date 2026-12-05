@@ -6,7 +6,7 @@ web/tests/web.test.mjs),
 а CI на тегу v* перевіряє, що тег == v + VERSION. Перед релізом — підняти тут і у вебі.
 """
 
-VERSION = "0.1.0-beta.7"
+VERSION = "0.1.0-beta.8"
 
 REPO_URL = "https://github.com/paultzade-byte/layout_dev_project"
 TRAINER_URL = "https://paultzade-byte.github.io/layout_dev_project/"
