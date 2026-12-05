@@ -758,6 +758,10 @@ def test_keyboard_label_and_layer_board_have_tooltips(tmp_path, monkeypatch):
         ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("corne_42"), geometry_name="corne_42")
         root.update()
         assert ui.mode_label.cget("text") == "Клавіатура:" and ui.mode_label.bind("<Enter>")
+        # мишу не рухаємо: «курсор над міткою» підміняємо (підказка перевіряє курсор сама)
+        monkeypatch.setattr(A.tooltip.Tooltip, "pointer_here", lambda self: self.widget is ui.mode_label)
+        monkeypatch.setitem(A.tooltip._mouse, "at", 0.0)
+        monkeypatch.setitem(A.tooltip._mouse, "down", False)
         ui.mode_label.event_generate("<Enter>")
         root.after(A.tooltip.DELAY_MS + 100, root.quit)
         root.mainloop()
@@ -806,5 +810,78 @@ def test_corne_file_in_standard_mode_is_other_keyboard(tmp_path, monkeypatch):
         assert ui.set_geometry("corne_42")
         assert ui.layout_file_problem(corne) is None
         assert "іншої клавіатури" in ui.layout_file_problem(own)
+    finally:
+        root.destroy()
+
+
+def test_tooltip_specific_to_its_widget(monkeypatch):
+    """Підказка — лише коли курсор над своїм віджетом: курсор пішов (навіть без <Leave>) —
+    зникає; над дочірньою міткою зі своєю підказкою — батьківська не показується; одна на раз;
+    під час / одразу після кнопки миші — ні. Мишу не рухаємо: курсор підміняється."""
+    from uiux import tooltip
+    root = tk.Tk()
+    try:
+        root.geometry("400x300+50+50")
+        key = tk.Label(root, text="г", width=8, height=4)
+        key.place(x=20, y=20)
+        mark = tk.Label(key, text="ґ")
+        mark.place(relx=1.0, anchor="ne")
+        other = tk.Label(root, text="к", width=8, height=4)
+        other.place(x=200, y=20)
+        root.update()
+        tip_key, tip_mark = tooltip.add(key, "клавіша"), tooltip.add(mark, "мітка")
+        tip_other = tooltip.add(other, "інша")
+        where = {"w": key}
+
+        def pointer(_self):
+            w = where["w"]
+            if w is None:
+                return (0, 0)
+            return (w.winfo_rootx() + 3, w.winfo_rooty() + w.winfo_height() - 3) if w is key else \
+                (w.winfo_rootx() + 2, w.winfo_rooty() + 2)
+        monkeypatch.setattr(tk.Misc, "winfo_pointerxy", pointer)
+        monkeypatch.setitem(tooltip._mouse, "at", 0.0)
+        monkeypatch.setitem(tooltip._mouse, "down", False)
+
+        tip_key._due()
+        assert tip_key._tip is not None and tooltip._active is tip_key
+        where["w"] = None                                  # курсор пішов, <Leave> загубився
+        tip_key._watch()
+        assert tip_key._tip is None and tooltip._active is None
+
+        where["w"] = mark                                  # над міткою — її підказка, не клавіші
+        assert tip_mark.pointer_here() and not tip_key.pointer_here()
+        tip_key._due()
+        assert tip_key._tip is None
+        tip_mark._due()
+        assert tip_mark._tip is not None
+
+        tip_other._show()                                  # одна на раз
+        assert tip_mark._tip is None and tooltip._active is tip_other
+        tip_other._hide()
+
+        where["w"] = other
+        monkeypatch.setitem(tooltip._mouse, "down", True)  # тягнуть — не показуємо
+        tip_other._due()
+        assert tip_other._tip is None
+        monkeypatch.setitem(tooltip._mouse, "down", False)
+        monkeypatch.setitem(tooltip._mouse, "at", tooltip.time.monotonic())   # щойно відпустили
+        tip_other._due()
+        assert tip_other._tip is None and tip_other._job is not None          # спробує пізніше
+        tip_other._hide()
+    finally:
+        root.destroy()
+
+
+def test_tooltip_delays_not_too_eager():
+    """Windows: підказки вискакували надто швидко — кнопки 1 с, клавіші дошки 1.5 с."""
+    from uiux import app as A
+    assert A.tooltip.DELAY_MS >= 1000
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        key = ui.slots[0].current_key
+        assert A.tooltip._owners[str(key)].delay >= 1500
     finally:
         root.destroy()

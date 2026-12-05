@@ -983,7 +983,7 @@ class LayoutBuilderApp():
             widget.current_slot = slot
             slot.current_key = widget
             # довша пауза, ніж у кнопок: дошку часто просто розглядають
-            tooltip.add(widget, lambda w=widget: self._key_tip(w), delay=1200)
+            tooltip.add(widget, lambda w=widget: self._key_tip(w), delay=1500)
 
             # Бінди подій / Binds
             widget.bind("<Button-1>", self.on_drag_start)
