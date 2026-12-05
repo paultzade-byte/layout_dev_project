@@ -1,8 +1,10 @@
-"""Живий друк — напівпрозорий віджет поверх вікон: статистика, поки друкуєш (Linux, X11).
+"""Живий друк — напівпрозорий віджет поверх вікон: статистика, поки друкуєш (Linux X11, Windows).
 
-    python -m uiux.live_widget        (або python ukr_live.py)
+    python -m uiux.live_widget        (або python ukr_live.py, ukr-live.exe)
+    python ukr_live.py --smoke        — відкрити, підписатися на клавіатуру, закрити через 3 с (CI)
 
-Читає клавіатури на вході в систему (core/live_keys.py — як keyd), рахує в
+Читає клавіатури на вході в систему (Linux: core/live_keys.py — як keyd;
+Windows: core/live_keys_win.py — Raw Input, лише читання), рахує в
 пам'яті (core/live_stats.py) і показує: швидкість зараз / за сесію, ⌫,
 темп, слова лише числами (сл/хв, довжина) і графік швидкості по словах.
 Ні символи, ні слова не зберігаються й не показуються.
@@ -14,6 +16,7 @@
 
 import ctypes
 import queue
+import sys
 import threading
 import tkinter as tk
 
@@ -27,7 +30,10 @@ ALPHA = 0.82
 
 
 def harden_process():
-    """Інші процеси того ж юзера не зможуть читати пам'ять (ptrace, /proc/PID/mem), core dump — нема."""
+    """Linux: інші процеси того ж юзера не зможуть читати пам'ять (ptrace, /proc/PID/mem), core dump — нема.
+    На Windows аналога немає (пам'ять процесу захищає лише межа облікового запису)."""
+    if sys.platform == "win32":
+        return
     try:
         ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0)   # PR_SET_DUMPABLE = 0
     except (OSError, AttributeError):
@@ -51,11 +57,15 @@ class Reader(threading.Thread):
         self.box, self.messages = stats_box, messages
         self.paused = threading.Event()
         self.stop = threading.Event()
+        self.ready = threading.Event()       # клавіатуру читаємо (для --smoke)
 
     def run(self):
         try:
-            from core.live_keys import KeyReader, XkbChars
-            chars = XkbChars()
+            if sys.platform == "win32":
+                from core.live_keys_win import KeyReader, WinChars as Chars
+            else:
+                from core.live_keys import KeyReader, XkbChars as Chars
+            chars = Chars()
             reader = KeyReader()
             reader.scan()
         except Exception as e:  # noqa: BLE001 — показати у віджеті, а не впасти мовчки
@@ -74,6 +84,8 @@ class Reader(threading.Thread):
                 if note != said:
                     self.messages.put(note or "")
                     said = note
+                if reader.fds:
+                    self.ready.set()
                 events = reader.poll(500)
                 if self.paused.is_set() or not events:
                     continue
@@ -127,6 +139,7 @@ class LiveWidget:
             w.bind("<B1-Motion>", self._drag_move, add="+")
         root.bind_all("<Button-4>", lambda e: self._set_alpha(+0.06))
         root.bind_all("<Button-5>", lambda e: self._set_alpha(-0.06))
+        root.bind_all("<MouseWheel>", lambda e: self._set_alpha(0.06 if e.delta > 0 else -0.06))   # Windows
 
         self.reader.start()
         self._tick()
@@ -262,15 +275,40 @@ class LiveWidget:
         return y + px(24)
 
 
-def main():
+def dpi_aware():
+    """Windows: чіткий текст на екранах з масштабом 125–200% (як в оптимізаторі)."""
+    if sys.platform != "win32":
+        return
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:  # noqa: BLE001
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def main(argv=None) -> int:
+    """0 — добре; з --smoke: 1, якщо за 3 с не вдалося підписатися на клавіатуру."""
+    argv = sys.argv[1:] if argv is None else argv
+    smoke = "--smoke" in argv
     harden_process()
+    dpi_aware()
     root = tk.Tk()
     disable_tk_send(root)
-    from uiux.theme import init_ui_scale
+    from uiux.theme import init_ui_scale, set_window_icon
     init_ui_scale(root)
-    LiveWidget(root)
+    set_window_icon(root, "ukr-live")
+    widget = LiveWidget(root)
+    result = {"code": 0}
+    if smoke:
+        def finish():
+            result["code"] = 0 if widget.reader.ready.is_set() else 1
+            widget.close()
+        root.after(3000, finish)
     root.mainloop()
+    return result["code"]
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
