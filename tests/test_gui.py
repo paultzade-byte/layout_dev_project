@@ -145,19 +145,26 @@ def _mouse_drag(root, widget, dx, dy, start=None):
                     root.update())
 
 
-def _ink_in_corner(widget, ink):
-    """Чи є пікселі кольору ink у правому верхньому куті клавіші — там, де AltGr-символ.
+def _ink_in_corner(widget):
+    """Скільки пікселів «чорнила» в правому верхньому куті клавіші — там, де AltGr-символ
+    (і куди не дістає сама літера). Чорнило — усе, що помітно відрізняється від тла клавіші:
+    не точний колір тексту, бо на Windows згладжування (ClearType) фарбує краї тонкого «'».
     Знімок справжнього екрана: ловить і те, що малює віконна система (Windows у CI)."""
     ImageGrab = pytest.importorskip("PIL.ImageGrab")
-    widget.update()
+    root = widget.winfo_toplevel()
+    root.update()
+    root.after(250, root.quit)                    # дати віконній системі домалювати (DWM)
+    root.mainloop()
     x0, y0 = widget.winfo_rootx(), widget.winfo_rooty()
     w, h = widget.winfo_width(), widget.winfo_height()
     try:
-        shot = ImageGrab.grab(bbox=(x0 + w // 2 + 4, y0 + 2, x0 + w - 2, y0 + h // 3)).convert("RGB")
+        shot = ImageGrab.grab(bbox=(x0 + w * 6 // 10, y0 + 3, x0 + w - 3, y0 + h // 4)).convert("RGB")
     except OSError as error:                      # немає доступу до екрана (Wayland без X)
         pytest.skip(f"знімок екрана недоступний: {error}")
-    r, g, b = (int(ink[i:i + 2], 16) for i in (1, 3, 5))
-    return any(abs(pr - r) + abs(pg - g) + abs(pb - b) < 60 for _, (pr, pg, pb) in shot.getcolors(1 << 16))
+    bg = widget.winfo_rgb(widget.cget("bg"))
+    r, g, b = (c >> 8 for c in bg)
+    return sum(n for n, (pr, pg, pb) in shot.getcolors(1 << 16)
+               if abs(pr - r) + abs(pg - g) + abs(pb - b) > 90)
 
 
 def test_altgr_mark_drawn_on_key_itself():
@@ -181,28 +188,31 @@ def test_altgr_mark_follows_mouse_drag(grab_mark):
     «о» і посеред руху, і після відпускання; на «а», що переїхала на місце «о», — нічого.
     Тягнути можна і за саму літеру, і за AltGr-символ у куті."""
     from uiux import app as A
-    from uiux.theme import KEY_TEXT
     root = tk.Tk()
     root.geometry("+0+0")
     try:
         ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
                                 geometry_name="generic_105_alpha")
+        root.attributes("-topmost", True)        # у CI поверх консолі — знімок екрана бачить вікно
         root.update()
-        root.lift()
         o = next(s for s in ui.slots if s.current_key.key.char == "о")
         a = next(s for s in ui.slots if s.current_key.key.char == "а")
         wo, wa = o.current_key, a.current_key
-        assert _ink_in_corner(wo, KEY_TEXT) and not _ink_in_corner(wa, KEY_TEXT)
+        ink = {"о": _ink_in_corner(wo), "а": _ink_in_corner(wa)}
+        assert ink["о"] > 0 and ink["а"] == 0, ink
+        print("чорнило в куті:", ink)
         start = (wo.winfo_width() - A.px(8), A.px(8)) if grab_mark else None
         release = _mouse_drag(root, wo, a.x - o.x, a.y - o.y, start)
         # посеред руху: клавіша зверху, над ціллю, символ на ній
         assert ui.board.winfo_children()[-1] is wo
-        assert wo.shown(wo.altgr_id) == "'" and _ink_in_corner(wo, KEY_TEXT)
+        assert wo.shown(wo.altgr_id) == "'"
+        assert _ink_in_corner(wo) > 0, "посеред руху символу не видно"
         release()
         assert wo.current_slot is a and wa.current_slot is o
         assert (wo.winfo_x(), wo.winfo_y()) == (a.x, a.y)
         assert wo.shown(wo.altgr_id) == "'" and not wa.shown(wa.altgr_id)
-        assert _ink_in_corner(wo, KEY_TEXT) and not _ink_in_corner(wa, KEY_TEXT)
+        ink = {"о": _ink_in_corner(wo), "а": _ink_in_corner(wa)}
+        assert ink["о"] > 0 and ink["а"] == 0, ink
     finally:
         root.destroy()
 
