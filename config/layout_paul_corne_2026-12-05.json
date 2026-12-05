@@ -56,7 +56,7 @@
   },
   {
     "position_id": 11,
-    "char": ",",
+    "char": "й",
     "is_frozen": false
   },
   {
@@ -151,7 +151,7 @@
   },
   {
     "position_id": 30,
-    "char": "й",
+    "char": ",",
     "is_frozen": false
   },
   {
@@ -191,12 +191,12 @@
   },
   {
     "position_id": 38,
-    "char": "ф",
+    "char": "'",
     "is_frozen": false
   },
   {
     "position_id": 39,
-    "char": "'",
+    "char": "ф",
     "is_frozen": false
   }
 ]
