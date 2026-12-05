@@ -56,6 +56,7 @@
       ]
     },
     "corne_42": {
+      "start_layout": "layout_paul_corne_2026-11-22.json",
       "altgr_positions": {"10": "ґ"},
       "key_width": 50,
       "key_height": 50,
@@ -117,6 +118,7 @@
       ]
     },
     "dactyl": {
+      "start_layout": "layout_paul_dactyl_2026-11-22.json",
       "key_width": 50,
       "key_height": 50,
       "tolerance_x": 25,
