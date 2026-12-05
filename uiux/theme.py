@@ -56,6 +56,22 @@ KEY_FONT = (FONT, 17, "bold")
 _UI_SCALE = 1.0
 
 
+def windows_dpi_aware() -> None:
+    """Windows: брати системний масштаб (125–200%) — ДО tk.Tk(). Без цього Windows
+    малює вікно в 96 dpi і розтягує картинкою: усе розмите, а Tk думає, що масштаб 100%
+    (init_ui_scale -> 1.0). Діалоги «Відкрити / Зберегти» — теж розмиті. Не Windows — нічого."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # system DPI aware
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
 def init_ui_scale(root) -> float:
     """Множник = DPI екрана / 96 (1.0 на звичайному екрані), від 1 до 3, крок 0.05."""
     global _UI_SCALE

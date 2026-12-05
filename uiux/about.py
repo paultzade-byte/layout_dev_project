@@ -19,7 +19,7 @@ import webbrowser
 from core import about
 from uiux import tooltip
 from uiux.theme import ACCENT, BG, FONT, PANEL, TEXT, TEXT_DIM, px
-from uiux.widgets import place_over
+from uiux.widgets import ScrollBody, place_over
 
 WRAP = 520          # ширина тексту, px до масштабування
 LINK_HOVER = "#a9c1fb"
@@ -64,7 +64,9 @@ class AboutWindow:
         win.protocol("WM_DELETE_WINDOW", self.close)
         self.links: list[tk.Label] = []
 
-        body = tk.Frame(win, bg=BG)
+        self.scroll = ScrollBody(win, BG)      # не влазить в екран (масштаб 200%) — прокрутка
+        self.scroll.pack(fill="both", expand=True)
+        body = tk.Frame(self.scroll.body, bg=BG)
         body.pack(fill="both", expand=True, padx=px(22), pady=(px(16), px(14)))
 
         head = tk.Frame(body, bg=BG)
@@ -114,6 +116,7 @@ class AboutWindow:
             for title, url, tip in links[i:i + LINKS_PER_ROW]:
                 self._link(row, title, url, tip)
 
+        self.scroll.fit(win)
         place_over(win, root.winfo_toplevel())
         win.deiconify()
         win.lift()
