@@ -153,8 +153,12 @@ def test_reader_with_fake_user32():
     u.queue += [(0x10, 0, 2 ** 32 - 10), (0x10, BRK, 5)]   # лічильник мс обнулився
     (_, _, t1), (_, _, t2) = r.poll(10)
     assert t2 - t1 == pytest.approx(0.015)
-    r.close()
+    r.close()                                            # ⏸: підписку знято, вікна нема
     assert u.registered[-1][2] == w.RIDEV_REMOVE and u.destroyed == 1234 and not r.fds
+    assert r._tr.held == set()
+    r.scan()                                             # ▶: підписка заново
+    assert r.fds and u.registered[-1] == (1, 6, w.RIDEV_INPUTSINK, 1234)
+    r.close()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="справжній Raw Input — лише Windows")

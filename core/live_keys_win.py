@@ -286,3 +286,4 @@ class KeyReader:
             self._u.DestroyWindow(self._hwnd)
             self._hwnd = None
         self.fds = {}
+        self._tr = ScanTranslator()      # пауза/закриття: затиснуті клавіші й відкладений Ctrl — забути
