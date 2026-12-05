@@ -241,6 +241,8 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
 .about a { color: var(--accent); }
 .about .links { margin: 6px 0; padding-left: 20px; font-size: 15px; }
 .about .links li { margin: 4px 0; }
+.about .suite { margin: 6px 0; padding-left: 20px; }
+.about .suite li { margin: 4px 0; }
 
 @media (min-width: 700px) {
   .bar h1 { font-size: 20px; }
