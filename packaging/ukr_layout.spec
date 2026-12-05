@@ -1,8 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller: GUI оптимізатора + міні-апка статистики одним каталогом (onedir).
+"""PyInstaller: GUI оптимізатора + міні-апка статистики + віджет «Живий друк» одним каталогом (onedir).
 
-Два exe в одній теці (спільні бібліотеки): ukr-layout.exe (оптимізатор) і
-ukr-stats.exe (статистика текстів, ukr_stats.py; воркери — multiprocessing).
+Три exe в одній теці (спільні бібліотеки): ukr-layout.exe (оптимізатор),
+ukr-stats.exe (статистика текстів, ukr_stats.py; воркери — multiprocessing) і
+ukr-live.exe (віджет швидкості друку, ukr_live.py; клавіатура — Raw Input, core/live_keys_win.py).
 
     pyinstaller --noconfirm --distpath dist --workpath build packaging/ukr_layout.spec
 
@@ -72,4 +73,25 @@ s_exe = EXE(
     console=False,
     upx=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, s_exe, s_a.binaries, s_a.datas, name="ukr-layout", upx=False)
+l_a = Analysis(
+    [str(ROOT / "ukr_live.py")],
+    pathex=[str(ROOT)],
+    datas=[(str(ICONS / "ukr-live.png"), "icons")],
+    hiddenimports=[],
+    excludes=["pytest", "playwright", "greenlet", "pyee", "pygments", "dotenv",
+              "matplotlib", "scipy", "pandas", "IPython", "numba", "llvmlite", "PIL", "yaml", "numpy",
+              "socket", "ssl", "http", "urllib", "subprocess", "multiprocessing"],   # віджет — без мережі й процесів
+    noarchive=False,
+)
+l_exe = EXE(
+    PYZ(l_a.pure),
+    l_a.scripts,
+    [],
+    exclude_binaries=True,
+    name="ukr-live",
+    icon=str(ICONS / "ukr-live.ico"),
+    console=False,
+    upx=False,
+)
+coll = COLLECT(exe, a.binaries, a.datas, s_exe, s_a.binaries, s_a.datas, l_exe, l_a.binaries, l_a.datas,
+               name="ukr-layout", upx=False)
