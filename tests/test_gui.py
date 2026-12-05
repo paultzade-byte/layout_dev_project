@@ -113,10 +113,10 @@ def test_altgr_marks_follow_letters():
                                 geometry_name="generic_105_alpha")
         root.update()
         altgr = ui.geometry["altgr"]
-        marks = {s.current_key.key.char: s.current_key.altgr_label for s in ui.slots}
+        marks = {s.current_key.key.char: s.current_key for s in ui.slots}
         for char, extra in altgr.items():
-            assert marks[char].winfo_manager() and marks[char].cget("text") == extra
-        assert not marks["а"].winfo_manager()
+            assert marks[char].shown(marks[char].altgr_id) == extra
+        assert not marks["а"].shown(marks["а"].altgr_id)
         # своп «о» з «а»: мітка ' переїжджає разом з «о»
         o = next(s for s in ui.slots if s.current_key.key.char == "о")
         a = next(s for s in ui.slots if s.current_key.key.char == "а")
@@ -125,8 +125,84 @@ def test_altgr_marks_follow_letters():
         ui.snap_to_slot(wa, o)
         ui._sync_layout_from_ui()
         root.update()
-        assert wo.altgr_label.cget("text") == altgr["о"] and wo.current_slot is a
-        assert not wa.altgr_label.winfo_manager()
+        assert wo.shown(wo.altgr_id) == altgr["о"] and wo.current_slot is a
+        assert not wa.shown(wa.altgr_id)
+    finally:
+        root.destroy()
+
+
+def _mouse_drag(root, widget, dx, dy, start=None):
+    """Справжнє перетягування подіями Tk: натиск у точці start (за замовчуванням — центр),
+    рух на (dx, dy), відпускання. Повертає функцію «відпустити», щоб перевірити стан посеред руху."""
+    root.update()
+    sx, sy = start or (widget.winfo_width() // 2, widget.winfo_height() // 2)
+    rx, ry = widget.winfo_rootx() + sx, widget.winfo_rooty() + sy
+    widget.event_generate("<Button-1>", x=sx, y=sy, rootx=rx, rooty=ry)
+    for step in (0.3, 0.7, 1.0):
+        widget.event_generate("<B1-Motion>", x=sx, y=sy, rootx=rx + int(dx * step), rooty=ry + int(dy * step))
+        root.update()
+    return lambda: (widget.event_generate("<ButtonRelease-1>", x=sx, y=sy, rootx=rx + dx, rooty=ry + dy),
+                    root.update())
+
+
+def _ink_in_corner(widget, ink):
+    """Чи є пікселі кольору ink у правому верхньому куті клавіші — там, де AltGr-символ.
+    Знімок справжнього екрана: ловить і те, що малює віконна система (Windows у CI)."""
+    ImageGrab = pytest.importorskip("PIL.ImageGrab")
+    widget.update()
+    x0, y0 = widget.winfo_rootx(), widget.winfo_rooty()
+    w, h = widget.winfo_width(), widget.winfo_height()
+    try:
+        shot = ImageGrab.grab(bbox=(x0 + w // 2 + 4, y0 + 2, x0 + w - 2, y0 + h // 3)).convert("RGB")
+    except OSError as error:                      # немає доступу до екрана (Wayland без X)
+        pytest.skip(f"знімок екрана недоступний: {error}")
+    r, g, b = (int(ink[i:i + 2], 16) for i in (1, 3, 5))
+    return any(abs(pr - r) + abs(pg - g) + abs(pb - b) < 60 for _, (pr, pg, pb) in shot.getcolors(1 << 16))
+
+
+def test_altgr_mark_drawn_on_key_itself():
+    """Регресія (Windows): AltGr-символ, відсоток теплової мапи й риска — фігури на самій
+    клавіші, без дочірніх віконець, які на Windows мали окреме перемальовування й зникали
+    при перетягуванні."""
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        assert all(not s.current_key.winfo_children() for s in ui.slots)
+    finally:
+        root.destroy()
+
+
+@pytest.mark.parametrize("grab_mark", [False, True], ids=["за літеру", "за AltGr-символ"])
+def test_altgr_mark_follows_mouse_drag(grab_mark):
+    """Регресія (Windows): перетягування мишею «о» на «а» — апостроф (AltGr+о) видно на
+    «о» і посеред руху, і після відпускання; на «а», що переїхала на місце «о», — нічого.
+    Тягнути можна і за саму літеру, і за AltGr-символ у куті."""
+    from uiux import app as A
+    from uiux.theme import KEY_TEXT
+    root = tk.Tk()
+    root.geometry("+0+0")
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        root.lift()
+        o = next(s for s in ui.slots if s.current_key.key.char == "о")
+        a = next(s for s in ui.slots if s.current_key.key.char == "а")
+        wo, wa = o.current_key, a.current_key
+        assert _ink_in_corner(wo, KEY_TEXT) and not _ink_in_corner(wa, KEY_TEXT)
+        start = (wo.winfo_width() - A.px(8), A.px(8)) if grab_mark else None
+        release = _mouse_drag(root, wo, a.x - o.x, a.y - o.y, start)
+        # посеред руху: клавіша зверху, над ціллю, символ на ній
+        assert ui.board.winfo_children()[-1] is wo
+        assert wo.shown(wo.altgr_id) == "'" and _ink_in_corner(wo, KEY_TEXT)
+        release()
+        assert wo.current_slot is a and wa.current_slot is o
+        assert (wo.winfo_x(), wo.winfo_y()) == (a.x, a.y)
+        assert wo.shown(wo.altgr_id) == "'" and not wa.shown(wa.altgr_id)
+        assert _ink_in_corner(wo, KEY_TEXT) and not _ink_in_corner(wa, KEY_TEXT)
     finally:
         root.destroy()
 
@@ -141,8 +217,8 @@ def test_corne_g_mark_stays_on_position():
         root.update()
 
         def marks():
-            return {s.id: s.current_key.altgr_label.cget("text") for s in ui.slots
-                    if s.current_key.altgr_label.winfo_manager()}
+            return {s.id: s.current_key.shown(s.current_key.altgr_id) for s in ui.slots
+                    if s.current_key.shown(s.current_key.altgr_id)}
         assert marks() == {10: "ґ"}
         s10 = next(s for s in ui.slots if s.id == 10)
         s0 = next(s for s in ui.slots if s.id == 0)
