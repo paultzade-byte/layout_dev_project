@@ -48,6 +48,12 @@ def test_about_window(program, monkeypatch):
         assert w.win.winfo_ismapped()
         assert about.VERSION in w.version_label.cget("text")
         assert w.title_label.cget("text") == about.PROGRAMS[program][0]
+        assert not hasattr(w, "close_button")                   # закрити — лише системний ✕ і Esc
+        assert w.part_label is None
+        # весь набір, поточна програма — «ви тут»
+        assert list(w.suite_rows) == [key for key, *_ in about.SUITE]
+        here = [k for k, row in w.suite_rows.items() if "ви тут" in row.cget("text")]
+        assert here == [program]
         assert w.win.grab_current() is None                    # не модальне
         # друге ⓘ — те саме вікно, нового не відкриває
         assert ui_about.AboutWindow.show(root, program) is w
@@ -107,5 +113,79 @@ def test_info_button_in_optimizer():
         ui.on_mode("corne_42")
         root.update()
         assert ui.button_about.winfo_ismapped() and root.winfo_width() == width
+    finally:
+        root.destroy()
+
+
+def test_suite_lists_every_program():
+    keys = [key for key, *_ in about.SUITE]
+    assert set(about.PROGRAMS) <= set(keys) and "web" in keys
+    terms = (ROOT / "TERMS.md").read_text(encoding="utf-8")
+    for _key, title, _where, _what in about.SUITE:
+        assert title in terms
+
+
+@needs_display
+def test_info_button_in_every_trainer_window(tmp_path, monkeypatch):
+    """ⓘ є в «Тренуванні», «Графіках», «Телефоні», «Пошуку цитати»: вікно — дочірнє (grab модального
+    вікна його не блокує) і каже, що це частина оптимізатора."""
+    import tkinter as tk
+    from uiux import app as A, phone, quote_search as QS, trainer_charts as C
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+
+        def check(owner, part):
+            assert owner.button_about.cget("text") == "ⓘ"
+            owner.button_about.cget("command")()
+            root.update()
+            w = owner.win._about_window
+            assert w.exists() and w.program == "ukr-layout" and w.part == part
+            assert str(w.win).startswith(str(owner.win) + ".")       # дочірнє до вікна з ⓘ
+            assert part in w.part_label.cget("text") and "Оптимізатор розкладки" in w.part_label.cget("text")
+            w.close()
+            root.update()
+
+        # ⓘ — найправіша у верхньому ряду тренажера
+        assert tw.button_about.winfo_rootx() > tw.button_translate.winfo_rootx()
+        check(tw, "Тренування")
+        cw = C.open_charts(tw)
+        root.update()
+        check(cw, "Графіки")
+        cw.close()
+        pw = phone.open_phone(tw)
+        root.update()
+        check(pw, "Телефон")
+        pw.close()
+        root.update()
+        QS.open_search(tw)
+        root.update()
+        check(tw.quote_search, "Пошук цитати")
+        tw.quote_search.close()
+        tw.close()
+    finally:
+        root.destroy()
+
+
+@needs_display
+def test_info_button_in_live_widget(monkeypatch):
+    import tkinter as tk
+    from uiux import live_widget as L
+    monkeypatch.setattr(L.Reader, "start", lambda self: None)     # клавіатуру в тесті не читаємо
+    root = tk.Tk()
+    try:
+        widget = L.LiveWidget(root)
+        root.update()
+        assert widget.about_btn.cget("text") == "ⓘ"
+        widget.about_btn.event_generate("<Button-1>")
+        root.update()
+        w = root._about_window
+        assert w.exists() and w.program == "ukr-live" and w.part is None
+        assert int(w.win.attributes("-topmost"))                  # не ховається під віджетом
     finally:
         root.destroy()

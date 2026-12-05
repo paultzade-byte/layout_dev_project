@@ -16,6 +16,7 @@ import tkinter as tk
 
 from core import trainer
 from uiux import tooltip
+from uiux.about import info_button
 from uiux.theme import ACCENT, BG, BUTTON, BUTTON_HOVER, FONT, KEY_TEXT, PANEL, TEXT, TEXT_DIM, px
 from uiux.toast import Toasts
 from uiux.keynav import KeyNav
@@ -217,6 +218,9 @@ class QuoteSearch:
         bottom = tk.Frame(w, bg=BG)
         bottom.pack(fill="x", padx=px(16), pady=(0, px(14)))
         from uiux.trainer import _button          # ті самі кнопки, що в тренажері
+        self.button_about = info_button(bottom, lambda p, t, c: _button(p, t, c, small=False),
+                                        "ukr-layout", "Пошук цитати")
+        self.button_about.pack(side="right", padx=(px(8), 0))
         close = _button(bottom, "Закрити", self.close, small=False)
         close.pack(side="right")
         tooltip.add(close, "Закрити пошук, нічого не міняючи (Esc).")

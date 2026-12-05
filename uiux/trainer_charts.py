@@ -17,6 +17,7 @@ from tkinter import messagebox
 from core import trainer
 from core.models import Finger
 from uiux import tooltip
+from uiux.about import info_button
 from uiux.theme import ACCENT, BG, FINGER_COLORS, FONT, PANEL, SLOT, TEXT, TEXT_DIM, px
 from uiux.widgets import keep_on_screen
 
@@ -115,6 +116,9 @@ class ChartsWindow:
         self.last_canvas, self.all_canvas = self.canvases
         bottom = tk.Frame(self.win, bg=BG)
         bottom.pack(fill="x", padx=pad, pady=(px(12), pad))
+        self.button_about = info_button(bottom, lambda p, t, c: _button(p, t, c, small=False),
+                                        "ukr-layout", "Графіки")
+        self.button_about.pack(side="right", padx=(px(8), 0))
         close = _button(bottom, "Закрити", self.close, small=False)
         close.pack(side="right")
         tooltip.add(close, "Закрити графіки (Esc). Тренування триває.")
