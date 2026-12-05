@@ -35,7 +35,10 @@ def run(argv=None) -> int:
             print(f"corpus selfcheck: OK ({smoke_count()})", flush=True)
         import tkinter as tk
         from uiux.stats_app import StatsApp
+        from uiux.theme import init_ui_scale, windows_dpi_aware
+        windows_dpi_aware()          # системний масштаб Windows (до tk.Tk())
         root = tk.Tk()
+        init_ui_scale(root)          # розміри в px — під масштаб екрана, як в оптимізаторі
         StatsApp(root, next((a for a in argv if not a.startswith("--")), None))
         if smoke:
             root.after(3000, root.destroy)

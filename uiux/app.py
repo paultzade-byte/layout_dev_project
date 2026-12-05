@@ -47,6 +47,7 @@ SCORE_SCALE = 1e8
 from uiux.theme import (  # noqa: E402  (тема спільна з uiux/render.py)
     ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, DROP_OK, FINGER_COLORS, FONT, FROZEN_BG, FROZEN_FG,
     GROUP_COLORS, KEY_FONT, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, blend, init_ui_scale, px, set_window_icon,
+    windows_dpi_aware,
     ui_scale,
 )
 
@@ -1971,13 +1972,7 @@ def _windows_setup():
     if sys.platform != "win32":
         return
     import ctypes
-    try:
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # system DPI aware
-    except Exception:
-        try:
-            ctypes.windll.user32.SetProcessDPIAware()
-        except Exception:
-            pass
+    windows_dpi_aware()
     try:
         BELOW_NORMAL_PRIORITY_CLASS = 0x4000
         ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(),
