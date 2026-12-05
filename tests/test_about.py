@@ -199,6 +199,8 @@ def test_about_scrolls_only_when_screen_too_low(monkeypatch):
     from uiux import about as ui_about, widgets
     root = tk.Tk()
     try:
+        # «екран» задаємо самі: у CI на Windows справжній — 1024×768, там і так прокрутка
+        monkeypatch.setattr(widgets, "screen_room", lambda win: 100000)
         w = ui_about.AboutWindow(root)
         root.update()
         assert not w.scroll.scrolls and not w.scroll.bar.winfo_ismapped()
