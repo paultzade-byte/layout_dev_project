@@ -61,8 +61,8 @@
 4. **Віджет.** У `uiux/live_widget.py` `Reader` бере `live_keys_win` на `sys.platform == "win32"`. Повідомлення
    «Потрібна група input» — лише для Linux. Перевірити `-topmost` і `-alpha` на Windows і масштаб 125–200%
    (`theme.ui_scale()`, як у решті програм).
-5. **Збірка.** `packaging/ukr_layout.spec` — третій `EXE` `ukr-live` (іконка: нова `icons/ukr-live.*` — спитати
-   автора, яку). `ukr_live.py --smoke`: відкрити вікно, зареєструвати Raw Input, закрити, exit 0.
+5. **Збірка.** `packaging/ukr_layout.spec` — третій `EXE` `ukr-live` (іконка — **як на Linux**: уже наявна
+   `packaging/icons/ukr-live.ico` в `icon=`, `ukr-live.png` у `datas` для вікна Tk; рішення автора 2026-12-05). `ukr_live.py --smoke`: відкрити вікно, зареєструвати Raw Input, закрити, exit 0.
    `.github/workflows/build-windows.yml`: крок перевірки `ukr-live.exe --smoke`, exe у списку SHA256 і в
    release-файлах. Ярлик — `packaging/windows/shortcuts.ps1` (спитати автора, чи потрібен).
 6. **Документи.** `TERMS.md` §0 (рядок «Живий друк»: `ukr-live.exe`), `PRIVACY.md` § віджета: Windows-частина
@@ -77,7 +77,7 @@
 
 - Антивірус: непідписаний exe, що читає всі натискання, Defender може позначити. Перевірити на справжньому
   Windows (автор / тестери). Завантаження на VirusTotal — це публікація файлу: лише з дозволу автора.
-- Чи потрібен ярлик і іконка; чи віджет має бути в тому самому zip (типово так).
+- ~~Іконка~~ — вирішено: як на Linux (`packaging/icons/ukr-live.*`). Чи потрібен ярлик; чи віджет має бути в тому самому zip (типово так).
 - Хто тестує руками на Windows: Corne по BT, вбудована клава ноутбука, розкладки UA/US, AltGr.
 
 ## Готово, коли
