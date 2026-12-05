@@ -126,6 +126,7 @@
 - `core/live_keys.py` + `core/live_stats.py` + `uiux/live_widget.py` (`ukr_live.py`) — віджет «Живий друк» (Linux/X11):
   читання клавіатур як у keyd (без захоплення), статистика лише в пам'яті. Безпека — тест
   `tests/test_live_stats.py` забороняє мережу, запис файлів, EVIOCGRAB, uinput; не послаблювати.
+  Порт на Windows (`ukr-live.exe`) — хендоф `docs/HANDOFF_live_windows.md` (WORKLOG «Наступні кроки» -19).
 - `config/stats_files.py` — файли статистики для оптимізатора: список у теці статистики,
   `load()`, підписи. GUI: «Статистика: … ▾» біля CPU (вбудована / файли з теки / «Вибрати
   файл…»; лише українська), вибір у settings.json `statistic_file`, `startup_statistic()`.

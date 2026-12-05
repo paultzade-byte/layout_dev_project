@@ -17,6 +17,15 @@
 
 Файл генерує `scripts/official_builds.py` з релізів GitHub — руками не редагувати.
 
+## v0.1.0-beta.7 — 2026-12-05
+Коміт: `99e13925652278953c96a5a59e1a0c1d3b5a6021` · реліз: <https://github.com/paultzade-byte/layout_dev_project/releases/tag/v0.1.0-beta.7>
+
+| Файл | SHA-256 |
+|---|---|
+| `ukr-layout-windows.zip` | `f26f81b2e86c8efae1d08c371efe91421823445c1ad8bb81e3e744bda41a3049` |
+| `ukr-layout.exe` | `88f5865f0bd0030d82b2ff38fc5f4d37f12a84de0df3e869d5b281f1fa2448b8` |
+| `ukr-stats.exe` | `e42fb9429b1f392e6898921a8b1f96ae74e1da4190244db734126ea6dd6322fb` |
+
 ## v0.1.0-beta.6 — 2026-12-02
 Коміт: `235c6022d3d7fc619dbd068fb350f2ab53a6b047` · реліз: <https://github.com/paultzade-byte/layout_dev_project/releases/tag/v0.1.0-beta.6>
 
