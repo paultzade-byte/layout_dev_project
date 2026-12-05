@@ -320,9 +320,12 @@
 
 ## Наступні кроки
 
--19. **«Живий друк» для Windows — окрема сесія, хендоф локально (не в git)** (2026-12-05, рішення автора
-   після релізу beta.7: у zip віджета немає). Raw Input (не хук), скан-коди → evdev, `ukr-live.exe` у zip,
-   тест безпеки лише посилювати. Іконка і ярлик — як на Linux (`packaging/icons/ukr-live.*`, `shortcuts.ps1`). Відкрито: антивірус, хто тестує на Windows.
+-19. **«Живий друк» для Windows — зроблено в гілці `feat/live-windows` (2026-12-05), чекає ручного тесту на Windows.**
+   `ukr-live.exe` третім exe у zip, Raw Input (не хук), ярлик і іконка як на Linux. Перед злиттям/релізом:
+   на справжньому Windows — швидкість рахується в будь-якій програмі, ⏸/↺, клавіатура працює як без віджета,
+   слова не рвуться на AltGr (розкладка з AltGr, напр. польська/UA розширена), масштаб 125–200%, Corne по BT.
+   Відкрито: чи насторожить Defender (VirusTotal — лише з дозволу автора), хто тестує. Фільтр фантомного Ctrl —
+   за часом ≤ 2 мс; якщо на справжньому залізі слова все одно рвуться — дивитися на `MSG.time` подій.
 
 -18. **Dactyl (злито PR #30, 2026-12-04; у релізі `v0.1.0-beta.7`)** — для однієї людини з класичною Dactyl
    (34 клавіші на половину). Віддати людині три варіанти (`~/Documents/ukr-layout/layout_dactyl_{corne,ansi,default}.json`
@@ -544,6 +547,30 @@
    карта, графік прогресу, бібліотека розкладок, експорт SVG/QMK/XKB.
 
 ---
+
+## Сесія 2026-12-05 — «Живий друк» на Windows (гілка feat/live-windows, worktree ../layout_dev_livewin)
+
+- `core/live_keys_win.py`: `KeyReader` з тим самим інтерфейсом, що Linux-ний (`scan/poll/close/fds/denied`):
+  приховане message-only вікно класу `STATIC` (без власного WNDPROC), `RegisterRawInputDevices` (1/6,
+  `RIDEV_INPUTSINK`), `MsgWaitForMultipleObjectsEx` + `PeekMessageW`, `GetRawInputData`. Час — `MSG.time`
+  (мс від старту; обнулення через 49,7 доби враховане). Скан-коди → evdev: 1..0x58 як є, E0 — таблиця, E1 (Pause)
+  і невідомі — пропуск; автоповтор = повторне натискання затиснутої. Фантомний LCtrl перед AltGr: Ctrl
+  відкладається до наступної події; якщо це E0 38 за ≤ 2 мс — викидається (і його відпускання), тиша — віддається.
+  `WinChars`: `MapVirtualKeyExW` (VSC→VK_EX, VK→CHAR) з розкладкою вікна у фокусі; мертві клавіші — None;
+  level не враховується (лише «друковне чи ні»).
+- Віджет: читач за `sys.platform`, `<MouseWheel>` для прозорості, DPI-aware як оптимізатор, іконка `ukr-live`,
+  `--smoke` (код 1, якщо за 3 с підписки немає). `harden_process()` на Windows нічого не робить (так і в PRIVACY).
+- Збірка: третій `EXE` `ukr-live` (без numpy/PIL/yaml, без socket/ssl/http/urllib/subprocess/multiprocessing),
+  CI — `ukr-live.exe --smoke`, exe у SHA256SUMS і attestation, 3 ярлики. `scripts/official_builds.py` бере
+  список файлів з SHA256SUMS.txt — змін не треба.
+- Тест безпеки: + `core/live_keys_win.py`; заборонені ідентифікатори й рядки (`getattr(user32, "...")`) —
+  хуки, SendInput/keybd_event/mouse_event, BlockInput, RegisterHotKey, AttachThreadInput, ToUnicode*/ToAscii*,
+  RIDEV_NOLEGACY/CAPTUREMOUSE/NOHOTKEYS/APPKEYS; docstring можна згадувати. Перевірено: вставка кожного з
+  трьох типів ловиться. `RIDEV_FLAGS == 0x100` — окремий тест.
+- Документи: PRIVACY § віджета (Linux/Windows), TERMS §0, `about.PROGRAMS`, README, release_notes. Дата PRIVACY
+  не мінялась (лише факти про Windows).
+- Хендоф лишається локально (`docs/HANDOFF_live_windows.md` у основному checkout, не в git) — рішення автора:
+  хендофи в репо не класти; старий `HANDOFF_optimizer_2026-11-19.md` прибирає PR #34.
 
 ## Сесія 2026-12-04/05 — режим Dactyl (PR #30, злито), реліз v0.1.0-beta.7
 
