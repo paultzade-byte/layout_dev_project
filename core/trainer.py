@@ -425,10 +425,11 @@ _FINGER_NO = {"pinky": 1, "ring": 2, "middle": 3, "index": 4}   # як core.mode
 ALT_MIN_SHARE = 0.75     # «Чергування»: слово, у якому стільки пар — різними руками
 ALT_MIN_LEN = 3          # ... і щонайменше стільки літер (у «на», «та» — лише одна пара)
 ROLL_TOP = HARD_TOP      # «Перекати»: скільки найчастіших пар-перекатів тренувати
+ROLL_MAX_ROWS = 2        # ... і пара не перекат, якщо ряди різняться на стільки (нижній <-> верхній)
 
 
-def key_fingers(chars: dict[int, str], geometry: dict) -> dict[str, tuple[str, int]]:
-    """{літера: (рука 'L'/'R', палець 1..4)} для літер і , . на дошці; великий палець — ні.
+def key_fingers(chars: dict[int, str], geometry: dict) -> dict[str, tuple[str, int, int]]:
+    """{літера: (рука 'L'/'R', палець 1..4, ряд)} для літер і , . на дошці; великий палець — ні.
     AltGr-символ (' ї ґ) — як його базова клавіша (AltGr тримає інша рука, рух — цієї)."""
     pos = {p["id"]: p for p in geometry["positions"]}
     out = {}
@@ -438,7 +439,7 @@ def key_fingers(chars: dict[int, str], geometry: dict) -> dict[str, tuple[str, i
             continue
         finger = _FINGER_NO.get(str(p.get("finger", "")).split("_", 1)[-1])
         if finger and p.get("hand") in ("L", "R"):
-            out[ch] = (p["hand"], finger)
+            out[ch] = (p["hand"], finger, int(p.get("row", 1)))
     from core.layout_codec import altgr_map
     for base, ch in altgr_map(chars, geometry).items():
         if ch in ALPHABET and ch not in out and base in out:
@@ -453,9 +454,11 @@ def is_alternation(pair: str, fingers: dict) -> bool:
 
 
 def is_roll(pair: str, fingers: dict) -> bool:
-    """Перекат: одна рука, сусідні пальці (в обидва боки) — як «перекати сусідніми» в метриках."""
+    """Перекат: одна рука, сусідні пальці (в обидва боки), без перескоку через ряд
+    (нижній <-> верхній) — як «перекати сусідніми» в метриках (core.metrics)."""
     a, b = fingers.get(pair[0]), fingers.get(pair[1])
-    return bool(a and b) and a[0] == b[0] and abs(a[1] - b[1]) == 1
+    return (bool(a and b) and a[0] == b[0] and abs(a[1] - b[1]) == 1
+            and abs(a[2] - b[2]) < ROLL_MAX_ROWS)
 
 
 def alternation_share(word: str, fingers: dict) -> float:

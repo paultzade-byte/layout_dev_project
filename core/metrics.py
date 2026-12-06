@@ -11,13 +11,15 @@ from core.models import Finger, Hand, Key
 
 VOWELS = frozenset("аеєиіїоуюя")
 _FINGERS = (Finger.PINKY, Finger.RING, Finger.MIDDLE, Finger.INDEX)
+ROLL_MAX_ROWS = 2   # перекат — сусідні пальці в межах сусідніх рядів; через ряд — ні
 
 
 def layout_metrics(keys: List[Key], statistic: Dict) -> Dict[str, float]:
     """-> {назва: відсоток}. Ключі:
     alternation — біграми з чергуванням рук;
     sfb — біграми одним пальцем на різних клавішах;
-    rolls — біграми сусідніми пальцями однієї руки (перекати);
+    rolls — біграми сусідніми пальцями однієї руки (перекати), без перескоку
+            через ряд (нижній <-> верхній — не перекат, напр. «бʼ»);
     home_row / top_row / bottom_row — натискання по рядах (цифровий ряд — у top_row);
     left_hand — натискання лівою рукою;
     vowels_left — частка голосних на лівій руці;
@@ -59,7 +61,7 @@ def layout_metrics(keys: List[Key], statistic: Dict) -> Dict[str, float]:
         elif a.finger == b.finger:
             if a.position_id != b.position_id:
                 sfb += freq
-        elif abs(a.finger.value - b.finger.value) == 1:
+        elif abs(a.finger.value - b.finger.value) == 1 and abs(a.row - b.row) < ROLL_MAX_ROWS:
             rolls += freq
     total = total or 1.0
     out["alternation"] = 100.0 * alternation / total

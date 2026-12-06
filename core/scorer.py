@@ -918,6 +918,9 @@ class MovementScoringEngine:
         )
         alt_weight = self._finger_alt_mult[finger1, finger2]
         alt_weight = np.where(reach_up & (alt_weight < 0), 0.0, alt_weight)
+        # Перескок через ряд (нижній <-> верхній, «ьд», «бʼ») — не перекат:
+        # бонус сусідніх пальців не дається (як core.metrics / тренажер «Перекати»)
+        alt_weight = np.where((row_diff >= 2) & (alt_weight < 0), 0.0, alt_weight)
 
         # Розтяг кисті: пальці однієї руки розведені ширше за сусідні колонки
         # (дотична вказівного або зовнішня мізинця в парі з іншим пальцем: "ри"

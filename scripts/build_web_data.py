@@ -65,7 +65,7 @@ def corpus() -> dict:
 
 
 def fingers() -> dict:
-    """{геометрія: {клавіша: [рука, палець 1..4]}} — для fingerOf у web/js/codec.js."""
+    """{геометрія: {клавіша: [рука, палець 1..4, ряд]}} — для fingerOf у web/js/codec.js."""
     out = {}
     for name in (GEOMETRY, CORNE):
         out[name] = {}
@@ -73,7 +73,7 @@ def fingers() -> dict:
             if p.get("role") == "mod":
                 continue
             key = p.get("key") or f"P{p['id']}"
-            out[name][key] = [p["hand"], trainer._FINGER_NO[p["finger"].split("_", 1)[1]]]
+            out[name][key] = [p["hand"], trainer._FINGER_NO[p["finger"].split("_", 1)[1]], p["row"]]
     return out
 
 
