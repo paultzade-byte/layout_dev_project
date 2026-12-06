@@ -1401,21 +1401,20 @@ class LayoutBuilderApp():
             scale = tk.Scale(self.knob_grid, from_=-knobs.LIMIT, to=knobs.LIMIT, resolution=0.05,
                              orient="horizontal", showvalue=0, length=px(220), sliderlength=px(18), width=px(12),
                              bg=PANEL, fg=TEXT, troughcolor=SLOT, activebackground=ACCENT,
-                             highlightthickness=0, bd=0, takefocus=0,   # клавіатурою поки лише кнопки
-                             command=lambda _v, k=knob.id: self._on_knob_move(k))
+                             highlightthickness=0, bd=0, takefocus=0)   # клавіатурою поки лише кнопки
             scale.set(state["values"].get(knob.id, 0.0))
-            scale.grid(row=row, column=2, padx=px(6))
+            scale.grid(row=row, column=2, padx=px(6), sticky="ew")
             scale.bind("<ButtonRelease-1>", lambda _e, k=knob.id: self.on_knob_release(k))
             right = tk.Label(self.knob_grid, text=knob.right, fg=TEXT_DIM, **label_opts)
-            right.grid(row=row, column=3, sticky="w")
-            step_label = tk.Label(self.knob_grid, fg=ACCENT, width=14, anchor="w", **label_opts)
-            step_label.grid(row=row, column=4, sticky="w", padx=(px(10), px(12)))
+            # без підпису кроку («дуже мало»… «максимум»): на двосторонніх повзунках
+            # він двозначний (до якого краю?) — положення й так видно
+            right.grid(row=row, column=3, sticky="w", padx=(0, px(12)))
             for widget in (left, right):
                 tooltip.add(widget, tip)
             tooltip.add(scale, lambda t=tip, k=knob.id: self._knob_scale_tip(t, k))
-            tooltip.add(step_label, "Наскільки змінено вагу проти рекомендованої (посередині — як є).")
-            self.knob_rows[knob.id] = SimpleNamespace(scale=scale, step=step_label, metric=metric)
-            self._on_knob_move(knob.id)
+            self.knob_rows[knob.id] = SimpleNamespace(scale=scale, metric=metric)
+        # повзунки забирають вільну ширину — праворуч не лишається порожнього місця
+        self.knob_grid.grid_columnconfigure(2, weight=1)
         self._set_knobs_state("disabled" if self.processor.is_running else "normal")
         self._update_knob_metrics()
         self._update_preset_button()
@@ -1458,12 +1457,6 @@ class LayoutBuilderApp():
     def _knob_values(self) -> dict:
         return {k: round(float(r.scale.get()), 2) for k, r in self.knob_rows.items()}
 
-    def _on_knob_move(self, knob_id):
-        """Плавний рух: лише підпис кроку; перерахунок — на відпусканні."""
-        row = self.knob_rows.get(knob_id)
-        if row is not None:
-            row.step.config(text=knobs.STEP_TITLES[knobs.step(row.scale.get())])
-
     def on_knob_release(self, knob_id):
         if self.processor.is_running:
             return
@@ -1472,7 +1465,7 @@ class LayoutBuilderApp():
         self._save_knob_state({"values": values, "closeness": old["closeness"]})
         if knobs.step(old["values"].get(knob_id, 0.0)) != knobs.step(values[knob_id]):
             knob = knobs.KNOBS_BY_ID[knob_id]
-            self._rebuild_weights(f"{knob.title}: {knobs.STEP_TITLES[knobs.step(values[knob_id])]}")
+            self._rebuild_weights(knob.title)
 
     def on_closeness_toggle(self):
         if self.processor.is_running:

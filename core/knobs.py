@@ -19,7 +19,6 @@ import copy
 from dataclasses import dataclass
 from typing import Dict, Tuple
 
-STEP_TITLES = {-2: "дуже мало", -1: "менше", 0: "рекомендовано", 1: "більше", 2: "максимум"}
 LIMIT = 2
 
 
