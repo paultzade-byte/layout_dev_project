@@ -54,3 +54,18 @@ def test_no_roll_bonus_across_rows(pair):
     same_row = MovementScoringEngine(layout.keys, moves).prepare_statistics(_stat("уд")).score()
     assert skip.finger_alternation_penalty == 0.0
     assert same_row.finger_alternation_penalty < 0.0
+
+
+@pytest.mark.parametrize("pair, sign", [
+    ("жб", -1), ("бж", -1),          # мізинець + безіменний в одному ряду — бонус перекату
+    ("б'", +1), ("'б", +1),          # через домашній ряд — ring_pinky_crash
+])
+def test_ring_pinky_roll_bonus_only_without_row_skip(pair, sign):
+    layout = _layout()
+    moves = load_moves("corne_42")
+    got = MovementScoringEngine(layout.keys, moves).prepare_statistics(_stat(pair)).score()
+    brother = MovementScoringEngine(layout.keys, moves).prepare_statistics(_stat("бу")).score()
+    if sign < 0:   # бонус є, але менший, ніж у інших сусідніх пальців
+        assert brother.finger_alternation_penalty < got.finger_alternation_penalty < 0
+    else:
+        assert got.finger_alternation_penalty > 0

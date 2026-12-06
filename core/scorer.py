@@ -99,7 +99,7 @@ _REQUIRED_MOVES_SCHEMA = {
     },
     "finger_alternation": (
             "brother_finger", "nextdoor_finger", "foreign_finger",
-            "ring_pinky_crash", "thumb_mult",
+            "ring_pinky_crash", "ring_pinky_roll", "thumb_mult",
         ),
 }
 
@@ -917,6 +917,13 @@ class MovementScoringEngine:
             & ((upper_finger == Finger.RING.value) | (upper_finger == Finger.PINKY.value))
         )
         alt_weight = self._finger_alt_mult[finger1, finger2]
+        # Безіменний + мізинець в одному чи сусідніх рядах («жб») — перекат, як
+        # інші сусідні пальці, але з меншим бонусом (ring_pinky_roll); ring_pinky_crash —
+        # лише через домашній ряд (верх <-> низ, «бʼ»). Винятки нижче (ножиці, розтяг) — ті самі.
+        ring_pinky = (np.minimum(finger1, finger2) == Finger.PINKY.value) \
+            & (np.maximum(finger1, finger2) == Finger.RING.value)
+        alt_weight = np.where(ring_pinky & (row_diff < 2),
+                              self.moves["finger_alternation"]["ring_pinky_roll"], alt_weight)
         alt_weight = np.where(reach_up & (alt_weight < 0), 0.0, alt_weight)
         # Перескок через ряд (нижній <-> верхній, «ьд», «бʼ») — не перекат:
         # бонус сусідніх пальців не дається (як core.metrics / тренажер «Перекати»)

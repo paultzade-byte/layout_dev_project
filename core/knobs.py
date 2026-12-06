@@ -55,6 +55,7 @@ KNOBS = (
         (("hand_runs", "overload_step"), 1.0),
         (("hand_runs", "single"), -1.0),
         (("finger_alternation", "brother_finger"), -1.0),   # бонус (від'ємний): праворуч — менший
+        (("finger_alternation", "ring_pinky_roll"), -1.0),
         (("roll_rows", "natural_arc"), -1.0),
     )),
     Knob("closeness", "Близькість до ЙЦУКЕН", "трохи", "дуже", (
