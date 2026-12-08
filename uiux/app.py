@@ -369,6 +369,9 @@ class LayoutBuilderApp():
         self.button_about = make_button(self.mode_bar, "ⓘ", lambda: AboutWindow.show(self.root, "ukr-layout"),
                                         small=True)
         self.button_about.pack(side="right", padx=(px(6), 0))
+        # зняти заморозку (ПКМ) з усіх клавіш — у будь-якому режимі, тож пакується до ↺-кнопок
+        self.button_unfreeze = make_button(self.mode_bar, "Кинути локер", self.on_unfreeze_all, small=True)
+        self.button_unfreeze.pack(side="right", padx=(px(6), 0))
 
         # tkinter / buttons
         self.status_var = tk.StringVar(value="Штраф: -")
@@ -456,6 +459,8 @@ class LayoutBuilderApp():
             self.mode_buttons.get("dactyl"): "Розділена клавіатура Dactyl (68 клавіш): літери як на Corne, "
                                              "ряд цифр і нижній ряд поки порожні.",
             self.button_about: INFO_TIP + ".",
+            self.button_unfreeze: "Розморозити всі клавіші (заморожені правою кнопкою): "
+                                  "пошук знову зможе їх переставляти.",
             self.button_ycuken: "Поставити на дошку стандартну ЙЦУКЕН. "
                                 "Спершу спитає, чи зберегти поточну розкладку.",
             self.button_default: "Повернути вбудовану рекомендовану розкладку. "
@@ -1145,6 +1150,25 @@ class LayoutBuilderApp():
         widget.key.is_frozen = widget.is_frozen
         style_key(widget)
         self._notify_layout_changed()
+
+    def on_unfreeze_all(self):
+        """«Кинути локер»: зняти заморозку з усіх клавіш дошки."""
+        if self.processor.is_running:
+            self.status_var.set("Спершу зупини оптимізацію (Stop), потім знімай заморозку.")
+            return
+        frozen = [k for k in self.layout.keys if k.is_frozen]
+        if not frozen:
+            self.toasts.show("Заморожених клавіш нема.")
+            return
+        for key in frozen:
+            key.is_frozen = False
+        for slot in self.slots:
+            widget = slot.current_key
+            if widget is not None and widget.is_frozen:
+                widget.is_frozen = False
+                style_key(widget)
+        self._notify_layout_changed()
+        self.toasts.show(f"Розморожено клавіш: {len(frozen)}.")
 
     def _notify_layout_changed(self):
         """Рядок стану: штраф у «Редакторі», незаписані зміни — на вкладках шарів."""

@@ -703,3 +703,32 @@ def test_corne_file_in_standard_mode_is_other_keyboard(tmp_path, monkeypatch):
         assert "іншої клавіатури" in ui.layout_file_problem(own)
     finally:
         root.destroy()
+
+
+def test_unfreeze_all_button(monkeypatch):
+    """«Кинути локер» знімає заморозку з усіх клавіш (модель і віджети), у будь-якому режимі."""
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.MOVES_CONFIG,
+                                on_layout_changed=A.make_score_display(A.STATISTIC, A.MOVES_CONFIG),
+                                geometry_name="corne_42")
+        root.update()
+        assert ui.button_unfreeze.winfo_manager()
+        widgets = [s.current_key for s in ui.slots if s.current_key is not None][:3]
+        for w in widgets:
+            ui.toggle_freeze(type("E", (), {"widget": w})())
+        assert all(w.is_frozen for w in widgets)
+        before = [k.char for k in ui.layout.keys]
+        ui.on_unfreeze_all()
+        assert not any(k.is_frozen for k in ui.layout.keys)
+        assert not any(w.is_frozen for w in widgets)
+        assert [k.char for k in ui.layout.keys] == before
+        ui.on_unfreeze_all()                       # нема чого — нічого не падає
+        ui.on_mode("generic_105_alpha")
+        root.update()
+        assert ui.button_unfreeze.winfo_manager()
+        # ⓘ найправіша, локер — одразу лівіше, далі ↺-кнопки
+        assert ui.button_about.winfo_rootx() > ui.button_unfreeze.winfo_rootx() > ui.button_ycuken.winfo_rootx()
+    finally:
+        root.destroy()
