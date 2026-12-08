@@ -34,18 +34,20 @@ const CORNE_SHIFT = { ",": ".", "'": "ʼ" };   // прошивка: кома/к�
 
 export const isCorne = (payload) => payload?.k === CORNE;
 
-// Рука й палець клавіші (1 мізинець, 2 безіменний, 3 середній, 4 вказівний) — як `finger` у geometry.json
+// Рука, палець і ряд клавіші (1 мізинець, 2 безіменний, 3 середній, 4 вказівний) — як `finger` у geometry.json
 // (тест звіряє з vectors.fingers). Звичайна: за номером колонки xkb; Corne: за колонкою CORNE_GRID.
 const STD_FINGER = [0, 1, 2, 3, 4, 4, 4, 4, 3, 2, 1, 1, 1];          // колонка 1..12
+const STD_ROW = { D: 0, C: 1, B: 2 };                                // AD / AC / AB — ряд як у geometry.json
 const CORNE_FINGER = { L: [1, 1, 2, 3, 4, 4], R: [0, 4, 4, 3, 2, 1, 1] };   // колонка 0..5 / 1..6
 const CORNE_BY_KEY = new Map(CORNE_GRID.map((p) => [`P${p.id}`, p]));
 export function fingerOf(key) {
-  if (key === "TLDE") return ["L", 1];
-  if (key === "BKSL") return ["R", 1];
+  if (key === "TLDE") return ["L", 1, -1];
+  if (key === "BKSL") return ["R", 1, 0];
   const p = CORNE_BY_KEY.get(key);
-  if (p) return [p.hand, CORNE_FINGER[p.hand][p.col]];
+  if (p) return [p.hand, CORNE_FINGER[p.hand][p.col], p.row];
   const col = Number(key.slice(2));
-  return /^A[DCB]\d\d$/.test(key) && col >= 1 && col <= 12 ? [col <= 5 ? "L" : "R", STD_FINGER[col]] : null;
+  return /^A[DCB]\d\d$/.test(key) && col >= 1 && col <= 12
+    ? [col <= 5 ? "L" : "R", STD_FINGER[col], STD_ROW[key[1]]] : null;
 }
 // назви клавіш у порядку `b`: xkb (звичайна) або P<id> (Corne)
 export const keysOf = (payload) => (isCorne(payload) ? CORNE_KEYS : KEYS);

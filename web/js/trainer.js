@@ -215,7 +215,7 @@ export const ALT_MIN_LEN = 3;
 export const ROLL_TOP = 12;
 const REPEAT = [2, 3];
 
-// літера -> [рука, палець 1..4]; AltGr-літера — як її базова клавіша. Дзеркало trainer.key_fingers
+// літера -> [рука, палець 1..4, ряд]; AltGr-літера — як її базова клавіша. Дзеркало trainer.key_fingers
 export function keyFingers(payload) {
   const out = new Map();
   keysOf(payload).forEach((key, i) => {
@@ -235,11 +235,13 @@ export function isAlternation(pair, fingers) {
   return Boolean(a && b) && a[0] !== b[0];
 }
 
-// перекат: одна рука, сусідні пальці (в обидва боки)
+// перекат: одна рука, сусідні пальці (в обидва боки), без перескоку через ряд (нижній <-> верхній)
+export const ROLL_MAX_ROWS = 2;
 export function isRoll(pair, fingers) {
   const a = fingers.get(pair[0]);
   const b = fingers.get(pair[1]);
-  return Boolean(a && b) && a[0] === b[0] && Math.abs(a[1] - b[1]) === 1;
+  return Boolean(a && b) && a[0] === b[0] && Math.abs(a[1] - b[1]) === 1
+    && Math.abs(a[2] - b[2]) < ROLL_MAX_ROWS;
 }
 
 export function alternationShare(word, fingers) {

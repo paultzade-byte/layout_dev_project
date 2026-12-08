@@ -50,6 +50,7 @@
 - `core/models.py` — `Key`, `Layout`, `ScoreMetrics`.
 - `core/layout_factory.py` — `build_layout(geometry)`.
 - `uiux/app.py` — Tkinter: drag&drop, freeze (ПКМ), Start/Stop, Reheat,
+  клавіші дошки — `KeyLabel(tk.Canvas)`: усі написи — фігури (`style_key` / `layout_key`), без дочірніх віджетів (Windows),
   «Відкрити… / Зберегти / Зберегти як…», «Скрін»; `set_geometry(name)` перемикає геометрію в рантаймі.
   Збережений файл стає стартовим для режиму наступного запуску (settings `start_files`,
   `_session_start_layout`); «↺ За замовчуванням» — завжди вбудована `start_layout`.

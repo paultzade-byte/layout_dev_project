@@ -53,10 +53,13 @@ stretch:
   per_column: 0.30
 
 finger_alternation:
-  brother_finger: -0.30   # сусідні (index-middle, middle-ring) — бажаний перекат, бонус
+  brother_finger: -0.30   # сусідні (index-middle, middle-ring; ring-pinky не через ряд) — бажаний перекат, бонус
   nextdoor_finger: 0.40   # через один (index-ring, middle-pinky) — гірше
   foreign_finger: 0.80    # index-pinky — широкий розмах, неочевидний перекат
-  ring_pinky_crash: 0.50  # ring-pinky — найнезручніше, але не критично
+  ring_pinky_crash: 0.50  # ring-pinky через домашній ряд (верх <-> низ, «бʼ»); в одному
+                          # чи сусідніх рядах («жб») — перекат: ring_pinky_roll
+  ring_pinky_roll: -0.15   # ring-pinky в одному/сусідніх рядах — перекат, бонус менший
+                           # за brother_finger (мізинець слабший)
   thumb_mult: 0.00        # пара з великим пальцем
 
 roll:

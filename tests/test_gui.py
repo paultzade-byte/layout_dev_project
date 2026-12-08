@@ -113,10 +113,10 @@ def test_altgr_marks_follow_letters():
                                 geometry_name="generic_105_alpha")
         root.update()
         altgr = ui.geometry["altgr"]
-        marks = {s.current_key.key.char: s.current_key.altgr_label for s in ui.slots}
+        marks = {s.current_key.key.char: s.current_key for s in ui.slots}
         for char, extra in altgr.items():
-            assert marks[char].winfo_manager() and marks[char].cget("text") == extra
-        assert not marks["а"].winfo_manager()
+            assert marks[char].shown(marks[char].altgr_id) == extra
+        assert not marks["а"].shown(marks["а"].altgr_id)
         # своп «о» з «а»: мітка ' переїжджає разом з «о»
         o = next(s for s in ui.slots if s.current_key.key.char == "о")
         a = next(s for s in ui.slots if s.current_key.key.char == "а")
@@ -125,8 +125,94 @@ def test_altgr_marks_follow_letters():
         ui.snap_to_slot(wa, o)
         ui._sync_layout_from_ui()
         root.update()
-        assert wo.altgr_label.cget("text") == altgr["о"] and wo.current_slot is a
-        assert not wa.altgr_label.winfo_manager()
+        assert wo.shown(wo.altgr_id) == altgr["о"] and wo.current_slot is a
+        assert not wa.shown(wa.altgr_id)
+    finally:
+        root.destroy()
+
+
+def _mouse_drag(root, widget, dx, dy, start=None):
+    """Справжнє перетягування подіями Tk: натиск у точці start (за замовчуванням — центр),
+    рух на (dx, dy), відпускання. Повертає функцію «відпустити», щоб перевірити стан посеред руху."""
+    root.update()
+    sx, sy = start or (widget.winfo_width() // 2, widget.winfo_height() // 2)
+    rx, ry = widget.winfo_rootx() + sx, widget.winfo_rooty() + sy
+    widget.event_generate("<Button-1>", x=sx, y=sy, rootx=rx, rooty=ry)
+    for step in (0.3, 0.7, 1.0):
+        widget.event_generate("<B1-Motion>", x=sx, y=sy, rootx=rx + int(dx * step), rooty=ry + int(dy * step))
+        root.update()
+    return lambda: (widget.event_generate("<ButtonRelease-1>", x=sx, y=sy, rootx=rx + dx, rooty=ry + dy),
+                    root.update())
+
+
+def _ink_in_corner(widget):
+    """Скільки пікселів «чорнила» в правому верхньому куті клавіші — там, де AltGr-символ
+    (і куди не дістає сама літера). Чорнило — усе, що помітно відрізняється від тла клавіші:
+    не точний колір тексту, бо на Windows згладжування (ClearType) фарбує краї тонкого «'».
+    Знімок справжнього екрана: ловить і те, що малює віконна система (Windows у CI)."""
+    ImageGrab = pytest.importorskip("PIL.ImageGrab")
+    root = widget.winfo_toplevel()
+    root.update()
+    root.after(250, root.quit)                    # дати віконній системі домалювати (DWM)
+    root.mainloop()
+    x0, y0 = widget.winfo_rootx(), widget.winfo_rooty()
+    w, h = widget.winfo_width(), widget.winfo_height()
+    try:
+        shot = ImageGrab.grab(bbox=(x0 + w * 6 // 10, y0 + 3, x0 + w - 3, y0 + h // 4)).convert("RGB")
+    except OSError as error:                      # немає доступу до екрана (Wayland без X)
+        pytest.skip(f"знімок екрана недоступний: {error}")
+    bg = widget.winfo_rgb(widget.cget("bg"))
+    r, g, b = (c >> 8 for c in bg)
+    return sum(n for n, (pr, pg, pb) in shot.getcolors(1 << 16)
+               if abs(pr - r) + abs(pg - g) + abs(pb - b) > 90)
+
+
+def test_altgr_mark_drawn_on_key_itself():
+    """Регресія (Windows): AltGr-символ, відсоток теплової мапи й риска — фігури на самій
+    клавіші, без дочірніх віконець, які на Windows мали окреме перемальовування й зникали
+    при перетягуванні."""
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        assert all(not s.current_key.winfo_children() for s in ui.slots)
+    finally:
+        root.destroy()
+
+
+@pytest.mark.parametrize("grab_mark", [False, True], ids=["за літеру", "за AltGr-символ"])
+def test_altgr_mark_follows_mouse_drag(grab_mark):
+    """Регресія (Windows): перетягування мишею «о» на «а» — апостроф (AltGr+о) видно на
+    «о» і посеред руху, і після відпускання; на «а», що переїхала на місце «о», — нічого.
+    Тягнути можна і за саму літеру, і за AltGr-символ у куті."""
+    from uiux import app as A
+    root = tk.Tk()
+    root.geometry("+0+0")
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.attributes("-topmost", True)        # у CI поверх консолі — знімок екрана бачить вікно
+        root.update()
+        o = next(s for s in ui.slots if s.current_key.key.char == "о")
+        a = next(s for s in ui.slots if s.current_key.key.char == "а")
+        wo, wa = o.current_key, a.current_key
+        ink = {"о": _ink_in_corner(wo), "а": _ink_in_corner(wa)}
+        assert ink["о"] > 0 and ink["а"] == 0, ink
+        print("чорнило в куті:", ink)
+        start = (wo.winfo_width() - A.px(8), A.px(8)) if grab_mark else None
+        release = _mouse_drag(root, wo, a.x - o.x, a.y - o.y, start)
+        # посеред руху: клавіша зверху, над ціллю, символ на ній
+        assert ui.board.winfo_children()[-1] is wo
+        assert wo.shown(wo.altgr_id) == "'"
+        assert _ink_in_corner(wo) > 0, "посеред руху символу не видно"
+        release()
+        assert wo.current_slot is a and wa.current_slot is o
+        assert (wo.winfo_x(), wo.winfo_y()) == (a.x, a.y)
+        assert wo.shown(wo.altgr_id) == "'" and not wa.shown(wa.altgr_id)
+        ink = {"о": _ink_in_corner(wo), "а": _ink_in_corner(wa)}
+        assert ink["о"] > 0 and ink["а"] == 0, ink
     finally:
         root.destroy()
 
@@ -141,8 +227,8 @@ def test_corne_g_mark_stays_on_position():
         root.update()
 
         def marks():
-            return {s.id: s.current_key.altgr_label.cget("text") for s in ui.slots
-                    if s.current_key.altgr_label.winfo_manager()}
+            return {s.id: s.current_key.shown(s.current_key.altgr_id) for s in ui.slots
+                    if s.current_key.shown(s.current_key.altgr_id)}
         assert marks() == {10: "ґ"}
         s10 = next(s for s in ui.slots if s.id == 10)
         s0 = next(s for s in ui.slots if s.id == 0)
@@ -449,6 +535,35 @@ def test_heat_buttons_hold_click_and_tabs():
         root.destroy()
 
 
+@pytest.mark.parametrize("kind", ["freq", "pain"])
+def test_heat_letters_clear_of_percent(kind):
+    """«Частота» / «Незручність»: літера дрібніша, ніж без мапи, і цілком над відсотком —
+    хвостики у, р, ф не обрізаються й не налазять на цифри."""
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        ui._show_heat(kind)
+        root.update()
+        checked = 0
+        for slot in ui.slots:
+            w = slot.current_key
+            if not w.shown(w.note_id) or len(w.key.char) != 1:
+                continue
+            assert str(A.HEAT_KEY_FONT[1]) in w.itemcget(w.text_id, "font").split()
+            letter, note = w.bbox(w.text_id), w.bbox(w.note_id)
+            assert letter[1] >= 0 and letter[3] <= note[1], (w.key.char, letter, note)
+            checked += 1
+        assert checked >= 30
+        ui._show_heat(None)
+        w = ui.slots[0].current_key
+        assert str(A.KEY_FONT[1]) in w.itemcget(w.text_id, "font").split()
+    finally:
+        root.destroy()
+
+
 def test_statistic_menu_switch_and_remember(tmp_path, monkeypatch):
     from config import settings, stats_files
     from core import corpus
@@ -653,6 +768,10 @@ def test_keyboard_label_and_layer_board_have_tooltips(tmp_path, monkeypatch):
         ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("corne_42"), geometry_name="corne_42")
         root.update()
         assert ui.mode_label.cget("text") == "Клавіатура:" and ui.mode_label.bind("<Enter>")
+        # мишу не рухаємо: «курсор над міткою» підміняємо (підказка перевіряє курсор сама)
+        monkeypatch.setattr(A.tooltip.Tooltip, "pointer_here", lambda self: self.widget is ui.mode_label)
+        monkeypatch.setitem(A.tooltip._mouse, "at", 0.0)
+        monkeypatch.setitem(A.tooltip._mouse, "down", False)
         ui.mode_label.event_generate("<Enter>")
         root.after(A.tooltip.DELAY_MS + 100, root.quit)
         root.mainloop()
@@ -701,5 +820,107 @@ def test_corne_file_in_standard_mode_is_other_keyboard(tmp_path, monkeypatch):
         assert ui.set_geometry("corne_42")
         assert ui.layout_file_problem(corne) is None
         assert "іншої клавіатури" in ui.layout_file_problem(own)
+    finally:
+        root.destroy()
+
+
+def test_unfreeze_all_button(monkeypatch):
+    """«Кинути локер» знімає заморозку з усіх клавіш (модель і віджети), у будь-якому режимі."""
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.MOVES_CONFIG,
+                                on_layout_changed=A.make_score_display(A.STATISTIC, A.MOVES_CONFIG),
+                                geometry_name="corne_42")
+        root.update()
+        assert ui.button_unfreeze.winfo_manager()
+        widgets = [s.current_key for s in ui.slots if s.current_key is not None][:3]
+        for w in widgets:
+            ui.toggle_freeze(type("E", (), {"widget": w})())
+        assert all(w.is_frozen for w in widgets)
+        before = [k.char for k in ui.layout.keys]
+        ui.on_unfreeze_all()
+        assert not any(k.is_frozen for k in ui.layout.keys)
+        assert not any(w.is_frozen for w in widgets)
+        assert [k.char for k in ui.layout.keys] == before
+        ui.on_unfreeze_all()                       # нема чого — нічого не падає
+        ui.on_mode("generic_105_alpha")
+        root.update()
+        assert ui.button_unfreeze.winfo_manager()
+        # ⓘ найправіша, локер — одразу лівіше, далі ↺-кнопки
+        assert ui.button_about.winfo_rootx() > ui.button_unfreeze.winfo_rootx() > ui.button_ycuken.winfo_rootx()
+    finally:
+        root.destroy()
+
+
+def test_tooltip_specific_to_its_widget(monkeypatch):
+    """Підказка — лише коли курсор над своїм віджетом: курсор пішов (навіть без <Leave>) —
+    зникає; над дочірньою міткою зі своєю підказкою — батьківська не показується; одна на раз;
+    під час / одразу після кнопки миші — ні. Мишу не рухаємо: курсор підміняється."""
+    from uiux import tooltip
+    root = tk.Tk()
+    try:
+        root.geometry("400x300+50+50")
+        key = tk.Label(root, text="г", width=8, height=4)
+        key.place(x=20, y=20)
+        mark = tk.Label(key, text="ґ")
+        mark.place(relx=1.0, anchor="ne")
+        other = tk.Label(root, text="к", width=8, height=4)
+        other.place(x=200, y=20)
+        root.update()
+        tip_key, tip_mark = tooltip.add(key, "клавіша"), tooltip.add(mark, "мітка")
+        tip_other = tooltip.add(other, "інша")
+        where = {"w": key}
+
+        def pointer(_self):
+            w = where["w"]
+            if w is None:
+                return (0, 0)
+            return (w.winfo_rootx() + 3, w.winfo_rooty() + w.winfo_height() - 3) if w is key else \
+                (w.winfo_rootx() + 2, w.winfo_rooty() + 2)
+        monkeypatch.setattr(tk.Misc, "winfo_pointerxy", pointer)
+        monkeypatch.setitem(tooltip._mouse, "at", 0.0)
+        monkeypatch.setitem(tooltip._mouse, "down", False)
+
+        tip_key._due()
+        assert tip_key._tip is not None and tooltip._active is tip_key
+        where["w"] = None                                  # курсор пішов, <Leave> загубився
+        tip_key._watch()
+        assert tip_key._tip is None and tooltip._active is None
+
+        where["w"] = mark                                  # над міткою — її підказка, не клавіші
+        assert tip_mark.pointer_here() and not tip_key.pointer_here()
+        tip_key._due()
+        assert tip_key._tip is None
+        tip_mark._due()
+        assert tip_mark._tip is not None
+
+        tip_other._show()                                  # одна на раз
+        assert tip_mark._tip is None and tooltip._active is tip_other
+        tip_other._hide()
+
+        where["w"] = other
+        monkeypatch.setitem(tooltip._mouse, "down", True)  # тягнуть — не показуємо
+        tip_other._due()
+        assert tip_other._tip is None
+        monkeypatch.setitem(tooltip._mouse, "down", False)
+        monkeypatch.setitem(tooltip._mouse, "at", tooltip.time.monotonic())   # щойно відпустили
+        tip_other._due()
+        assert tip_other._tip is None and tip_other._job is not None          # спробує пізніше
+        tip_other._hide()
+    finally:
+        root.destroy()
+
+
+def test_tooltip_delays_not_too_eager():
+    """Windows: підказки вискакували надто швидко — кнопки 1 с, клавіші дошки 1.5 с."""
+    from uiux import app as A
+    assert A.tooltip.DELAY_MS >= 1000
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        key = ui.slots[0].current_key
+        assert A.tooltip._owners[str(key)].delay >= 1500
     finally:
         root.destroy()

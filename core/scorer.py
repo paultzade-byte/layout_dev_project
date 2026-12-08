@@ -99,7 +99,7 @@ _REQUIRED_MOVES_SCHEMA = {
     },
     "finger_alternation": (
             "brother_finger", "nextdoor_finger", "foreign_finger",
-            "ring_pinky_crash", "thumb_mult",
+            "ring_pinky_crash", "ring_pinky_roll", "thumb_mult",
         ),
 }
 
@@ -928,7 +928,17 @@ class MovementScoringEngine:
             & ((upper_finger == Finger.RING.value) | (upper_finger == Finger.PINKY.value))
         )
         alt_weight = self._finger_alt_mult[finger1, finger2]
+        # Безіменний + мізинець в одному чи сусідніх рядах («жб») — перекат, як
+        # інші сусідні пальці, але з меншим бонусом (ring_pinky_roll); ring_pinky_crash —
+        # лише через домашній ряд (верх <-> низ, «бʼ»). Винятки нижче (ножиці, розтяг) — ті самі.
+        ring_pinky = (np.minimum(finger1, finger2) == Finger.PINKY.value) \
+            & (np.maximum(finger1, finger2) == Finger.RING.value)
+        alt_weight = np.where(ring_pinky & (row_diff < 2),
+                              self.moves["finger_alternation"]["ring_pinky_roll"], alt_weight)
         alt_weight = np.where(reach_up & (alt_weight < 0), 0.0, alt_weight)
+        # Перескок через ряд (нижній <-> верхній, «ьд», «бʼ») — не перекат:
+        # бонус сусідніх пальців не дається (як core.metrics / тренажер «Перекати»)
+        alt_weight = np.where((row_diff >= 2) & (alt_weight < 0), 0.0, alt_weight)
 
         # Розтяг кисті: пальці однієї руки розведені ширше за сусідні колонки
         # (дотична вказівного або зовнішня мізинця в парі з іншим пальцем: "ри"
@@ -1092,7 +1102,13 @@ class MovementScoringEngine:
             alt_leaf = "finger_alternation.thumb_mult"
         else:
             alt_leaf = f"finger_alternation.{_FINGER_PAIR_CATEGORY[frozenset({f1, f2})]}"
-        suppressed = (reach_up or stretch) and self._finger_alt_mult[f1, f2] < 0
+        alt_value = self._finger_alt_mult[f1, f2]
+        # як у _bigram_terms: безіменний+мізинець без перескоку через ряд — ring_pinky_roll
+        if {f1, f2} == {Finger.PINKY.value, Finger.RING.value} and row_diff < 2:
+            alt_leaf = "finger_alternation.ring_pinky_roll"
+            alt_value = self.moves["finger_alternation"]["ring_pinky_roll"]
+        # перескок через ряд — бонус сусідніх пальців не дається
+        suppressed = (reach_up or stretch or row_diff >= 2) and alt_value < 0
         add("finger_alternation_penalty", alt_leaf, 0.0 if suppressed else hm, {hand_path: hm}, suppressed)
         if stretch:
             add("stretch_penalty", "stretch.per_column", extra_cols * hm,
