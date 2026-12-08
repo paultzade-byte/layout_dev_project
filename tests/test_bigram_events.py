@@ -1,4 +1,4 @@
-"""bigram_events / position_events — розклад штрафу на ваги moves (для «Учня»)."""
+"""bigram_events / position_events — розклад штрафу на ваги moves."""
 import numpy as np
 import pytest
 
