@@ -1241,3 +1241,33 @@ def test_trainer_shrinks_to_screen(tmp_path, monkeypatch):
 def TEXT_LESS(size):
     from uiux.trainer import TEXT_SIZES
     return TEXT_SIZES[max(0, TEXT_SIZES.index(size) - 1)]
+
+
+@needs_display
+def test_wrong_space_is_visible(tmp_path, monkeypatch):
+    """2026-12-08: кома замість пробілу рахувалась помилкою, але після виправлення пробіл
+    фарбувався лише кольором літери — помилки не було видно."""
+    import tkinter as tk
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("corne_42"), geometry_name="corne_42")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        tw._set_mode("words")
+        tw.translate = False
+        key = lambda ch: tw._on_key(SimpleNamespace(keysym="x", keycode=0, char=ch, state=0))
+        s = tw.session
+        sp = s.text.index(" ")
+        for ch in s.text[:sp]:
+            key(ch)
+        key(",")
+        assert s.errors == 1 and s.pos == sp            # кома на місці пробілу — помилка, курсор стоїть
+        key(" ")
+        assert tw.text.tag_ranges("wrong_space")         # виправлений пробіл лишається позначеним
+        assert str(tw.text.tag_ranges("wrong_space")[0]) == f"1.{sp}"
+        tw.close()
+    finally:
+        root.destroy()

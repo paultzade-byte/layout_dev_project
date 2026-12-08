@@ -241,6 +241,8 @@ class TrainerWindow:
         self.text.pack(fill="both", expand=True)
         self.text.tag_configure("done", foreground=TEXT)
         self.text.tag_configure("wrong", foreground=DROP_BLOCKED)
+        # пробіл без кольору літери — помилку на ньому (кома замість пробілу) видно лише фоном
+        self.text.tag_configure("wrong_space", background=DROP_BLOCKED)
         self.text.tag_configure("cursor", background=ACCENT, foreground=KEY_TEXT)
         self.text.tag_configure("cursor_wrong", background=DROP_BLOCKED, foreground=KEY_TEXT)
         self.text.bind("<Button-1>", lambda e: "break")
@@ -822,13 +824,13 @@ class TrainerWindow:
         t.config(state="normal")
         t.delete("1.0", "end")
         t.insert("1.0", s.text)
-        for tag in ("done", "wrong", "cursor", "cursor_wrong"):
+        for tag in ("done", "wrong", "wrong_space", "cursor", "cursor_wrong"):
             t.tag_remove(tag, "1.0", "end")
         if s.pos:
             t.tag_add("done", "1.0", f"1.{s.pos}")
         for i in s.wrong_at:
             if i < s.pos:
-                t.tag_add("wrong", f"1.{i}", f"1.{i + 1}")
+                t.tag_add("wrong_space" if s.text[i] == " " else "wrong", f"1.{i}", f"1.{i + 1}")
         if not s.done:
             t.tag_add("cursor_wrong" if s.pos in s.wrong_at else "cursor", f"1.{s.pos}", f"1.{s.pos + 1}")
             t.see(f"1.{s.pos}")
