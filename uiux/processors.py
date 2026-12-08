@@ -84,10 +84,15 @@ class OptimizationProcessor:
     # «Зберегти» / «Зберегти як…»: розкладка у форматі, який читають і
     # scripts/ (multistart --from, layout_report, uiux.render)
     @staticmethod
-    def layout_save(layout: Layout, path) -> Path:
-        data = [
-            {"position_id": key.position_id, "char": key.char, "is_frozen": key.is_frozen} for key in layout.keys
-        ]
+    def layout_save(layout: Layout, path, altgr: dict | None = None) -> Path:
+        """altgr — {літера: AltGr-символ} (звичайна клавіатура, мітку можна перетягувати):
+        пишеться полем "altgr" у записі клавіші з цією літерою. Старі версії поле ігнорують."""
+        data = []
+        for key in layout.keys:
+            entry = {"position_id": key.position_id, "char": key.char, "is_frozen": key.is_frozen}
+            if altgr and altgr.get(key.char):
+                entry["altgr"] = altgr[key.char]
+            data.append(entry)
         path = Path(path)
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)

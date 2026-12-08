@@ -1,5 +1,6 @@
 """Перемикання геометрії в GUI. Потрібен дисплей: локально — xvfb-run."""
 import os
+import json
 import time
 
 import pytest
@@ -922,5 +923,74 @@ def test_tooltip_delays_not_too_eager():
                                 geometry_name="generic_105_alpha")
         key = ui.slots[0].current_key
         assert A.tooltip._owners[str(key)].delay >= 1500
+    finally:
+        root.destroy()
+
+
+def test_altgr_mark_drag_moves_symbol(tmp_path):
+    """ANSI: тягнемо мітку ґ з «г» на «к» — AltGr-символ переїжджає (ґ на «к»); на літеру з власним
+    символом — міняються; на заморожену — ні. Зберігається у файлі й читається назад."""
+    from types import SimpleNamespace
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        assert ui.geometry["altgr"] is not A.geometry_config("generic_105_alpha")["altgr"]
+        by_char = {s.current_key.key.char: s.current_key for s in ui.slots}
+
+        def mark_xy(w):                                  # середина AltGr-символу на полотні клавіші
+            box = w.bbox(w.altgr_id)
+            return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+
+        def drag(src, dst):
+            source, target = by_char[src], by_char[dst]
+            mx, my = mark_xy(source)
+            x = target.winfo_rootx() + target.winfo_width() // 2
+            y = target.winfo_rooty() + target.winfo_height() // 2
+            ui._key_press(SimpleNamespace(widget=source, x=mx, y=my, x_root=x, y_root=y))
+            ev = SimpleNamespace(widget=source, x=0, y=0, x_root=x, y_root=y)
+            ui._key_motion(ev)
+            ui._key_release(ev)
+            root.update()
+
+        # наведення на символ — підсвітка; поза ним — ні
+        g = by_char["г"]
+        ui._altgr_hover(g, *mark_xy(g))
+        assert g.itemcget(g.altgr_bg_id, "state") == "normal" and g.cget("cursor") == "fleur"
+        ui._altgr_hover(g, 2, g.winfo_height() - 2)
+        assert g.itemcget(g.altgr_bg_id, "state") == "hidden" and g.cget("cursor") == "hand2"
+        # натиск поза символом — звичайне перетягування клавіші, AltGr не чіпаємо
+        start = (g.current_slot.x, g.current_slot.y)
+        ui._key_press(SimpleNamespace(widget=g, x=2, y=g.winfo_height() - 2,
+                                      x_root=g.winfo_rootx() + 2, y_root=g.winfo_rooty() + 2))
+        assert ui._altgr_drag is None and g.start_pos == start
+        ui._key_release(SimpleNamespace(widget=g, x=2, y=2, x_root=g.winfo_rootx() + 2,
+                                        y_root=g.winfo_rooty() + 2))
+        root.update()
+        by_char = {s.current_key.key.char: s.current_key for s in ui.slots}
+
+        drag("г", "к")
+        altgr = ui.geometry["altgr"]
+        assert altgr.get("к") == "ґ" and "г" not in altgr
+        assert by_char["к"].shown(by_char["к"].altgr_id) == "ґ"
+        assert by_char["г"].shown(by_char["г"].altgr_id) == ""
+        assert A.geometry_config("generic_105_alpha")["altgr"]["г"] == "ґ"   # спільна геометрія ціла
+        drag("к", "і")                                  # ґ на «і», ї — назад на «к»
+        assert altgr["і"] == "ґ" and altgr["к"] == "ї"
+        by_char["а"].is_frozen = by_char["а"].key.is_frozen = True
+        drag("і", "а")                                  # заморожена — не можна
+        assert altgr["і"] == "ґ" and "а" not in altgr
+        # без мітки — звичайне перетягування клавіші не зламане
+        assert not ui._altgr_draggable(by_char["а"])
+
+        path = tmp_path / "altgr.json"
+        assert ui._save_to(path)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert {d["char"]: d["altgr"] for d in data if "altgr" in d} == altgr
+        saved = dict(altgr)
+        ui._set_altgr(A.geometry_config("generic_105_alpha")["altgr"])
+        assert A.altgr_from_data(data, ui.layout) == saved
     finally:
         root.destroy()

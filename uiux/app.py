@@ -148,6 +148,20 @@ def adapt_layout_data(data, geometry: dict):
     return [d for d in data if d["position_id"] in letter_ids]
 
 
+def altgr_from_data(data, layout) -> dict | None:
+    """AltGr-символи з файлу розкладки ({літера: символ}, поле "altgr" запису клавіші) або None —
+    файл без них (старий / з клави). Біті записи (не літера дошки, не 1 символ) — пропускаються."""
+    if not isinstance(data, list):
+        return None
+    entries = [d for d in data if isinstance(d, dict) and "altgr" in d]
+    if not entries:
+        return None
+    letters = {k.char for k in layout.keys if len(k.char) == 1 and k.char.strip()}
+    return {d["char"]: d["altgr"] for d in entries
+            if d.get("char") in letters and isinstance(d["altgr"], str) and len(d["altgr"]) == 1
+            and d["altgr"].strip()}
+
+
 def layout_data_problem(data, layout) -> str | None:
     """Чи підходить файл розкладки до layout: ті самі позиції (не позиції іншої
     геометрії) й той самий набір літер (інакше — розкладка іншої клавіатури або
@@ -244,6 +258,8 @@ class KeyLabel(tk.Canvas):
                          cursor="hand2", takefocus=0)
         self.size = (width, height)
         self.text_id = self.create_text(0, 0, text="", justify="center")
+        # підсвітка AltGr-символу під курсором (його можна тягнути на іншу літеру) — під символом
+        self.altgr_bg_id = self.create_rectangle(0, 0, 0, 0, width=0, state="hidden")
         self.altgr_id = self.create_text(0, 0, text="", anchor="ne", font=(FONT, 10, "bold"), state="hidden")
         self.note_id = self.create_text(0, 0, text="", anchor="s", font=(FONT, 8, "bold"), state="hidden")
         self.homing_id = self.create_rectangle(0, 0, 0, 0, width=0, state="hidden")
@@ -341,6 +357,7 @@ class LayoutBuilderApp():
     ):
         self.root = root
         self.root.title(f"Оптимізатор розкладки {VERSION}")
+        self._altgr_drag = None      # перетягування AltGr-символу (_key_press)
         set_window_icon(self.root, "ukr-layout")
         self.width = 900
         self.heigh = 470
@@ -372,6 +389,7 @@ class LayoutBuilderApp():
         self.keys_by_position = {key.position_id: key for key in self.layout.keys}
         if start_file:
             self._set_current_file(start_file)   # «Зберегти» далі пише в той самий файл
+            self._set_altgr(self._file_altgr(start_file, self.layout))
 
         self.on_layout_changed = on_layout_changed
 
@@ -619,6 +637,8 @@ class LayoutBuilderApp():
 
     def _key_tip(self, widget) -> str:
         """Підказка клавіші на дошці: що це за клавіша і що з нею можна зробити."""
+        if self._altgr_draggable(widget) and self._altgr_under_pointer(widget):
+            return self._altgr_tip(widget)      # курсор на AltGr-символі в куті
         key = widget.key
         label = widget.labels.get(key.char)
         if label is not None:
@@ -631,7 +651,7 @@ class LayoutBuilderApp():
         text = f"«{key.char}» — {hand} {finger}."
         extra = _extra_char(widget, key)
         if extra and key.char in widget.altgr:
-            text += f" З AltGr — «{extra}»."
+            text += f" З AltGr — «{extra}» (мітку в куті можна перетягнути на іншу літеру)."
         elif extra:
             text += f" Через шар символів (CYR_S, правий внутрішній тхамб) — «{extra}»."
         if key.position_id in widget.homing_ids:
@@ -649,7 +669,11 @@ class LayoutBuilderApp():
     def _load_geometry(self, name: str, moves: dict | None = None):
         """Атрибути геометрії: позиції, розміри клавіш, ваги."""
         self.geometry_name = name
-        self.geometry = geometry_config(name)
+        self.geometry = dict(geometry_config(name))
+        if "altgr" in self.geometry:
+            # своя копія: мітку AltGr можна перетягнути на іншу літеру (_altgr_drop),
+            # спільний GEOMETRIES не чіпаємо
+            self.geometry["altgr"] = dict(self.geometry["altgr"])
         self.positions_by_id = {p["id"]: p for p in self.geometry["positions"]}  # для ресинку при свопах
         self.base_moves = moves if moves is not None else load_moves(name)  # ваги з файлу
         self.moves = self._effective_moves()                                # + повзунки
@@ -673,10 +697,18 @@ class LayoutBuilderApp():
             return False
         if name == self.geometry_name and layout is None:
             return True
-        self._mode_layouts[self.geometry_name] = (self.layout, self.current_file)
-        layout, current_file = ((layout, None) if layout is not None
-                                else self._mode_layouts.get(name) or self._session_start_layout(name))
+        self._mode_layouts[self.geometry_name] = (self.layout, self.current_file, self.geometry.get("altgr"))
+        altgr = None
+        if layout is not None:
+            current_file = None
+        elif name in self._mode_layouts:
+            layout, current_file, altgr = self._mode_layouts[name]
+        else:
+            layout, current_file = self._session_start_layout(name)
+            altgr = self._file_altgr(current_file, layout)
         self._load_geometry(name)
+        if altgr is not None and "altgr" in self.geometry:
+            self.geometry["altgr"] = dict(altgr)
         self._set_current_file(current_file)  # файл — свого режиму
         self.layout = layout
         self.keys_by_position = {key.position_id: key for key in self.layout.keys}
@@ -746,6 +778,24 @@ class LayoutBuilderApp():
 
     def _is_ycuken(self) -> bool:
         return self._board_is(build_layout(self.geometry))
+
+    @staticmethod
+    def _file_altgr(path, layout) -> dict | None:
+        """AltGr-символи з файлу розкладки (None — файлу нема або в ньому їх нема)."""
+        if not path:
+            return None
+        try:
+            return altgr_from_data(OptimizationProcessor.layout_load(path), layout)
+        except (OSError, ValueError, TypeError):
+            return None
+
+    def _set_altgr(self, mapping: dict | None) -> None:
+        """AltGr-символи дошки -> mapping (на місці: віджети тримають той самий словник)."""
+        altgr = self.geometry.get("altgr")
+        if mapping is None or altgr is None:
+            return
+        altgr.clear()
+        altgr.update(mapping)
 
     def _reset_board(self, layout, title: str, what: str, what_acc: str | None = None) -> None:
         """Дошка -> layout (з підтвердженням), далі Start оптимізує від неї."""
@@ -992,10 +1042,142 @@ class LayoutBuilderApp():
             tooltip.add(widget, lambda w=widget: self._key_tip(w), delay=1500)
 
             # Бінди подій / Binds
-            widget.bind("<Button-1>", self.on_drag_start)
-            widget.bind("<B1-Motion>", self.on_drag_motion)
-            widget.bind("<ButtonRelease-1>", self.on_drag_release)
             widget.bind("<Button-3>", self.toggle_freeze)
+            # мітка AltGr — фігура на полотні клавіші: наведення на неї підсвічує, затиснути й
+            # тягнути — несеться сам символ на іншу літеру; в решті клавіші — звичайне перетягування
+            widget.bind("<Motion>", lambda e: self._altgr_hover(e.widget, e.x, e.y), add="+")
+            widget.bind("<Leave>", lambda e: self._altgr_hover(e.widget, -1, -1), add="+")
+            widget.bind("<Button-1>", self._key_press)
+            widget.bind("<B1-Motion>", self._key_motion)
+            widget.bind("<ButtonRelease-1>", self._key_release)
+
+    # ------------------------------------------------------------------
+    # AltGr-мітка: перетягування символу (ґ, ї, ') на іншу літеру
+    # ------------------------------------------------------------------
+    def _altgr_draggable(self, widget) -> bool:
+        """Мітку можна тягнути: AltGr прив'язаний до літери (не до позиції, як ґ на Corne),
+        клавіша не заморожена, пошук не йде."""
+        return (not self.processor.is_running and not widget.is_frozen
+                and bool(widget.altgr.get(widget.key.char)))
+
+    @staticmethod
+    def _altgr_hit(widget, x: float, y: float) -> bool:
+        """Точка (x, y) полотна клавіші — на AltGr-символі в куті (з запасом, щоб влучити)."""
+        if not widget.shown(widget.altgr_id):
+            return False
+        box = widget.bbox(widget.altgr_id)
+        if not box:
+            return False
+        pad = px(4)
+        return box[0] - pad <= x <= box[2] + pad and box[1] - pad <= y <= box[3] + pad
+
+    def _altgr_under_pointer(self, widget) -> bool:
+        try:
+            x, y = widget.winfo_pointerxy()
+            return self._altgr_hit(widget, x - widget.winfo_rootx(), y - widget.winfo_rooty())
+        except tk.TclError:
+            return False
+
+    def _altgr_tip(self, widget) -> str:
+        extra = _extra_char(widget, widget.key)
+        return (f"AltGr+«{widget.key.char}» = «{extra}».\nТягни цей символ на іншу літеру — "
+                "AltGr переїде туди (якщо там уже є свій — поміняються).")
+
+    def _altgr_hover(self, widget, x: float, y: float) -> None:
+        """Підсвітка мітки під курсором (прямокутник під символом) і курсор «тягнути»."""
+        if self._altgr_drag is not None:
+            return
+        on = self._altgr_draggable(widget) and self._altgr_hit(widget, x, y)
+        if on == getattr(widget, "altgr_hot", False):
+            return
+        widget.altgr_hot = on
+        if on:
+            box = widget.bbox(widget.altgr_id)
+            pad = px(2)
+            widget.coords(widget.altgr_bg_id, box[0] - pad, box[1], box[2] + pad, box[3])
+            widget.itemconfig(widget.altgr_bg_id, fill=DROP_OK, state="normal")
+            widget.itemconfig(widget.altgr_id, fill=KEY_TEXT)
+            widget.config(cursor="fleur")
+        else:
+            widget.itemconfig(widget.altgr_bg_id, state="hidden")
+            widget.config(cursor="hand2")
+            style_key(widget)
+
+    def _key_press(self, event):
+        widget = event.widget
+        if not (self._altgr_draggable(widget) and self._altgr_hit(widget, event.x, event.y)):
+            return self.on_drag_start(event)
+        # тінь символу — окремий віджет поверх дошки (сусід клавіш, не їхній нащадок)
+        ghost = tk.Label(self.board, text=widget.altgr[widget.key.char], font=(FONT, 14, "bold"),
+                         bg=DROP_OK, fg=KEY_TEXT, bd=0, padx=px(4), pady=0)
+        self._altgr_drag = {"source": widget, "ghost": ghost, "target": None}
+        # символ «піднято» з клавіші; захоплення миші лишається на самій клавіші
+        widget.itemconfig(widget.altgr_id, state="hidden")
+        widget.itemconfig(widget.altgr_bg_id, state="hidden")
+        widget.altgr_hot = False
+        self._altgr_motion(event)
+
+    def _key_motion(self, event):
+        if self._altgr_drag is None:
+            return self.on_drag_motion(event)
+        self._altgr_motion(event)
+
+    def _key_release(self, event):
+        if self._altgr_drag is None:
+            return self.on_drag_release(event)
+        self._altgr_release(event)
+
+    def _altgr_target(self, source, x_root, y_root):
+        """(клавіша під курсором або None, чи можна туди покласти)."""
+        x = x_root - self.board.winfo_rootx()
+        y = y_root - self.board.winfo_rooty()
+        slot = min(self.slots, key=lambda s: math.hypot(x - s.center_x, y - s.center_y), default=None)
+        if slot is None or math.hypot(x - slot.center_x, y - slot.center_y) >= self.tolerance:
+            return None, False
+        target = slot.current_key
+        if target is None or target is source:
+            return None, False
+        char = target.key.char
+        letter = len(char) == 1 and bool(char.strip()) and char not in target.labels
+        return target, letter and not target.is_frozen
+
+    def _altgr_motion(self, event):
+        drag = self._altgr_drag
+        ghost = drag["ghost"]
+        ghost.place(x=event.x_root - self.board.winfo_rootx(), y=event.y_root - self.board.winfo_rooty(),
+                    anchor="center")
+        ghost.lift()
+        target, ok = self._altgr_target(drag["source"], event.x_root, event.y_root)
+        if target is not drag["target"]:
+            if drag["target"] is not None and drag["target"].winfo_exists():
+                style_key(drag["target"])
+            if target is not None:
+                style_key(target, DROP_OK if ok else DROP_BLOCKED)
+            drag["target"] = target
+        ghost.config(bg=DROP_BLOCKED if target is not None and not ok else DROP_OK)
+
+    def _altgr_release(self, event):
+        drag, self._altgr_drag = self._altgr_drag, None
+        drag["ghost"].destroy()
+        source = drag["source"]
+        target, ok = self._altgr_target(source, event.x_root, event.y_root)
+        if ok:
+            self._altgr_move(source.key.char, target.key.char)
+        for slot in self.slots:
+            if slot.current_key is not None:
+                style_key(slot.current_key)
+
+    def _altgr_move(self, src: str, dst: str) -> None:
+        """AltGr-символ літери src -> на літеру dst; свій символ dst (якщо був) — на src."""
+        altgr = self.geometry["altgr"]
+        symbol = altgr.pop(src)
+        other = altgr.pop(dst, None)
+        altgr[dst] = symbol
+        if other:
+            altgr[src] = other
+        swap = f", «{other}» — на «{src}»" if other else ""
+        self._notify_layout_changed()
+        self.toasts.show(f"AltGr: «{symbol}» тепер на «{dst}»{swap}.")
 
     def on_drag_start(self, event):
         widget = event.widget
@@ -1628,7 +1810,7 @@ class LayoutBuilderApp():
 
     def _save_to(self, path) -> bool:
         try:
-            saved = self.processor.layout_save(self.layout, path)
+            saved = self.processor.layout_save(self.layout, path, self.geometry.get("altgr"))
         except OSError as error:
             messagebox.showerror("Зберегти", f"Не вдалося зберегти:\n{error}")
             return False
@@ -1656,6 +1838,8 @@ class LayoutBuilderApp():
         if problem:
             messagebox.showerror("Відкрити", f"{Path(path).name}: {problem}")
             return
+        # старий файл без AltGr — типові з геометрії
+        self._set_altgr(altgr_from_data(data, self.layout) or geometry_config(self.geometry_name).get("altgr"))
         self._apply_recorded_state(data)
         self._set_current_file(path)
         self.status_var.set(f"Відкрито: {path} · {self.status_var.get()}")
