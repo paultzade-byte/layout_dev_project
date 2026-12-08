@@ -112,6 +112,17 @@ _FINGER_PAIR_CATEGORY = {
     frozenset({Finger.PINKY.value, Finger.RING.value }): "ring_pinky_crash",
 
 }
+# (верхній палець, нижній) -> вага row_shape; той самий перелік, що в _scissor_mult
+_SCISSOR_LEAF = {
+    (Finger.RING.value, Finger.MIDDLE.value): "ring_over_middle",
+    (Finger.PINKY.value, Finger.RING.value): "pinky_over_ring",
+    (Finger.PINKY.value, Finger.MIDDLE.value): "pinky_over_middle",
+    (Finger.PINKY.value, Finger.INDEX.value): "pinky_over_index",
+    (Finger.INDEX.value, Finger.MIDDLE.value): "index_over_middle",
+    (Finger.INDEX.value, Finger.RING.value): "index_over_ring",
+}
+
+
 def load_moves_config(path: str | Path) -> Dict[str, Any]:
     """Load and validate the numeric movement-policy YAML file."""
     with Path(path).open(encoding="utf-8") as config_file:
@@ -941,6 +952,152 @@ class MovementScoringEngine:
                 alt_mask, weight * alt_weight * hand_mult, 0.0
             ),
         }
+
+    # -----------------------------------------------------------
+    # Розклад штрафу на події ваг (для «Учня» — калібрування ваг під руку)
+    # -----------------------------------------------------------
+
+    def moves_value(self, path: str) -> float:
+        """Значення ваги moves за шляхом через крапку ("same_finger.skip_row.max")."""
+        node: Any = self.moves
+        for part in path.split("."):
+            node = node[part]
+        return float(node)
+
+    def position_events(self, p: int) -> Dict[str, Any]:
+        """base_effort позиції p (щільний індекс, див. _pos_index) як добуток:
+        {"base_cost": ..., "factors": {шлях у moves: множник}, "effort": добуток}.
+        effort == self._pos_effort[p] (тест). Добуток — тож у лог-просторі адитивний."""
+        g = self._pos
+        row, hand, finger, home_col = int(g.row[p]), int(g.hand[p]), int(g.finger[p]), int(g.home_col[p])
+        row_cfg = self.moves["base_effort"]["row_multiplier"]
+        if row == 0:
+            row_leaf = "top"
+        elif row == 1:
+            row_leaf = "home_row"
+        elif row == 2:
+            row_leaf = "bottom_left" if hand == 0 and "bottom_left" in row_cfg else "bottom"
+        elif row == -1:
+            row_leaf = "number" if "number" in row_cfg else "other"
+        else:
+            row_leaf = "other"
+        if home_col >= 2:
+            col_leaf = "other"
+        elif home_col == 0:
+            col_leaf = "col_pinky" if finger == Finger.PINKY.value else "col_index"
+        else:
+            col_leaf = "home_col"
+        paths = (
+            f"base_effort.row_multiplier.{row_leaf}",
+            f"base_effort.column_multiplier.{col_leaf}",
+            f"base_effort.finger_multiplier.{self._get_finger_name(finger)}",
+            "hand.left_mult" if hand == 0 else "hand.right_mult",
+        )
+        factors = {path: self.moves_value(path) for path in paths}
+        effort = float(g.base_cost[p])
+        for value in factors.values():
+            effort *= value
+        return {"base_cost": float(g.base_cost[p]), "factors": factors, "effort": effort}
+
+    def bigram_events(self, p1: int, p2: int) -> List[Dict[str, Any]]:
+        """Розклад біграмного штрафу пари позицій p1 -> p2 (щільні індекси) на
+        події ваг moves. Подія: {"field": поле ScoreMetrics, "leaf": шлях ваги,
+        "coeff": множник, "factors": {шлях: значення}, "suppressed": bool}.
+        Внесок події = moves_value(leaf) * coeff; coeff уже містить решту
+        множників (factors: сила пальця, рука, відстань, curl) за поточних ваг.
+        Σ внесків по field == self._position_tables["bigrams"][field][p1*P + p2]
+        (тест на всі P² пари). Повторює класифікацію _bigram_terms — міняючи
+        одну, міняй і другу. Чергування рук -> [] (його тут не оцінюють)."""
+        g = self._pos
+        if g.hand[p1] != g.hand[p2]:
+            return []
+        f1, f2 = int(g.finger[p1]), int(g.finger[p2])
+        r1, r2 = int(g.row[p1]), int(g.row[p2])
+        dx = abs(float(g.x[p1]) - float(g.x[p2]))
+        row_diff = abs(r1 - r2)
+        events: List[Dict[str, Any]] = []
+
+        def add(field, leaf, coeff, factors=None, suppressed=False):
+            events.append({"field": field, "leaf": leaf, "coeff": float(coeff),
+                           "factors": factors or {}, "suppressed": suppressed})
+
+        if f1 == f2:
+            sf = self.moves["same_finger"]
+            same_col = dx <= 0.5
+            fm_path = f"base_effort.finger_multiplier.{self._get_finger_name(f1)}"
+            fm = float(self._finger_mult_by_value[f1])
+            if row_diff == 0 and same_col:
+                add("double_tap_penalty", "same_finger.same_key", fm, {fm_path: fm})
+                return events
+            distance_factor = 1.0
+            distance_k = sf.get("distance_mult", 0.0)
+            if distance_k:
+                dist = float(np.hypot(dx, row_diff))
+                if row_diff == 0:
+                    nominal = max(dx, 1.0)
+                elif row_diff >= 2:
+                    nominal = float(row_diff)
+                else:
+                    nominal = 1.0 if same_col else float(np.sqrt(2.0))
+                distance_factor = 1.0 + distance_k * (dist / nominal - 1.0)
+            dist_factors = {"same_finger.distance_mult": distance_factor} if distance_k else {}
+            if row_diff <= 1:
+                if row_diff == 0:
+                    leaf = "lateral_pinky" if f1 == Finger.PINKY.value else "lateral"
+                elif same_col:
+                    leaf = "vertical"
+                else:
+                    leaf = "diagonal_down" if r2 > r1 else "diagonal_up"
+                add("sfb_penalty", f"same_finger.{leaf}", fm * distance_factor,
+                    {fm_path: fm, **dist_factors})
+            else:
+                pinky_to_home = (f1 == Finger.PINKY.value and g.home_col[p1] == 0 and g.home_col[p2] == 1)
+                if pinky_to_home:
+                    add("sfs_penalty", "same_finger.skip_row.max", distance_factor, dist_factors)
+                else:
+                    ratio = float(self._skip_ratio_by_value[f1])
+                    ratio_factors = ({f"same_finger.skip_row.ratio.{self._get_finger_name(f1)}": ratio}
+                                     if f1 != Finger.THUMB.value else {})
+                    add("sfs_penalty", "same_finger.skip_row.max", ratio * distance_factor,
+                        {**ratio_factors, **dist_factors})
+            return events
+
+        hand_path = "hand.left_mult" if g.hand[p1] == 0 else "hand.right_mult"
+        hm = self.moves_value(hand_path)
+        shape = self.moves["row_shape"]
+
+        # "ножиці" — як _scissor_weight
+        scissor = float(self._scissor_weight(g, np.array([p1]), np.array([p2]))[0])
+        if scissor:
+            upper, lower = (f1, f2) if r1 < r2 else (f2, f1)
+            ring_middle = upper == Finger.RING.value and lower == Finger.MIDDLE.value
+            mult = float(abs(r1 - r2))
+            curl_factors = {}
+            if min(r1, r2) > 0:
+                curl_leaf = "row_shape.ring_curl_ratio" if ring_middle else "row_shape.curl_ratio"
+                curl = self.moves_value(curl_leaf)
+                mult *= curl
+                curl_factors = {curl_leaf: curl}
+            leaf = next(name for (u, lo), name in _SCISSOR_LEAF.items() if u == upper and lo == lower)
+            add("row_shape_penalty", f"row_shape.{leaf}", mult * hm, {hand_path: hm, **curl_factors})
+
+        upper_finger = f1 if r1 < r2 else f2
+        reach_up = (scissor > 0
+                    and (min(r1, r2) <= 0 or shape["curl_keeps_bonus"] == 0)
+                    and upper_finger in (Finger.RING.value, Finger.PINKY.value))
+        extra_cols = dx - abs(f1 - f2)
+        stretch = (extra_cols > 0.3 and r1 <= 2 and r2 <= 2
+                   and Finger.THUMB.value not in (f1, f2))
+        if Finger.THUMB.value in (f1, f2):
+            alt_leaf = "finger_alternation.thumb_mult"
+        else:
+            alt_leaf = f"finger_alternation.{_FINGER_PAIR_CATEGORY[frozenset({f1, f2})]}"
+        suppressed = (reach_up or stretch) and self._finger_alt_mult[f1, f2] < 0
+        add("finger_alternation_penalty", alt_leaf, 0.0 if suppressed else hm, {hand_path: hm}, suppressed)
+        if stretch:
+            add("stretch_penalty", "stretch.per_column", extra_cols * hm,
+                {hand_path: hm, "extra_cols": extra_cols})
+        return events
 
     def _trigram_terms(self, g, idx, weight):
         idx1, idx2, idx3 = idx

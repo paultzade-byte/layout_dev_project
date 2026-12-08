@@ -30,6 +30,9 @@
   `accept()`. Штрафи бі/три/скіп-грам — з таблиць за кортежами позицій,
   побудованих у `__init__` тими ж `_*_terms`; `moves` після створення
   engine не змінювати. Після зміни моделі — `scripts/check_delta.py`.
+  `bigram_events(p1, p2)` / `position_events(p)` — розклад штрафу на ваги moves (для «Учня»,
+  калібрування під руку); повторює класифікацію `_bigram_terms`: міняєш одну — міняй другу
+  (тест `tests/test_bigram_events.py` звіряє з таблицями на всіх P² парах).
 - `core/mutator.py` — `LayoutOptimizerSA`: simulated annealing із сумішшю
   мутацій (`mutation_mix`: 85% swap / 15% 3-цикл; `null` — стара драбина
   swap → 3-цикл → подвійний swap) + рестарт з best/reheat + фінальне
