@@ -1102,7 +1102,13 @@ class MovementScoringEngine:
             alt_leaf = "finger_alternation.thumb_mult"
         else:
             alt_leaf = f"finger_alternation.{_FINGER_PAIR_CATEGORY[frozenset({f1, f2})]}"
-        suppressed = (reach_up or stretch) and self._finger_alt_mult[f1, f2] < 0
+        alt_value = self._finger_alt_mult[f1, f2]
+        # як у _bigram_terms: безіменний+мізинець без перескоку через ряд — ring_pinky_roll
+        if {f1, f2} == {Finger.PINKY.value, Finger.RING.value} and row_diff < 2:
+            alt_leaf = "finger_alternation.ring_pinky_roll"
+            alt_value = self.moves["finger_alternation"]["ring_pinky_roll"]
+        # перескок через ряд — бонус сусідніх пальців не дається
+        suppressed = (reach_up or stretch or row_diff >= 2) and alt_value < 0
         add("finger_alternation_penalty", alt_leaf, 0.0 if suppressed else hm, {hand_path: hm}, suppressed)
         if stretch:
             add("stretch_penalty", "stretch.per_column", extra_cols * hm,
