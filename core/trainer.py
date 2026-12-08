@@ -75,6 +75,11 @@ PUNCT = ',.!?:;-"()'      # розділові, що бувають у «Кла�
 WORD_PUNCT = ",."
 PUNCT_AFTER = {",": 0.10, ".": 0.07}   # імовірність знака після слова (частота в корпусі ~1:9 і ~1:11 слів)
 PUNCT_FOCUS = 0.30                     # ... якщо це нова (у фокусі) чи слабка клавіша
+# «Слова» з «Розділовими»: решта знаків PUNCT (кома й крапка — як і без них, з рівнем).
+# Частіше, ніж у корпусі, — щоб було що тренувати (~1 знак на 4 слова)
+PUNCT_EXTRA_AFTER = {"!": 0.04, "?": 0.04, ":": 0.03, ";": 0.03}   # після слова
+PUNCT_DASH = 0.04                      # « - » після слова
+PUNCT_WRAP = {'"': 0.04, "(": 0.03}    # слово в лапках / дужках
 _PUNCT_MAP = str.maketrans({"—": "-", "–": "-", "‑": "-", "„": '"', "“": '"', "”": '"', "«": '"',
                             "»": '"', "…": "..."})
 SHIFT_MASK = 0x01         # біт Shift у event.state (X11 і Windows)
@@ -310,13 +315,16 @@ class WordSource:
         return word
 
     def line(self, allowed: list[str] | set[str], focus: str | None = None,
-             chars: int = LINE_CHARS, weak=(), words: int | None = None) -> str:
+             chars: int = LINE_CHARS, weak=(), words: int | None = None, punct: bool = False) -> str:
         """weak — слабкі літери: слова з ними у WEAK_WEIGHT разів частіше.
         Відкриті , і . — після слів (PUNCT_AFTER; нові чи слабкі — частіше).
-        words — рівно стільки слів (кнопка «10 сл.» у «Словах»); None — ~chars знаків."""
+        words — рівно стільки слів (кнопка «10 сл.» у «Словах»); None — ~chars знаків.
+        punct — ще ! ? : ; - " ( ) незалежно від рівня (перемикач «Розділові»)."""
         allowed = set(allowed)
         marks = [(m, PUNCT_FOCUS if m == focus or m in weak else p)
                  for m, p in PUNCT_AFTER.items() if m in allowed]
+        if punct:
+            marks += list(PUNCT_EXTRA_AFTER.items()) + [(" -", PUNCT_DASH)]
         real = self._real(allowed)
         weak = set(weak)
         weighted = [(w, n * (FOCUS_WEIGHT if focus and focus in w else 1.0)
@@ -333,13 +341,19 @@ class WordSource:
             if w == last and len(weighted) > 1:
                 continue
             last = w
+            if punct:
+                for m, p in PUNCT_WRAP.items():
+                    if self.rng.random() < p:
+                        w = m + w + (")" if m == "(" else m)
+                        break
             for m, p in marks:
                 if self.rng.random() < p:
                     w += m
                     break
             out.append(w)
             length += len(w) + 1
-        return " ".join(out)
+        line = " ".join(out)
+        return line[:-2] if line.endswith(" -") else line   # тире не в кінці рядка
 
     def ngram_line(self, targets: list[tuple[str, float]], allowed: list[str] | set[str],
                    chars: int = LINE_CHARS) -> str:

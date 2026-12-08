@@ -1271,3 +1271,49 @@ def test_wrong_space_is_visible(tmp_path, monkeypatch):
         tw.close()
     finally:
         root.destroy()
+
+
+def test_words_line_with_punct():
+    """«Слова» з «Розділовими»: ! ? : ; - " ( ) між словами; без перемикача — лише відкриті , і ."""
+    src = T.WordSource(T.quote_words(T.load_quotes()), STATISTIC["bigrams"], random.Random(7))
+    allowed = list(T.ALPHABET)
+    plain = " ".join(src.line(allowed, words=50) for _ in range(20))
+    assert not set(plain) & set('!?:;-"()')
+    lines = [src.line(allowed, words=50, punct=True) for _ in range(20)]
+    text = " ".join(lines)
+    assert set('!?:;-"(') <= set(text)
+    assert set(text) <= set(T.ALPHABET) | set(T.PUNCT) | {" "}
+    for line in lines:
+        assert len([w for w in line.split(" ") if w != "-"]) == 50   # тире — не слово
+        assert not line.endswith("-") and "  " not in line
+        assert line.count("(") == line.count(")") and line.count('"') % 2 == 0
+
+
+@needs_display
+def test_punct_checkbox_in_words_mode(tmp_path, monkeypatch):
+    """«Розділові» діє і в «Словах» (новий рядок зі знаками), «Великі» — лише в текстах."""
+    import tkinter as tk
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("corne_42"), geometry_name="corne_42")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        tw._set_mode("words")
+        assert str(tw.check_punct.cget("state")) == "normal"
+        assert str(tw.check_caps.cget("state")) == "disabled"
+        tw._set_mode("ngrams")
+        assert str(tw.check_punct.cget("state")) == "disabled"
+        tw._set_mode("words")
+        tw.check_punct.invoke()                       # увімкнути -> новий рядок
+        assert tw.punct.get()
+        seen = set()
+        for _ in range(15):
+            seen |= set(tw.session.text)
+            tw._new_line()
+        assert seen & set('!?:;-"(')
+        tw.close()
+    finally:
+        root.destroy()

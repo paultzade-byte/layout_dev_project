@@ -217,8 +217,10 @@ class TrainerWindow:
         self.check_punct = self._check(opts, "Розділові", self.punct, "trainer_punct",
                                        "«Класика» з розділовими: , . ! ? : ; - \" ( ). Тире стає -, "
                                        "лапки — \", три крапки — ... Вимкнено — без розділових.\n"
-                                       "У «Словах» кома й крапка з'являються самі, коли повзунок "
-                                       "дійде до їхніх клавіш.")
+                                       "У «Словах» — ще ! ? : ; - \" ( ) між словами; кома й крапка "
+                                       "з'являються самі, коли повзунок дійде до їхніх клавіш.",
+                                       modes=TEXT_MODES + ("words",),
+                                       where="«Класики», «Свого тексту» і «Слів»")
         for label, attr, tip in (("Схема", "board", "Розмір схеми клавіатури: менше / більше."),
                                  ("Текст", "text", "Розмір тексту вправи: менше / більше.")):
             plus = _button(opts, "+", lambda a=attr: self._resize(a, +1))
@@ -338,7 +340,7 @@ class TrainerWindow:
         settings.save(trainer_translate=self.translate)
         self._update_translate_button()
 
-    def _check(self, parent, text, var, key, tip):
+    def _check(self, parent, text, var, key, tip, modes=TEXT_MODES, where="«Класики» і «Свого тексту»"):
         def changed():
             settings.save(**{key: var.get()})
             if self.own_chunks:                         # і з «Класики»: інакше «Свій текст» лишиться старим
@@ -349,12 +351,15 @@ class TrainerWindow:
                     settings.save(trainer_own_pos=pos)
             if self.mode in TEXT_MODES:
                 self._new_line(keep_quote=True)      # та сама цитата, лише в новому вигляді
+            elif self.mode in modes:
+                self._new_line()                     # «Слова» з / без розділових — новий рядок
         c = tk.Checkbutton(parent, text=text, variable=var, command=changed, bg=BG, fg=TEXT,
                            selectcolor=PANEL, activebackground=BG, activeforeground=TEXT,
                            disabledforeground=TEXT_DIM, highlightthickness=0, bd=0, font=(FONT, 10),
                            takefocus=0)
         c.pack(side="left", padx=(0, px(12)))
-        tooltip.add(c, lambda: tip if self.mode in TEXT_MODES else tip + "\n(Лише для «Класики» і «Свого тексту».)")
+        c.modes = modes
+        tooltip.add(c, lambda: tip if self.mode in modes else tip + f"\n(Лише для {where}.)")
         return c
 
     def _draw_board(self):
@@ -530,7 +535,7 @@ class TrainerWindow:
         if self.mode == "words":
             n = self.words
             # один довгий пробний рядок, нарізаний по n слів (вибір слів — один раз, швидко)
-            many = probe.line(allowed, focus, words=n * RESERVE_SAMPLES).split(" ")
+            many = probe.line(allowed, focus, words=n * RESERVE_SAMPLES, punct=self.punct.get()).split(" ")
             return [" ".join(many[i:i + n]) for i in range(0, len(many), n)]
         return [probe.line(allowed, focus) for _ in range(PROBE_LINES)]   # запасний рядок режиму
 
@@ -551,9 +556,8 @@ class TrainerWindow:
         self._update_auto_button()
 
     def _update_checks(self):
-        state = "normal" if self.mode in TEXT_MODES else "disabled"
-        self.check_caps.config(state=state)
-        self.check_punct.config(state=state)
+        for c in (self.check_caps, self.check_punct):
+            c.config(state="normal" if self.mode in c.modes else "disabled")
 
     def _update_mode_buttons(self):
         for mode, b in self.mode_buttons.items():
@@ -799,8 +803,9 @@ class TrainerWindow:
             return self.source.alternation_line(self.allowed, self.fingers, self.focus)
         weak = [ch for ch, _, _ in trainer.weak_letters(trainer.combined_stats(self.stats, self.imported),
                                                         set(self.allowed), trainer.WEAK_TOP)]
+        words = self.mode == "words"
         return self.source.line(self.allowed, self.focus, weak=weak,
-                                words=self.words if self.mode == "words" else None)
+                                words=self.words if words else None, punct=words and self.punct.get())
 
     def _paint_board(self):
         nxt = self.session.text[self.session.pos] if not self.session.done else ""
