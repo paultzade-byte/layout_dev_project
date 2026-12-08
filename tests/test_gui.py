@@ -187,7 +187,7 @@ def test_altgr_mark_drawn_on_key_itself():
 def test_altgr_mark_follows_mouse_drag(grab_mark):
     """Регресія (Windows): перетягування мишею «о» на «а» — апостроф (AltGr+о) видно на
     «о» і посеред руху, і після відпускання; на «а», що переїхала на місце «о», — нічого.
-    Тягнути можна і за саму літеру, і за AltGr-символ у куті."""
+    За AltGr-символ у куті тягнеться сам символ: клавіші стоять, апостроф переїжджає на «а»."""
     from uiux import app as A
     root = tk.Tk()
     root.geometry("+0+0")
@@ -204,6 +204,19 @@ def test_altgr_mark_follows_mouse_drag(grab_mark):
         print("чорнило в куті:", ink)
         start = (wo.winfo_width() - A.px(8), A.px(8)) if grab_mark else None
         release = _mouse_drag(root, wo, a.x - o.x, a.y - o.y, start)
+        if grab_mark:
+            # посеред руху: несеться тінь символу, клавіша на місці, у куті «о» символу нема
+            ghost = ui._altgr_drag["ghost"]
+            assert ghost.cget("text") == "'" and ui.board.winfo_children()[-1] is ghost
+            assert (wo.winfo_x(), wo.winfo_y()) == (o.x, o.y) and not wo.shown(wo.altgr_id)
+            release()
+            assert ui._altgr_drag is None and not ghost.winfo_exists()
+            assert wo.current_slot is o and wa.current_slot is a
+            assert ui.geometry["altgr"].get("а") == "'" and "о" not in ui.geometry["altgr"]
+            assert wa.shown(wa.altgr_id) == "'" and not wo.shown(wo.altgr_id)
+            ink = {"о": _ink_in_corner(wo), "а": _ink_in_corner(wa)}
+            assert ink["а"] > 0 and ink["о"] == 0, ink
+            return
         # посеред руху: клавіша зверху, над ціллю, символ на ній
         assert ui.board.winfo_children()[-1] is wo
         assert wo.shown(wo.altgr_id) == "'"
