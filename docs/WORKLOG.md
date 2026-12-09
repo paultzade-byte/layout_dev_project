@@ -595,7 +595,11 @@
   CYR <-> розкладка, кома з behavior), `tests/test_mutator.py` (мутації/undo/драбина/конфіг),
   `tests/test_helpers_gaps.py` (експорт, кодек статистики, live_stats), GUI-тести вартового й
   `place_over`/`keep_on_screen`. «Учень»: `tests/test_core_gaps.py` (квантилі, merge_json, norm, ISO-тиждень).
-- Повний прогін: 485 passed, 1 skipped (3 хв 51 с, квота 75%). Квота CPU для прогонів тепер 75% (автор, 2026-12-09).
+- Coverage (автор дозволив поставити в .venv, `.coveragerc`): 76% загалом; найслабше в коді програм були
+  `core/live_keys.py` 54% і Windows-частина вартового → `tests/test_live_keys_reader.py` (pipe замість
+  /dev/input, дублі з двох пристроїв, від'єднання, скан, XkbChars на xvfb) і підроблений user32: 92% і 95%.
+  Нижче — одноразові скрипти (`scripts/*` 0%), `core/kernels.py` 31% (numba, coverage не бачить), `uiux/app.py` 80%.
+- Повний прогін: 500 passed, 1 skipped (coverage, 10 хв); раніше 485 passed (3 хв 51 с, квота 75%). Квота CPU для прогонів тепер 75% (автор, 2026-12-09).
 
 ## Сесія 2026-12-08/09 — злиття всього, баг bigram_events, AltGr на полотнах
 

@@ -175,3 +175,62 @@ def test_place_over_centers_and_fits(tkroot):
     cx = win.winfo_x() + win.winfo_reqwidth() // 2
     assert abs(cx - (tkroot.winfo_rootx() + 200)) <= 2
     assert win.winfo_x() >= 0 and win.winfo_y() >= 0
+
+
+# --- Windows-частина на підробленому WinAPI (іде й на Linux) ------------------------
+
+def test_win_monitors_with_fake_user32(monkeypatch):
+    import ctypes
+
+    rects = {11: (0, 0, 1920, 1040), 12: (-1280, 100, 0, 1124)}     # робочі області (без панелі)
+
+    class FakeUser32:
+        def EnumDisplayMonitors(self, hdc, clip, proc, data):
+            for h in rects:
+                if not proc(h, None, None, 0):
+                    break
+            return True
+
+        def GetMonitorInfoW(self, hmon, ref):
+            info = ref._obj
+            info.rcWork.left, info.rcWork.top, info.rcWork.right, info.rcWork.bottom = rects[hmon]
+            return True
+
+    monkeypatch.setattr(ctypes, "windll", type("W", (), {"user32": FakeUser32()})(), raising=False)
+    monkeypatch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE, raising=False)
+    assert screen_guard._win_monitors() == [(0, 0, 1920, 1040), (-1280, 100, 1280, 1024)]
+
+
+def test_win_monitors_failure_is_empty(monkeypatch):
+    import ctypes
+
+    class Broken:
+        def EnumDisplayMonitors(self, *a):
+            raise OSError("нема")
+    monkeypatch.setattr(ctypes, "windll", type("W", (), {"user32": Broken()})(), raising=False)
+    monkeypatch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE, raising=False)
+    assert screen_guard._win_monitors() == []
+
+
+def test_monitors_dispatch_by_platform(monkeypatch):
+    class Root:
+        def winfo_screenwidth(self):
+            return 800
+
+        def winfo_screenheight(self):
+            return 600
+    monkeypatch.setattr(screen_guard, "_win_monitors", lambda: [(0, 0, 1920, 1040)])
+    monkeypatch.setattr(screen_guard, "_x11_monitors", lambda: [(0, 0, 2560, 1440)])
+    monkeypatch.setattr(screen_guard.sys, "platform", "win32")
+    assert screen_guard.monitors(Root()) == [(0, 0, 1920, 1040)]
+    monkeypatch.setattr(screen_guard.sys, "platform", "linux")
+    assert screen_guard.monitors(Root()) == [(0, 0, 2560, 1440)]
+    monkeypatch.setattr(screen_guard.sys, "platform", "darwin")
+    assert screen_guard.monitors(Root()) == [(0, 0, 800, 600)]
+
+
+def test_x11_failure_is_empty(monkeypatch):
+    def boom():
+        raise OSError("нема libXrandr")
+    monkeypatch.setattr(screen_guard._X11, "monitors", staticmethod(boom))
+    assert screen_guard._x11_monitors() == []
