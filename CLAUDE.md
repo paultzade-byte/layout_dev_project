@@ -170,7 +170,7 @@ python ukr_layout.py          # GUI через точку входу exe (--smok
 systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 .venv/bin/python -m PyInstaller \
   --noconfirm --distpath dist --workpath build packaging/ukr_layout.spec
 ```
-Тести (`tests/`, разом ~2,7 хв, 294 тести; GUI-тест потребує дисплея):
+Тести (`tests/`, разом ~4 хв, 486 тестів; GUI-тест потребує дисплея):
 ```bash
 systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 \
   xvfb-run -a env OPENBLAS_NUM_THREADS=1 .venv/bin/python -m pytest -q -p no:cacheprovider
