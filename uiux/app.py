@@ -2220,6 +2220,8 @@ def main(smoke_ms: int | None = None):
     moves_config = load_moves(mode)
     root = tk.Tk()
     init_ui_scale(root)          # до побудови вікон: розміри в px — під масштаб екрана
+    from uiux import screen_guard
+    screen_guard.install(root)   # усі вікна (і без рамки) — назад на екран після зміни моніторів
     # головне вікно будується сховане, поверх — інвітейшн (uiux/invite.py): старт без мигання
     root.withdraw()
     from uiux.invite import Invite, next_launch

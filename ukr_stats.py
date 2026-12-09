@@ -39,6 +39,8 @@ def run(argv=None) -> int:
         windows_dpi_aware()          # системний масштаб Windows (до tk.Tk())
         root = tk.Tk()
         init_ui_scale(root)          # розміри в px — під масштаб екрана, як в оптимізаторі
+        from uiux import screen_guard
+        screen_guard.install(root)   # вікна не губляться поза екраном після зміни моніторів
         StatsApp(root, next((a for a in argv if not a.startswith("--")), None))
         if smoke:
             root.after(3000, root.destroy)
