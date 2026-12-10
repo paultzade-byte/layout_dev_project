@@ -1306,6 +1306,15 @@ def test_punct_checkbox_in_words_mode(tmp_path, monkeypatch):
         assert str(tw.check_caps.cget("state")) == "disabled"
         tw._set_mode("ngrams")
         assert str(tw.check_punct.cget("state")) == "disabled"
+        # не діє — виглядає знятим, а збережене не губиться
+        tw._set_mode("quotes")
+        tw.caps.set(True)
+        tw._set_mode("words")
+        assert str(tw.check_caps.cget("variable")) == str(tw.check_caps.off)
+        assert not tw.check_caps.off.get() and tw.caps.get()
+        tw._set_mode("quotes")
+        assert str(tw.check_caps.cget("variable")) == str(tw.caps)
+        tw._set_mode("words")
         tw._set_mode("words")
         tw.check_punct.invoke()                       # увімкнути -> новий рядок
         assert tw.punct.get()
