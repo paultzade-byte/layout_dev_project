@@ -7,7 +7,9 @@ import time
 
 import pytest
 
-from core import live_keys as L
+pytest.importorskip("fcntl", reason="лише Linux: /dev/input, fcntl")   # Windows-збірка CI
+
+from core import live_keys as L  # noqa: E402
 
 
 def ev(code, value, t=1.0, typ=L.EV_KEY):
