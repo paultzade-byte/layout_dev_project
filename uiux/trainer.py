@@ -358,7 +358,7 @@ class TrainerWindow:
                            disabledforeground=TEXT_DIM, highlightthickness=0, bd=0, font=(FONT, 10),
                            takefocus=0)
         c.pack(side="left", padx=(0, px(12)))
-        c.modes = modes
+        c.modes, c.var, c.off = modes, var, tk.BooleanVar(value=False)
         tooltip.add(c, lambda: tip if self.mode in modes else tip + f"\n(Лише для {where}.)")
         return c
 
@@ -556,8 +556,11 @@ class TrainerWindow:
         self._update_auto_button()
 
     def _update_checks(self):
+        """Де опція не діє — сіра і знята (ні на що не впливає); збережене значення вертається
+        в режимах, де діє. Інакше сіра галочка, яку не зняти, — наче «Великі» є і в «Словах»."""
         for c in (self.check_caps, self.check_punct):
-            c.config(state="normal" if self.mode in c.modes else "disabled")
+            on = self.mode in c.modes
+            c.config(state="normal" if on else "disabled", variable=c.var if on else c.off)
 
     def _update_mode_buttons(self):
         for mode, b in self.mode_buttons.items():
