@@ -1,7 +1,11 @@
 """Натискання в тренажері: перекладач (друк на чужій розкладці ОС), перевірка символу, Esc."""
 
+import sys
+import threading
 import time
 import tkinter as tk
+from pathlib import Path
+from tkinter import messagebox
 from config import settings
 from core import trainer
 from uiux import tooltip
@@ -9,14 +13,23 @@ from uiux.theme import BG, FONT, PANEL, TEXT, TEXT_DIM, px
 from uiux.trainer_parts.consts import TEXT_MODES, _saved_dict
 
 
+ZMK_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "zmk"
+
+
 class InputMixin:
     """Клавіші: переклад фізичної клавіші в літеру дошки, перевірка, Esc — рядок спочатку."""
 
     # ------------------------------------------------------------------
     def _translate_tip(self):
+        if self.corne:
+            return ("Corne сама надсилає літери шару CYR зі своєї прошивки.\n"
+                    "Перекладати: тренажер читає шар CYR з клавіатури (USB, вкладку zmk.studio закрити) "
+                    "і бере літеру нової розкладки з тієї ж клавіші — можна вчити розкладку з дошки, "
+                    "не записуючи її на клавіатуру. Без кабелю — останній прочитаний / записаний шар.\n"
+                    "Як є: розкладку з дошки вже записано («На клаву») — літери такі, як надсилає Corne.")
         if not self.can_translate:
-            return ("Corne сама надсилає літери з прошивки — друкуй як є. Перекладач фізичних клавіш "
-                    "є для звичайної клавіатури.")
+            return ("Ця клавіатура сама надсилає літери з прошивки — друкуй як є. Перекладач фізичних "
+                    "клавіш є для звичайної клавіатури.")
         return ("Перекладати: у системі стоїть звичайна розкладка (ЙЦУКЕН чи англійська), а тренажер "
                 "бере літеру з цієї розкладки за фізичною клавішею — можна вчитись, не встановлюючи її. "
                 "AltGr (правий Alt) — другий символ клавіші.\n"
@@ -27,9 +40,69 @@ class InputMixin:
         self.button_translate.config(text=text, state="normal" if self.can_translate else "disabled")
 
     def _toggle_translate(self):
+        if self.corne:
+            if self.translate:
+                self._set_corne_translate(False)
+            elif not self._corne_reading:
+                self._read_corne()
+            return
         self.translate = not self.translate
         settings.save(trainer_translate=self.translate)
         self._update_translate_button()
+
+    def _set_corne_translate(self, on: bool):
+        self.translate = on
+        settings.save(trainer_translate_corne=on)
+        self._update_translate_button()
+
+    def _read_corne(self):
+        """Шар CYR з Corne (ZMK Studio, у фоні) -> перекладач; не вийшло — останній відомий шар."""
+        self._corne_reading = True
+        self.button_translate.config(text="Читаю Corne…", state="disabled")
+        box = {}
+
+        def work():
+            try:
+                if str(ZMK_SCRIPTS) not in sys.path:
+                    sys.path.insert(0, str(ZMK_SCRIPTS))
+                import keyboard_sync
+                box["items"] = keyboard_sync.read_layout()
+            except Exception as error:  # noqa: BLE001 — порт, протокол, немає pyserial / скриптів
+                box["error"] = error
+
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+
+        def wait():
+            if thread.is_alive():
+                self.win.after(100, wait)
+            else:
+                self._corne_read(box.get("items"), box.get("error"))
+        self.win.after(100, wait)
+
+    def _corne_read(self, items, error):
+        self._corne_reading = False
+        if not self.win.winfo_exists():
+            return
+        if items is not None:
+            installed = trainer.save_corne_keyboard(items)
+            note = ""
+        else:
+            installed = trainer.load_corne_keyboard()
+            if not installed:
+                self._update_translate_button()
+                messagebox.showerror(
+                    "Перекладати", "Не вдалося прочитати шар CYR з Corne, а збереженого ще немає.\n\n"
+                    f"{type(error).__name__}: {error}\n\n"
+                    "Підключи Corne кабелем (USB) і закрий вкладку zmk.studio, тоді натисни ще раз.",
+                    parent=self.win)
+                return
+            note = "Corne не прочитано — беру останній відомий шар CYR.\n"
+        self.corne_tr = trainer.CharTranslator(installed, self.chars, self.geometry)
+        self._set_corne_translate(True)
+        same = ("На Corne вже ця розкладка — переклад нічого не змінить."
+                if self.corne_tr.same else "Друкуй на Corne — літери беруться з розкладки на дошці.")
+        self.toasts.show(note + same)
 
     def _check(self, parent, text, var, key, tip, modes=TEXT_MODES, where="«Класики» і «Свого тексту»"):
         def changed():
@@ -63,7 +136,9 @@ class InputMixin:
     def _on_key(self, event):
         if event.keysym in ("Escape", "Tab", "ISO_Left_Tab"):
             return None                  # Tab / Shift+Tab — штатний перехід між кнопками
-        if self.translate:
+        if self.translate and self.corne:
+            ch = trainer.fit(self.corne_tr.translate(event.char), self.caps.get() and self.mode in TEXT_MODES)
+        elif self.translate:
             ch = trainer.fit(self.translator.translate(event.keycode, event.char, event.state),
                              self.caps.get() and self.mode in TEXT_MODES)
         else:

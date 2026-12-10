@@ -32,7 +32,7 @@ from uiux.theme import ACCENT, BG, DROP_BLOCKED, FONT, PANEL, TEXT, TEXT_DIM, px
 from uiux import keynav
 # частини тренажера — uiux/trainer_parts/
 from uiux.trainer_parts.consts import (
-    BOARD_SCALE, BOARD_SCALES, HAND_TITLES, MODES, STUDENT_TIP, TEXT_MODES, TEXT_PAD_X, TEXT_PAD_Y, TEXT_SIZE,
+    CORNE, BOARD_SCALE, BOARD_SCALES, HAND_TITLES, MODES, STUDENT_TIP, TEXT_MODES, TEXT_PAD_X, TEXT_PAD_Y, TEXT_SIZE,
     TEXT_SPACING, _saved_dict, _saved_int,
 )
 from uiux.trainer_parts.sources import SourcesMixin
@@ -60,8 +60,16 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         self.order = trainer.make_order(self.chars, geometry, statistic.get("unigrams", {}))
         self.levels = trainer.level_count(self.order)
         saved = settings.load()
-        self.can_translate = trainer.can_translate(geometry)
-        self.translate = self.can_translate and saved.get("trainer_translate", True)
+        # Corne: перекладати з шару CYR, що зараз на клавіатурі (_toggle_translate читає його)
+        self.corne = geometry_name == CORNE
+        installed = trainer.load_corne_keyboard() if self.corne else {}
+        self.corne_tr = trainer.CharTranslator(installed, self.chars, geometry) if installed else None
+        self._corne_reading = False
+        self.can_translate = trainer.can_translate(geometry) or self.corne
+        if self.corne:
+            self.translate = bool(self.corne_tr) and saved.get("trainer_translate_corne", False) is True
+        else:
+            self.translate = self.can_translate and saved.get("trainer_translate", True)
         level = _saved_int(_saved_dict("trainer_levels", saved).get(geometry_name))
         self.level = max(0, min(level, self.levels - 1))
         self.hard_ngrams = hard_ngrams or []

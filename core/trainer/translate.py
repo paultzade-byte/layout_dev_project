@@ -121,6 +121,74 @@ class Translator:
         return ch or None
 
 
+# ----------------------------------------------------------------------
+# Corne: клавіатура сама надсилає літери свого шару CYR
+# ----------------------------------------------------------------------
+CORNE_KEYBOARD = "trainer_corne_keyboard"   # settings: шар CYR, що зараз на Corne {id: літера}
+
+
+def _key_levels(chars: dict[int, str], geometry: dict) -> dict[int, tuple]:
+    """{позиція: (тап, Shift, AltGr)} — як надсилає Corne: Shift на комі — крапка (ua_comma_dot)."""
+    from core import layout_codec as codec
+    alt = codec.altgr_map(chars, geometry)
+    return {p: (c, "." if c == "," else c.upper(), alt.get(c)) for p, c in chars.items() if c}
+
+
+@dataclass
+class CharTranslator:
+    """Corne: клавіатура надсилає готові літери свого шару CYR (installed), фізичних клавіш
+    тренажер не бачить. Тож: надрукована літера -> позиція на клавіатурі -> літера нової
+    розкладки (chars) на тій самій позиції, на тому ж рівні (Shift / AltGr).
+    Чого в шарі CYR немає (пробіл, розділові з інших шарів) — як є."""
+    installed: dict[int, str]
+    chars: dict[int, str]
+    geometry: dict
+
+    def __post_init__(self):
+        new = _key_levels(self.chars, self.geometry)
+        self.table: dict[str, str | None] = {}
+        for p, levels in _key_levels(self.installed, self.geometry).items():
+            target = new.get(p, (None, None, None))
+            for i, ch in enumerate(levels):
+                if ch:
+                    self.table.setdefault(ch, target[i])
+
+    @property
+    def same(self) -> bool:
+        """На клавіатурі вже ця розкладка — перекладати нічого."""
+        return all(k == v for k, v in self.table.items())
+
+    def translate(self, char: str) -> str | None:
+        if not char:
+            return None
+        ch = char.translate(_APOSTROPHES)
+        if ch in self.table:
+            return self.table[ch]
+        return as_is(char)
+
+
+def load_corne_keyboard() -> dict[int, str]:
+    """Останній відомий шар CYR на Corne (прочитаний тренажером або записаний / прочитаний
+    кнопками «На клаву» / «З клави»); зіпсоване або немає — {}."""
+    from config import settings
+    raw = settings.load().get(CORNE_KEYBOARD)
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for k, v in raw.items():
+        if isinstance(v, str) and v and str(k).isdigit():
+            out[int(k)] = v
+    return out
+
+
+def save_corne_keyboard(items) -> dict[int, str]:
+    """items — [{position_id, char, …}] (формат Rec>> / cyr_from_layout.extract)."""
+    from config import settings
+    chars = {int(d["position_id"]): d["char"] for d in items if d.get("char")}
+    settings.save(**{CORNE_KEYBOARD: {str(k): v for k, v in sorted(chars.items())}})
+    return chars
+
+
 def _caps_applies(levels: list, altgr: bool) -> bool:
     """Чи діє Caps Lock на клавішу — як в експорті (.klc: прапорці 1 / 4, xkb: *_ALPHABETIC):
     на літерну клавішу; на рівні AltGr — лише якщо й там літера (ї -> Ї)."""
