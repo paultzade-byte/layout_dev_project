@@ -194,7 +194,7 @@ def test_pause_really_closes_keyboards(tmp_path, monkeypatch):
         os.close(w)
 
 
-SOURCES = ["core/live_keys.py", "core/live_keys_win.py", "core/live_stats.py", "uiux/live_widget.py", "ukr_live.py"]
+SOURCES = ["core/live_keys.py", "core/live_keys_win.py", "core/live_stats.py", "uiux/live_widget.py", "uiux/screen_guard.py", "ukr_live.py"]
 FORBIDDEN_IMPORTS = {"socket", "ssl", "http", "urllib", "requests", "asyncio", "xmlrpc", "ftplib",
                      "smtplib", "subprocess", "multiprocessing", "dbus", "pickle", "logging", "shutil"}
 # Windows: хук стоїть у ланцюжку і може ковтати клавіші (так працюють кейлогери); створення подій;

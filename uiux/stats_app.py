@@ -322,6 +322,8 @@ def main(argv=None):
     windows_dpi_aware()
     root = tk.Tk()
     init_ui_scale(root)
+    from uiux import screen_guard
+    screen_guard.install(root)
     StatsApp(root, argv[0] if argv else None)
     root.mainloop()
 

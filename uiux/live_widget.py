@@ -328,6 +328,8 @@ def main(argv=None) -> int:
     from uiux.theme import init_ui_scale, set_window_icon
     init_ui_scale(root)
     set_window_icon(root, "ukr-live")
+    from uiux import screen_guard
+    screen_guard.install(root)       # не губитися поза екраном після зміни моніторів
     widget = LiveWidget(root)
     result = {"code": 0}
     if smoke:

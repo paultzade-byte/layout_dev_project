@@ -1,0 +1,7 @@
+# Покриття тестами (dev, не для exe): див. CLAUDE.md «Тести»
+[run]
+source = core, uiux, config, scripts
+omit = */.ignore*
+
+[report]
+skip_empty = true

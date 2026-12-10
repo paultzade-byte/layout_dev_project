@@ -170,10 +170,17 @@ python ukr_layout.py          # GUI через точку входу exe (--smok
 systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 .venv/bin/python -m PyInstaller \
   --noconfirm --distpath dist --workpath build packaging/ukr_layout.spec
 ```
-Тести (`tests/`, разом ~2,7 хв, 294 тести; GUI-тест потребує дисплея):
+Тести (`tests/`, разом ~4 хв, 501 тест; GUI-тест потребує дисплея):
 ```bash
 systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 \
   xvfb-run -a env OPENBLAS_NUM_THREADS=1 .venv/bin/python -m pytest -q -p no:cacheprovider
+```
+
+Покриття (dev, `coverage` лише в .venv, не в requirements.txt; налаштування — `.coveragerc`; ~10 хв):
+```bash
+systemd-run --user --scope -q -p CPUQuota=75% -p MemoryMax=2G nice -n 10 \
+  xvfb-run -a env OPENBLAS_NUM_THREADS=1 .venv/bin/python -m coverage run -m pytest -q -p no:cacheprovider
+.venv/bin/python -m coverage report --sort=miss      # 2026-12-09: 76% загалом (скрипти й numba-ядра — 0–30%)
 ```
 
 ## Правила роботи
