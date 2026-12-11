@@ -166,3 +166,22 @@ def test_fit_chars_keeps_own_positions():
     for key in layout.keys:
         if key.layer == 0 and key.hand.value == "right" and not key.is_frozen:
             assert key.char == src[key.position_id]
+
+
+def test_example_profiles_are_valid_and_check_script_runs():
+    from pathlib import Path
+    from config.main_config import CONFIG_DIR
+    from core.personal import load_profile
+    from scripts import personal_check
+    for path in sorted((CONFIG_DIR / "profiles").glob("*.json")):
+        load_profile(path)
+    report = personal_check.main([str(CONFIG_DIR / "profiles" / "example_student.json"),
+                                  "--geometry", "corne_42",
+                                  "--layout", str(CONFIG_DIR / "layout_standard_B.json"),     # чужа — не береться
+                                  "--layout", str(CONFIG_DIR / "layout_paul_2026-11-20_1432.json")])
+    rows = report["corne_42"]["layouts"]
+    assert [r["layout"] for r in rows] == ["стартова режиму", "layout_paul_2026-11-20_1432"]
+    assert ("same_finger.vertical", 2.7, 3.1) in report["corne_42"]["changes"]
+    assert sorted(r["personal_place"] for r in rows) == [1, 2]
+    assert personal_check.file_geometry([{"position_id": 0}]) is None
+    assert Path(CONFIG_DIR / "profiles").is_dir()

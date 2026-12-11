@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "приклад: вихід «Учня» (вигадані числа)",
+  "hand": {
+    "fingers": {"left.pinky": {"cost": 1.2}, "right.pinky": {"cost": 1.2}},
+    "blocked_positions": {"corne_42": []}
+  },
+  "weights": {
+    "all": {"same_finger.vertical": 3.1, "row_shape.ring_over_middle": 1.4},
+    "corne_42": {"layers.switch": 0.6}
+  },
+  "meta": {
+    "source": "приклад формату, числа вигадані",
+    "created": "2026-12-11",
+    "student_version": 0,
+    "devices": {"corne_42": "Corne (USB/BT)"},
+    "learned": {"same_finger.vertical": {"n_pairs": 0, "ci95": [0, 0], "from": "calib"}}
+  }
+}
