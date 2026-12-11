@@ -40,6 +40,7 @@ def build_key_from_position(position: Dict[str, Any]) -> Key:
         hand=hand,
         finger=finger,
         base_cost=float(position.get("base_cost", 1.0)),
+        layer=int(position.get("layer", 0)),
         char=char,
         is_frozen=position.get("role") == "mod" or not char,
     )
