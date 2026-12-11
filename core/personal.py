@@ -230,6 +230,9 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
     for layer in range(1, layers):
         for slot in slots:
             virtual = dict(slot, id=layer * LAYER_ID_STEP + slot["id"], layer=layer, default="")
+            # фізичної клавіші (export / перекладач тренажера) і риски F/J у копії шару нема
+            virtual.pop("key", None)
+            virtual.pop("homing", None)
             positions.append(virtual)
 
     derived = {k: v for k, v in geometry.items() if k not in ("positions", "start_layout")}

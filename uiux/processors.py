@@ -1,4 +1,6 @@
 import json
+
+from core.personal import is_filler
 import threading
 from typing import Callable, Optional
 from core.mutator import LayoutOptimizerSA
@@ -89,7 +91,11 @@ class OptimizationProcessor:
         пишеться полем "altgr" у записі клавіші з цією літерою. Старі версії поле ігнорують."""
         data = []
         for key in layout.keys:
-            entry = {"position_id": key.position_id, "char": key.char, "is_frozen": key.is_frozen}
+            # заповнювач порожнього місця на шарі (core/personal.py) — у файл не пишеться
+            char = "" if is_filler(key.char) else key.char
+            entry = {"position_id": key.position_id, "char": char, "is_frozen": key.is_frozen}
+            if key.layer:
+                entry["layer"] = key.layer
             if altgr and altgr.get(key.char):
                 entry["altgr"] = altgr[key.char]
             data.append(entry)

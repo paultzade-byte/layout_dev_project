@@ -61,6 +61,14 @@ MODES = (("words", "Слова", "Слова з цитат українсько�
                                 "(запам'ятовується). «Великі» й «Розділові» — як у «Класиці». "
                                 "Клацни ще раз, коли вже вибрано, — інший файл."))
 TEXT_MODES = ("quotes", "own")     # усі літери, рівень не діє, діють «Великі» / «Розділові»
+# «Руки» з оптимізатора: яка рука вимкнена -> підпис у заголовку
+HAND_TITLES = {"left": "лише права рука", "right": "лише ліва рука"}
+STUDENT_TIP = ("Учень — режим, що вчиться твоєї руки: ритмічні вправи з позицій клавіш (не слова), "
+               "щоб звичка не заважала, і оцінка зручності 1–5. З цього — персональні ваги, "
+               "а оптимізатор підганяє розкладку під твою руку на кожній клавіатурі окремо "
+               "(і однією рукою).\nПоки що заглушка: справжній «Учень» живе окремою програмою.")
+STUDENT_STUB = ("«Учень» ще не тут: поки він окрема програма і збирає дані окремо. "
+                "Коли модель буде готова, тут з'являться калібрувальні вправи.")
 
 
 def _saved_dict(name: str, saved: dict | None = None) -> dict:
@@ -82,8 +90,9 @@ def _button(parent, text, command, small=True):
 
 class TrainerWindow:
     def __init__(self, root: tk.Misc, keys, geometry: dict, geometry_name: str, statistic: dict,
-                 hard_ngrams: list[tuple[str, float]] | None = None):
+                 hard_ngrams: list[tuple[str, float]] | None = None, hand_off: str | None = None):
         self.geometry, self.geometry_name = geometry, geometry_name
+        self.hand_off = hand_off if hand_off in HAND_TITLES else None   # «Руки» з оптимізатора
         self.chars = {k.position_id: k.char for k in keys}
         self.altgr = codec.altgr_map(self.chars, geometry)   # {літера: AltGr-символ}, і Corne (ґ)
         self.rng = random.Random()
@@ -103,7 +112,8 @@ class TrainerWindow:
         self.hard_ngrams = hard_ngrams or []
         self.fingers = trainer.key_fingers(self.chars, geometry)   # «Чергування» / «Перекати»
         self.mode = saved.get("trainer_mode", "words")
-        if self.mode not in {m for m, _, _ in MODES} or (self.mode == "ngrams" and not self.hard_ngrams):
+        if (self.mode not in {m for m, _, _ in MODES} or (self.mode == "ngrams" and not self.hard_ngrams)
+                or (self.mode == "alternation" and self.hand_off)):
             self.mode = "words"
         self.auto_level = saved.get("trainer_auto_level", True)
         words = saved.get("trainer_words")       # «Слова»: скільки слів у рядку (кнопка «10 сл.»)
@@ -139,7 +149,7 @@ class TrainerWindow:
 
         self.win = tk.Toplevel(root)
         self.win.withdraw()                   # показати вже зібраним і на місці — без стрибка
-        self.win.title("Тренування")
+        self.win.title("Тренування" + (f" — {HAND_TITLES[self.hand_off]}" if self.hand_off else ""))
         self.win.configure(bg=BG)
         self.win.resizable(False, False)
         self.win.transient(root)
@@ -168,8 +178,15 @@ class TrainerWindow:
             b.pack(side="left", padx=(0, px(6)))
             if mode == "ngrams" and not self.hard_ngrams:
                 b.config(state="disabled")
+            if mode == "alternation" and self.hand_off:   # одна рука — чергувати нічим
+                b.config(state="disabled")
+                tip += "\n(Вимкнено: в оптимізаторі обрано одну руку.)"
             tooltip.add(b, tip)
             self.mode_buttons[mode] = b
+        # «Учень» — поки заглушка (справжній — окрема програма, docs/PLAN_personal.md)
+        self.button_student = _button(top, "Учень", self._on_student)
+        self.button_student.pack(side="left", padx=(0, px(6)))
+        tooltip.add(self.button_student, STUDENT_TIP)
         quote_search.search_button(top, lambda: quote_search.open_search(self)).pack(side="left", padx=(px(6), 0))
 
         # ⓘ — найправіша, як в оптимізаторі: тренажер — частина оптимізатора
@@ -616,6 +633,9 @@ class TrainerWindow:
             return False
         settings.save(trainer_own_file=self.own_file)
         return True
+
+    def _on_student(self):
+        self.toasts.show(STUDENT_STUB)
 
     def _set_mode(self, mode):
         if mode == "own" and (self.mode == "own" or not self.own_chunks) and not self._choose_own():
