@@ -33,6 +33,14 @@
   `bigram_events(p1, p2)` / `position_events(p)` — розклад штрафу на ваги moves (персональне
   калібрування під руку); повторює класифікацію `_bigram_terms`: міняєш одну — міняй другу
   (тест `tests/test_bigram_events.py` звіряє з таблицями на всіх P² парах).
+- `core/personal.py` — персональний профіль (рука + ваги «Учня» по клавіатурах, формат —
+  `docs/PERSONAL_FORMAT.md`, план — `docs/PLAN_personal.md`): похідна геометрія (вимкнена рука,
+  палець-замінник, заблоковані клавіші, **шари** — віртуальні позиції `шар*1000+id`, `Key.layer`;
+  скорер: moves `layers.press_mult/switch`, `layer_penalty`), `fit_chars` (заповнювачі з PUA для
+  порожніх місць шару — `is_filler`, у файл не пишуться). GUI «Руки ▾» (settings `hand_off`, start_files
+  `режим:рука`), тренажер `hand_off` + заглушка «Учень». `scripts/calib_patterns.py` — калібрувальний
+  набір для «Учня» (`core/calibration.py`), `scripts/personal_check.py` — профіль: ваги було→стало +
+  рейтинг розкладок. CLI: `main.py --hand left|right --profile P.json`.
 - `core/mutator.py` — `LayoutOptimizerSA`: simulated annealing із сумішшю
   мутацій (`mutation_mix`: 85% swap / 15% 3-цикл; `null` — стара драбина
   swap → 3-цикл → подвійний swap) + рестарт з best/reheat + фінальне
