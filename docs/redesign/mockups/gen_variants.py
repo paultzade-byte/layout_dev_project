@@ -22,10 +22,10 @@ GROUPS = [("open", ["Відкрити…"]), ("save", ["Зберегти", "Зб
 
 KEYS_JS = r"""
 const LEFT = [[null,['ш','P',0.6],['б','R',1.5],['у','M',3.5],['д','I',3.4],['ї','I',0.8]],
- [['ж','P',0.7],['с','P',4.3],['н','R',7.2],['о','M',9.4],['к','I',3.8,1],['т','I',4.6,0,'ґ']],
+ [['ж','P',0.7],['с','P',4.3],['н','R',7.2],['о','M',9.4,0,'',1],['к','I',3.8,1],['т','I',4.6,0,'ґ']],
  [['ʼ','P',0.3],['й','P',1.1],['п','R',3.0],['ь','M',1.6],['ч','I',1.1],['ц','I',0.9]]];
 const RIGHT = [[['ю','I',0.7],['г','I',1.7],['л','M',3.3],['я','R',2.1],['х','P',0.9],null],
- [['и','I',5.4],['і','I',5.7,1],['р','M',5.2],['а','R',8.2],['в','P',5.4],['щ','P',0.4]],
+ [['и','I',5.4],['і','I',5.7,1],['р','M',5.2],['а','R',8.2,0,'',1],['в','P',5.4],['щ','P',0.4]],
  [['є','I',0.5],['з','I',2.2],['м','M',2.8],['е','R',4.5],[',','P',3.0],['ф','P',0.3]]];
 """
 
@@ -36,7 +36,7 @@ class Component extends DCLogic {
     const out = [];
     rows.forEach((row) => row.forEach((k) => {
       if (!k) { out.push({ ch: '', pct: '', alt: '', home: false, style: this.keyStyle(null, 0, true) }); return; }
-      out.push({ ch: k[0], pct: k[2].toFixed(1), alt: k[4] || '', home: !!k[3], style: this.keyStyle(k[1], k[2], false) });
+      out.push({ ch: k[0], pct: k[2].toFixed(1), alt: k[4] || '', home: !!k[3], style: this.keyStyle(k[1], k[2], false) + (k[5] ? '; outline: 2px solid @@FROZEN@@; outline-offset: 2px' : '') });
     }));
     return out;
   }
@@ -87,7 +87,7 @@ def page(v):
 </div>""" for kid, title, lo, hi, val in KNOBS)
     btn = lambda g, label, extra="": f"""<button type="button" style="{p['button'](g, label)}{extra}">{label}</button>"""
     buttons = (f"""<div style="display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px">
-<div style="display: flex; gap: 6px; justify-content: flex-start">{btn('run', 'Start')}{btn('run', 'Reheat')}</div>
+<div style="display: flex; gap: 6px; justify-content: flex-start">{btn('run', 'Start')}</div>
 <div style="display: flex">{btn('train', 'Тренування', '; padding: 0 30px; font-size: 15px')}</div>
 <div style="display: flex; gap: 6px; justify-content: flex-end">{btn('keyboard', 'На клаву')}{btn('keyboard', 'З клави')}</div>
 </div>""")
@@ -115,42 +115,41 @@ button{{font:inherit;cursor:pointer;min-height:44px}}
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
 {p['brand']}
 <div role="group" aria-label="Клавіатура" style="display: flex; gap: 4px; {p['modebar_css']}">{modes}</div>
+<button type="button" title="Є заморожені клавіші — зняти заморозку з усіх" style="{p['mode'](False)}; min-height: 36px; font-size: 13px">Кинути локер</button>
 <button type="button" aria-label="Файли" title="Файли: відкрити, зберегти, скрін, експорт" style="{p['info_css']}">{FILES_SVG}</button>
 <button type="button" aria-label="Налаштування" title="Налаштування: скін, іконки" style="{p['info_css']}">{GEAR_SVG}</button>
 <button type="button" aria-label="Про програму" style="{p['info_css']}"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"></circle><path d="M10 9v5M10 6.2v.1"></path></svg></button>
 </div>
-<div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: stretch">
-<div style="flex: 999 1 640px; min-width: 0; {p['board_css']}; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+<div style="min-width: 300px">{p['score']}</div>
+<div style="flex: 1"></div>
+<div role="group" aria-label="Теплова мапа" style="display: flex; gap: 4px; {p['modebar_css']}"><button type="button" aria-pressed="true" style="{p['mode'](True)}; min-height: 36px; font-size: 13px">Частота</button><button type="button" aria-pressed="false" style="{p['mode'](False)}; min-height: 36px; font-size: 13px">Незручність</button></div>
+</div>
+<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+<button type="button" aria-pressed="true" style="{p['mode'](True)}; min-height: 36px; font-size: 13px">Редактор</button>
+<button type="button" aria-haspopup="menu" style="{p['mode'](False)}; min-height: 36px; font-size: 13px">Шари ▾</button>
+<span style="font-size: 12px; {p['dim_css']}; margin-left: 8px">11 шарів клавіатури (GRAPH, CYR … BT) — у меню; «⟳ з клави» і «↺ скинути шар» з'являються на вкладці шару</span>
+</div>
+<div style="{p['board_css']}; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap">
 <span style="{p['label_css']}">Corne 42 · розкладка автора, 2026-12-05</span>
-<span style="font-family: {mono}; font-size: 12px; {p['dim_css']}">цифри на клавішах — частка літери, %</span>
+<span style="font-family: {mono}; font-size: 12px; {p['dim_css']}">«Частота»: частка літери, % · рамка — заморожена клавіша (ПКМ)</span>
 </div>
 <div style="display: flex; justify-content: center; gap: {p['split']}px; flex-wrap: wrap">
 {half('left', 'thumbsL', 'flex-end')}
 {half('right', 'thumbsR', 'flex-start')}
 </div>
 </div>
-<div style="flex: 1 1 300px; min-width: 280px; display: flex; flex-direction: column; gap: 18px; {p['side_css']}">
-{p['score']}
-<div style="display: flex; flex-direction: column">
-<span style="{p['label_css']}; margin-bottom: 4px">Метрики</span>
-{metrics}
-</div>
-<div style="display: flex; flex-direction: column; gap: 8px">
-<span style="{p['label_css']}">Навантаження пальців, %</span>
-{loads}
-</div>
-</div>
-</div>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px 28px; {p['knobs_css']}">
-{knobs}
+<div style="display: flex; align-items: center; gap: 10px">
+<button type="button" aria-expanded="false" style="{p['mode'](False)}; min-height: 36px; font-size: 13px">Детальніше ▸</button>
+<span style="font-size: 12px; {p['dim_css']}">пресети, 4 повзунки з метриками — див. «Компоненти»</span>
 </div>
 {buttons}
 <div style="font-family: {mono}; font-size: 12px; {p['status_css']}">{p['status']}</div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{{"accent":{{"editor":"color","default":"{p['accent']}","options":["{p['accent']}","#2D5BFF","#E0662F"]}},"$preview":{{"width":1280,"height":{p['h']}}}}}'>
-{RENDER_JS.replace('@@KEYSTYLE@@', p['keystyle_js']).replace('@@KEYS@@', KEYS_JS).replace('@@ACCENT@@', p['accent'])}
+{RENDER_JS.replace('@@KEYSTYLE@@', p['keystyle_js']).replace('@@KEYS@@', KEYS_JS).replace('@@ACCENT@@', p['accent']).replace('@@FROZEN@@', p.get('frozen', '#C27C1E'))}
 </script>
 </body>
 </html>
@@ -190,7 +189,7 @@ STATUS = "Готово. Штраф 172.20 — на 20.2% менше за ста�
 # ---------- V1 Папір ----------
 F1 = {"P": "#7B5EA7", "R": "#2E8C9E", "M": "#C27C1E", "I": "#4C8A3A", "T": "#8A8780"}
 V1 = dict(
-    id="V1-Papir", title="Варіант 1 — Папір", accent="#0E7C78", h=900,
+    id="V1-Papir", frozen="#9A5B00", title="Варіант 1 — Папір", accent="#0E7C78", h=960,
     fonts="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap",
     font="'Golos Text', system-ui, sans-serif", mono="'JetBrains Mono', ui-monospace, monospace",
     root_css="background-color: #F1EEE7; background-image: radial-gradient(rgba(27,28,30,0.05) 1px, transparent 1px); background-size: 4px 4px; color: #1B1C1E",
@@ -222,7 +221,7 @@ V1 = dict(
 # ---------- V2 Прилад ----------
 F2 = {"P": "#B39DDB", "R": "#5FC9D3", "M": "#F2B866", "I": "#8FD18A", "T": "#6E6C68"}
 V2 = dict(
-    id="V2-Prylad", title="Варіант 2 — Прилад", accent="#5FD3C9", h=900,
+    id="V2-Prylad", frozen="#F2B866", title="Варіант 2 — Прилад", accent="#5FD3C9", h=960,
     fonts="https://fonts.googleapis.com/css2?family=Geologica:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap",
     font="'Geologica', system-ui, sans-serif", mono="'JetBrains Mono', ui-monospace, monospace",
     root_css="background: #141516; color: #ECEAE4",
@@ -254,7 +253,7 @@ V2 = dict(
 F3 = {"P": "#D9D2EC", "R": "#CFE6EA", "M": "#F3E2C4", "I": "#D5EACD", "T": "#DADCE0"}
 F3BAR = {"P": "#6B4FA0", "R": "#1F7A8C", "M": "#A8661A", "I": "#3D7A2E"}
 V3 = dict(
-    id="V3-Redaktsiia", title="Варіант 3 — Редакція", accent="#2D5BFF", h=920,
+    id="V3-Redaktsiia", frozen="#8A4B00", title="Варіант 3 — Редакція", accent="#2D5BFF", h=960,
     fonts="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap",
     font="'Inter Tight', system-ui, sans-serif", mono="'JetBrains Mono', ui-monospace, monospace",
     root_css="background: #ECEDEF; color: #0F1012",
@@ -286,7 +285,7 @@ V3 = dict(
 # ---------- V4 Ризограф ----------
 F4 = {"P": "#FF5A8A", "R": "#00A39A", "M": "#FF5A8A", "I": "#00A39A", "T": "#C9C2B2"}
 V4 = dict(
-    id="V4-Ryzohraf", title="Варіант 4 — Ризограф", accent="#00857D", h=920,
+    id="V4-Ryzohraf", frozen="#9A5B00", title="Варіант 4 — Ризограф", accent="#00857D", h=960,
     fonts="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap",
     font="'Golos Text', system-ui, sans-serif", mono="'JetBrains Mono', ui-monospace, monospace",
     root_css="background-color: #F4EFE3; background-image: radial-gradient(rgba(0,133,125,0.09) 1.2px, transparent 1.3px); background-size: 6px 6px; color: #17233A",
@@ -319,7 +318,7 @@ V4 = dict(
 F5 = {"P": "#E4DDF0", "R": "#D8ECEE", "M": "#F4E7CF", "I": "#DDEED7", "T": "#DCD8D0"}
 F5BAR = {"P": "#7457A6", "R": "#257F8F", "M": "#A86B16", "I": "#3E7D31"}
 V5 = dict(
-    id="V5-Reliief", title="Варіант 5 — Рельєф", accent="#1F8C85", h=920,
+    id="V5-Reliief", frozen="#8A4B00", title="Варіант 5 — Рельєф", accent="#1F8C85", h=960,
     fonts="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap",
     font="'Manrope', system-ui, sans-serif", mono="'JetBrains Mono', ui-monospace, monospace",
     root_css="background: #E7E4DE; color: #23211E",

@@ -117,8 +117,13 @@ def page(name):
 
     sep = f'<div role="separator" style="height: 1px; background: {st["sep"]}; margin: 6px 0"></div>'
     file_menu = (f'<div role="menu" aria-label="Файли" style="width: 250px; padding: 6px 0; display: flex; flex-direction: column; color: {text}; {st["pop"]}">'
-                 + item("Відкрити…", hover=True) + item("Зберегти") + item("Зберегти як…") + sep + item("Скрін")
+                 + item("Відкрити…", "Ctrl+O", hover=True) + item("Зберегти", "Ctrl+S") + item("Зберегти як…", "Ctrl+Shift+S") + sep
+                 + f'<span style="padding: 2px 14px 4px 34px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: {dim}">ПОЧАТИ З…</span>'
+                 + item("↺ ЙЦУКЕН", "лише «Звичайна»", disabled=True) + item("↺ За замовчуванням") + sep + item("Скрін")
                  + item("Експорт…", "лише «Звичайна»", disabled=True) + '</div>')
+    layers = ["GRAPH", "CYR", "GRAPH_ALT", "CYR_S", "DIGITS", "SYMBOL", "FN", "FN_C", "KAOMOJI", "BT"]
+    layer_menu = (f'<div role="menu" aria-label="Шари" style="width: 220px; padding: 6px 0; display: flex; flex-direction: column; color: {text}; {st["pop"]}">'
+                  + "".join(item(l, hover=(l == "CYR")) for l in layers) + '</div>')
     preset_menu = (f'<div role="menu" aria-label="Пресети" style="width: 250px; padding: 6px 0; display: flex; flex-direction: column; color: {text}; {st["pop"]}">'
                    + item("Рекомендовано", check=True) + item("Бережу мізинці", hover=True) + item("Більше перекатів") + sep
                    + item("Мій для Corne") + sep + item("Зберегти пресет…") + item("Видалити пресет", sub=True) + '</div>')
@@ -141,6 +146,12 @@ def page(name):
 <fieldset style="border: 0; margin: 0; padding: 0"><legend style="{lbl}; padding: 0; margin-bottom: 10px">ВИГЛЯД</legend>
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">{"".join(opts)}</div></fieldset>
 <label style="display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600"><input type="checkbox" style="accent-color: {a}; width: 18px; height: 18px; margin: 0">Іконки програм у стилі скіна</label>
+<fieldset style="border: 0; margin: 0; padding: 14px 0 0; border-top: 1px solid {st["sep"]}; display: flex; flex-direction: column; gap: 8px"><legend style="{lbl}; padding: 0; margin-bottom: 8px">ОБЧИСЛЕННЯ</legend>
+<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap"><span style="font-size: 14px; margin-right: 6px">Частка процесора для пошуку</span>{"".join(f'<button type="button" aria-pressed="{str(c == 25).lower()}" style="{small}; min-height: 36px; {st["btn_on"] if c == 25 else st["btn"]}">{c}%</button>' for c in (25, 50, 75, 100))}</div>
+</fieldset>
+<fieldset style="border: 0; margin: 0; padding: 14px 0 0; border-top: 1px solid {st["sep"]}; display: flex; flex-direction: column; gap: 8px"><legend style="{lbl}; padding: 0; margin-bottom: 8px">СТАТИСТИКА ТЕКСТІВ</legend>
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><button type="button" aria-haspopup="menu" style="{small}; min-height: 36px; {st["btn"]}">Вбудована — UberText, українська ▾</button><span style="font-size: 12px; color: {dim}">або файл зі «Статистики текстів»</span></div>
+</fieldset>
 <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid {st["sep"]}">
 <span style="font-size: 13px; color: {dim}">Скін застосується після перезапуску.</span>
 <button type="button" style="{small}; {st["primary"]}">Перезапустити зараз</button></div>
@@ -151,8 +162,7 @@ def page(name):
         reset = f'<button type="button" style="{small}; {st["btn"]}; margin-left: auto">Скинути до рекомендованих</button>' if open_ else ""
         return (f'<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">'
                 f'<button type="button" aria-expanded="{"true" if open_ else "false"}" style="{small}; {st["btn_on"] if open_ else st["btn"]}">Детальніше {arrow}</button>'
-                f'<button type="button" style="{small}; {st["btn"]}">CPU: 25% ▾</button>'
-                f'<button type="button" style="{small}; {st["btn"]}">Статистика: вбудована ▾</button>{reset}</div>')
+                f'{reset}</div>')
 
     rows = "".join(f'''<div style="display: grid; grid-template-columns: minmax(200px, 1.3fr) 120px minmax(160px, 2fr) 140px; align-items: center; gap: 4px 12px; padding: 8px 0; border-top: 1px solid {st["sep"]}">
 <div style="display: flex; flex-direction: column; gap: 2px"><label for="{name}-k{i}" style="font-size: 14px; font-weight: 600">{t}</label><span style="font-family: {mono}; font-size: 12px; color: {dim}">{m}</span></div>
@@ -169,7 +179,7 @@ def page(name):
 {rows}
 </div>'''
 
-    h = 1500
+    h = 1700
     body = f'''<!doctype html>
 <html lang="uk">
 <head>
@@ -199,7 +209,12 @@ button:disabled{{cursor:default}}
 <span style="{lbl}">МЕНЮ «ФАЙЛИ» · ВЕРХНІЙ РЯД, ПРАВОРУЧ</span>
 <div style="display: flex; gap: 6px">{ibtn(FILES_SVG, "Файли", on=True)}{ibtn(GEAR_SVG, "Налаштування")}{ibtn(INFO_SVG, "Про програму")}</div>
 {file_menu}
-<span style="font-size: 12px; color: {dim}; max-width: 250px; line-height: 1.4">Відкривається під кнопкою, лівим краєм до неї. Стан пунктів — як у колишніх кнопок; «Експорт…» є лише в «Звичайній».</span>
+<span style="font-size: 12px; color: {dim}; max-width: 250px; line-height: 1.4">Відкривається під кнопкою, лівим краєм до неї. Стан пунктів — як у колишніх кнопок. ↺ ЙЦУКЕН і «Експорт…» активні лише в «Звичайній». ↺ — замість двох кнопок над дошкою.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="{lbl}">«ШАРИ ▾» · ЛИШЕ CORNE</span>
+<div style="display: flex; gap: 6px"><button type="button" style="{small}; {st["btn"]}">Редактор</button><button type="button" aria-expanded="true" style="{small}; {st["btn_on"]}">Шари ▾</button></div>
+{layer_menu}
 </div>
 <div style="display: flex; flex-direction: column; gap: 10px">
 <span style="{lbl}">ВІКНО «НАЛАШТУВАННЯ» · ШЕСТЕРНЯ</span>
