@@ -1864,11 +1864,24 @@ class LayoutBuilderApp():
         """Перезапуск з «Налаштувань»: не під час пошуку й перерахунку ваг."""
         return not self.processor.is_running and not self._weights_busy
 
+    def _unsaved_changes(self) -> bool:
+        """Чи відрізняється дошка від того, з чим режим стартує наступного разу (тобто чи загубить
+        щось перезапуск): літери, заморожені клавіші й AltGr-символи — усе, що пише «Зберегти»."""
+        start, path = self._session_start_layout(self.geometry_name)
+        if not self._board_is(start):
+            return True
+        frozen = {k.position_id: bool(k.is_frozen) for k in start.keys}
+        if any(frozen.get(k.position_id) != bool(k.is_frozen) for k in self.layout.keys):
+            return True
+        altgr = self._file_altgr(path, start)
+        if altgr is None:      # файл без AltGr (чи вбудована) — стартує з типових geometry.json
+            altgr = geometry_config(self.geometry_name).get("altgr") or {}
+        return dict(self.geometry.get("altgr") or {}) != dict(altgr)
+
     def _before_restart(self) -> bool:
         """Перед перезапуском: якщо на дошці не те, з чого режим стартує, — спитати, чи зберегти
         (як ↺ ЙЦУКЕН). Решта (режим, повзунки, CPU, статистика) і так уже в settings.json."""
-        start, _ = self._session_start_layout(self.geometry_name)
-        if self._board_is(start):
+        if not self._unsaved_changes():
             return True
         answer = messagebox.askyesnocancel(
             "Перезапуск", "Розкладка на дошці не збережена.\n\nЗберегти її перед перезапуском?",

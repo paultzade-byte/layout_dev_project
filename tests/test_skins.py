@@ -364,3 +364,44 @@ def test_shortcut_request_runs_in_background_latest_wins(monkeypatch):
     assert not t.is_alive()
     assert done == [("paper", True, False), ("relief", False, False)]   # riso замінено свіжішим
     assert si._worker is None and si._pending is None
+
+
+@needs_display
+def test_before_restart_sees_altgr_and_frozen(monkeypatch, tmp_path):
+    """Перезапуск питає «Зберегти?», якщо змінено лише AltGr (перетягнули ґ) чи заморожено клавішу."""
+    from config import settings
+    from uiux import app as A
+    old_start = settings.load().get("start_files")
+    settings.save(start_files={})
+    asked = []
+    answer = {"v": None}
+    monkeypatch.setattr(A.messagebox, "askyesnocancel", lambda *a, **k: asked.append(a) or answer["v"])
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.MOVES_CONFIG, geometry_name="generic_105_alpha")
+        root.update()
+        assert not ui._unsaved_changes() and ui._before_restart() and not asked
+        # лише AltGr: символ на іншу літеру
+        altgr = ui.geometry["altgr"]
+        src = next(iter(altgr))
+        dst = next(k.char for k in ui.layout.keys if len(k.char) == 1 and k.char.isalpha() and k.char not in altgr)
+        ui._altgr_move(src, dst)
+        assert ui._unsaved_changes()
+        assert ui._before_restart() is False and len(asked) == 1        # «Скасувати» — не перезапускати
+        answer["v"] = False
+        assert ui._before_restart() is True                              # «Ні» — перезапуск без збереження
+        ui._altgr_move(dst, src)
+        assert not ui._unsaved_changes()
+        # лише заморожена клавіша
+        key = next(k for k in ui.layout.keys if not k.is_frozen)
+        key.is_frozen = True
+        assert ui._unsaved_changes()
+        # збережено — питати нема чого (наступний старт — з цього файлу)
+        assert ui._save_to(tmp_path / "saved.json")
+        assert not ui._unsaved_changes()
+        ui._altgr_move(src, dst)
+        assert ui._unsaved_changes()
+        assert ui._save_to(tmp_path / "saved.json") and not ui._unsaved_changes()
+    finally:
+        root.destroy()
+        settings.save(start_files=old_start or {})
