@@ -130,12 +130,21 @@ def load_moves_config(path: str | Path) -> Dict[str, Any]:
     return validate_moves_config(config)
 
 
+# Необов'язкові секції: перевіряються, лише якщо є у файлі (старі пресети без них працюють).
+# layers — потрібна лише розкладкам з шарами (Key.layer > 0, core/hand_profile.py).
+_OPTIONAL_MOVES_SCHEMA = {
+    "layers": ("press_mult", "switch"),
+}
+
+
 def validate_moves_config(config: Any) -> Dict[str, Any]:
     """Reject incomplete or non-numeric policies before scoring starts."""
     if not isinstance(config, dict) or config.get("version") != 1:
         raise ValueError("moves config must be a mapping with version: 1")
 
     _validate_section(config, _REQUIRED_MOVES_SCHEMA, "")
+    optional = {name: spec for name, spec in _OPTIONAL_MOVES_SCHEMA.items() if name in config}
+    _validate_section(config, optional, "")
     return config
 
 
@@ -234,7 +243,13 @@ class MovementScoringEngine:
             hand=np.array([key.hand.value == "right" for key in layout_keys], dtype=np.int8),  # 0 = ліва, 1 = права
             finger=np.array([key.finger.value for key in layout_keys], dtype=np.int64),
             base_cost=np.array([key.base_cost for key in layout_keys], dtype=np.float64),
+            layer=np.array([key.layer for key in layout_keys], dtype=np.int64),
         )
+        # Шари (однією рукою / без пальця — core/hand_profile.py): та сама фізична клавіша
+        # з утриманою клавішею шару. Без шарів — жодних нових полів і внесків.
+        self._layered = bool((self._pos.layer > 0).any())
+        if self._layered and "layers" not in self.moves:
+            raise ValueError("layout has layer keys, but moves config has no 'layers' section")
 
         # Per-char geometry arrays. These DO depend on current positions,
         # so they get refreshed by update_layout() — cheaply (O(n) here).
@@ -597,6 +612,7 @@ class MovementScoringEngine:
             metrics.skipgram_same_finger_penalty, metrics.skipgram_same_hand_penalty,
             metrics.finger_alternation_penalty, metrics.roll_row_penalty,
             metrics.row_shape_penalty, metrics.stretch_penalty, metrics.closeness_penalty,
+            metrics.layer_penalty,
         ))
         return metrics
 
@@ -812,7 +828,10 @@ class MovementScoringEngine:
             default=row_cfg["other"],
         )
         finger_weight = self._finger_mult_by_value[g.finger]
-        return g.base_cost * row_weight * column_weight * finger_weight * hand_weight
+        effort = g.base_cost * row_weight * column_weight * finger_weight * hand_weight
+        if self._layered:   # клавіша на шарі: великий палець тримає шар — множник, як решта
+            effort = effort * np.where(g.layer > 0, self.moves["layers"]["press_mult"], 1.0)
+        return effort
 
     def _scissor_weight(self, g, idx1, idx2) -> np.ndarray:
         """Штраф "ножиць" за одиницю частоти для пари натискань (0 — форма
@@ -952,7 +971,7 @@ class MovementScoringEngine:
         alt_weight = np.where(stretch_mask & (alt_weight < 0), 0.0, alt_weight)
         stretch = np.where(stretch_mask, extra_cols * self.moves["stretch"]["per_column"], 0.0)
 
-        return {
+        terms = {
             "row_shape_penalty": weight * scissor * hand_mult,
             "stretch_penalty": weight * stretch * hand_mult,
             "double_tap_penalty": np.where(same_key_mask, weight * finger_mult * sf_cfg["same_key"], 0.0),
@@ -962,6 +981,12 @@ class MovementScoringEngine:
                 alt_mask, weight * alt_weight * hand_mult, 0.0
             ),
         }
+        if self._layered:
+            # перемикання шару між літерами (натиснути / відпустити клавішу шару) —
+            # незалежно від рук і пальців; дві літери на тому самому шарі — без штрафу
+            terms["layer_penalty"] = np.where(
+                g.layer[idx1] != g.layer[idx2], weight * self.moves["layers"]["switch"], 0.0)
+        return terms
 
     # -----------------------------------------------------------
     # Розклад штрафу на події ваг (персональне калібрування ваг під руку)
@@ -1003,6 +1028,8 @@ class MovementScoringEngine:
             f"base_effort.finger_multiplier.{self._get_finger_name(finger)}",
             "hand.left_mult" if hand == 0 else "hand.right_mult",
         )
+        if g.layer[p] > 0:
+            paths = paths + ("layers.press_mult",)
         factors = {path: self.moves_value(path) for path in paths}
         effort = float(g.base_cost[p])
         for value in factors.values():
@@ -1017,15 +1044,18 @@ class MovementScoringEngine:
         множників (factors: сила пальця, рука, відстань, curl) за поточних ваг.
         Σ внесків по field == self._position_tables["bigrams"][field][p1*P + p2]
         (тест на всі P² пари). Повторює класифікацію _bigram_terms — міняючи
-        одну, міняй і другу. Чергування рук -> [] (його тут не оцінюють)."""
+        одну, міняй і другу. Чергування рук -> [] (його тут не оцінюють), крім події перемикання шару."""
         g = self._pos
+        events: List[Dict[str, Any]] = []
+        if g.layer[p1] != g.layer[p2]:
+            events.append({"field": "layer_penalty", "leaf": "layers.switch", "coeff": 1.0,
+                           "factors": {}, "suppressed": False})
         if g.hand[p1] != g.hand[p2]:
-            return []
+            return events
         f1, f2 = int(g.finger[p1]), int(g.finger[p2])
         r1, r2 = int(g.row[p1]), int(g.row[p2])
         dx = abs(float(g.x[p1]) - float(g.x[p2]))
         row_diff = abs(r1 - r2)
-        events: List[Dict[str, Any]] = []
 
         def add(field, leaf, coeff, factors=None, suppressed=False):
             events.append({"field": field, "leaf": leaf, "coeff": float(coeff),

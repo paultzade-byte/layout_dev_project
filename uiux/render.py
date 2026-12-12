@@ -20,7 +20,15 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from core.models import Finger
-from uiux.theme import FINGER_COLORS, FROZEN_BG, FROZEN_FG, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM
+from uiux.theme import NOSTALGIA as _N
+
+# Картинки (кнопки «Скрін», «На клаву», CLI) — завжди в палітрі «Ностальгії», від скіна GUI не
+# залежать: однакові картинки в чаті / README незалежно від того, хто який скін вибрав.
+PANEL, SLOT, TEXT, TEXT_DIM = _N["panel"], _N["slot"], _N["text"], _N["text_dim"]
+KEY_TEXT, FROZEN_BG, FROZEN_FG = _N["key_text"], _N["frozen_bg"], _N["frozen_fg"]
+FINGER_COLORS = {Finger.PINKY: _N["fingers"]["pinky"], Finger.RING: _N["fingers"]["ring"],
+                 Finger.MIDDLE: _N["fingers"]["middle"], Finger.INDEX: _N["fingers"]["index"],
+                 Finger.THUMB: _N["fingers"]["thumb"]}
 
 GAP = 6               # відстань між клавішами (як у GUI)
 SPLIT_GAP = 400       # зсув правої половини спліта (як у GUI)
@@ -43,6 +51,9 @@ MOD_LABELS = {
 TEXT_FONTS = ("Ubuntu-B.ttf", "DejaVuSans-Bold.ttf", "segoeuib.ttf", "arialbd.ttf", "Arial Bold.ttf")
 SYMBOL_FONTS = ("DejaVuSans-Bold.ttf", "DejaVuSans.ttf", "seguisym.ttf", "Apple Symbols.ttf", "arialbd.ttf")
 SVG_FONT = "Ubuntu, 'DejaVu Sans', 'Segoe UI', Arial, sans-serif"
+
+
+LAYER_GAP = 60   # px між шарами на дошці / картинці (однією рукою)
 
 
 def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[dict, int, int, int]]:
@@ -71,10 +82,19 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tu
         if pos.get("hand") == "R":
             x += split_gap
         raw.append((pos, x, pos["row"] * pitch_y + pos.get("offset_y", 0), width))
+    # шари (персональний профіль, core/personal.py): копія половини праворуч від основної, з
+    # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша)
+    base = [(x, width) for pos, x, _, width in raw if not pos.get("layer")]
+    if len(base) < len(raw):
+        span = max(x + wd for x, wd in base) - min(x for x, _ in base) + LAYER_GAP
+        raw = [(pos, x + pos.get("layer", 0) * span, y, width) for pos, x, y, width in raw]
     min_x = min(x for _, x, _, _ in raw)
     min_y = min(y for _, _, y, _ in raw)
     return [(pos, round((x - min_x) * scale), round((y - min_y) * scale), round(width * scale))
             for pos, x, y, width in raw]
+
+
+from core.personal import is_filler  # noqa: E402
 
 
 def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -> list[dict]:
@@ -90,6 +110,8 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
     for pos, x, y, width in key_cells(geometry, geometry_name):
         key = by_position.get(pos["id"])
         char = key.char if key is not None else pos.get("default", "")
+        if is_filler(char):      # порожнє місце шару (однією рукою)
+            char = ""
         is_mod = pos.get("role") == "mod" or not char
         finger = key.finger if key is not None else None
         color, ink, note = FINGER_COLORS.get(finger, TEXT_DIM) if finger is not None else TEXT_DIM, KEY_TEXT, ""

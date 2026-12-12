@@ -36,7 +36,10 @@ def test_set_geometry_round_trip(tmp_path):
         root.destroy()
 
 
-def test_mode_toggle_hides_zmk_and_remembers(tmp_path):
+def test_mode_toggle_hides_zmk_and_remembers(tmp_path, monkeypatch):
+    # як у збірці (фічафлаги вимкнені): межа ширини вікна — для того, що бачать люди; з усіма
+    # функціями (шестерня + «Руки ▾») верхній ряд ширший — його переносить редизайн
+    monkeypatch.setenv("UKR_FEATURES", "")
     import json
     from config import settings
     from config.main_config import CONFIG_DIR, geometry_config

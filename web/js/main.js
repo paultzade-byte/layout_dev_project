@@ -4,7 +4,7 @@
 
 import {
   parseHash, parsePasted, decode, decodeStats, encode, encodeStats, statsPayload, statsRecords, keymap, layoutId, KEYS,
-  isCorne, CORNE_GRID, CORNE_THUMBS, CORNE_SPACE,
+  isCorne, CORNE_GRID, CORNE_THUMBS, CORNE_SPACE, fingerOf,
 } from "./codec.js";
 import { Translator, asIs, fit, readKey } from "./input.js";
 import * as store from "./storage.js";
@@ -18,6 +18,7 @@ import { drawChart } from "./charts.js";
 import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
 import { startLayout, ownHash } from "./start.js";
 import { fillAbout } from "./about.js";
+import { SKINS, SKINS_ENABLED, cleanSkinSettings, applySkin } from "./skins.js";
 
 const $ = (id) => document.getElementById(id);
 const MODES = ["words", "alternation", "rolls", "classic", "own"];
@@ -68,6 +69,7 @@ function loadSettings() {
     size: store.int(s.size, 3, 0, SIZES.length - 1),
     board: store.bool(s.board, true),
     words: store.oneOf(s.words, WORD_COUNTS, DEFAULT_WORDS),   // «Слова»: слів у рядку
+    ...cleanSkinSettings(s),   // skin, skinIcon — ⚙ → Вигляд (js/skins.js)
   };
 }
 const saveSettings = () => store.save("settings", S.settings);
@@ -687,11 +689,15 @@ const BOARD_ROWS = [
   KEYS.filter((k) => k.startsWith("AB")),
 ];
 const HOMING = new Set(["AC04", "AC07"]);
+// палець клавіші для скінів (css/skins.css: колір зони пальця); fingerOf: 1 мізинець … 4 вказівний
+const FINGER_NAMES = ["thumb", "pinky", "ring", "middle", "index"];
+const fingerName = (key) => FINGER_NAMES[fingerOf(key)?.[1] ?? 0] || "thumb";
 
 function boardKey(key, base, alt) {
   const el = document.createElement("div");
   el.className = "key";
   el.dataset.key = key;
+  el.dataset.finger = fingerName(key);   // SPACE і великі пальці Corne — thumb
   const main = document.createElement("span");
   main.textContent = base;
   el.appendChild(main);
@@ -749,6 +755,7 @@ function renderBoard() {
   const bar = document.createElement("div");
   bar.className = "key space";
   bar.dataset.key = "SPACE";
+  bar.dataset.finger = "thumb";
   space.appendChild(bar);
   frag.appendChild(space);
   board.replaceChildren(frag);
@@ -775,6 +782,36 @@ function renderBoardHighlight() {
   }
 }
 
+// ⚙ → Вигляд: радіокнопки скінів (порядок і назви — js/skins-data.js), зразок кольорів — css/skins.css
+function buildSkinList() {
+  $("skinBox").hidden = !SKINS_ENABLED;   // фічафлаг skins (config/features.json)
+  if (!SKINS_ENABLED) return;
+  const list = $("skinList");
+  const items = SKINS.map((sk) => {
+    const label = document.createElement("label");
+    label.className = "radio";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "skin";
+    input.value = sk.id;
+    input.addEventListener("change", () => {
+      S.settings.skin = sk.id;
+      saveSettings();
+      applySkin(document, S.settings.skin, S.settings.skinIcon);
+    });
+    const sw = document.createElement("span");
+    sw.className = "swatch";
+    sw.dataset.swatch = sk.id;
+    sw.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 4; i++) sw.appendChild(document.createElement("i"));
+    const name = document.createElement("span");
+    name.textContent = sk.title;
+    label.append(input, sw, name);
+    return label;
+  });
+  list.replaceChildren(...items);
+}
+
 function renderSettings() {
   const corne = isCorne(S.payload);
   document.querySelectorAll('input[name="input"]').forEach((r) => {
@@ -786,6 +823,8 @@ function renderSettings() {
   $("punct").checked = S.settings.punct;
   $("autoLevel").checked = S.settings.autoLevel;
   $("showBoard").checked = S.settings.board;
+  document.querySelectorAll('input[name="skin"]').forEach((r) => { r.checked = r.value === S.settings.skin; });
+  $("skinIcon").checked = S.settings.skinIcon;
   const weak = weakLetters(allStats(), null, 8);
   const sources = Object.values(S.imported);
   $("sources").textContent = sources.length
@@ -1034,6 +1073,12 @@ function bind() {
     renderBoardHighlight();
     scheduleFit();
   });
+  buildSkinList();
+  $("skinIcon").addEventListener("change", (e) => {
+    S.settings.skinIcon = e.target.checked;
+    saveSettings();
+    applySkin(document, S.settings.skin, S.settings.skinIcon);
+  });
   document.querySelectorAll('input[name="input"]').forEach((r) => r.addEventListener("change", () => {
     if (isCorne(S.payload)) { renderSettings(); return; }
     S.settings.input = r.value;
@@ -1227,6 +1272,7 @@ async function main() {
     return;
   }
   loadSettings();
+  applySkin(document, S.settings.skin, S.settings.skinIcon);
   try {
     const [def, corne, quotes, corpus] = await Promise.all([
       loadJson("./data/default_layout.json"), loadJson("./data/default_corne.json"),

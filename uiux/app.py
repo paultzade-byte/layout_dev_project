@@ -31,6 +31,8 @@ from core import heat
 from core import throttle
 from core import export
 from core.metrics import layout_metrics
+from core import personal
+from core import features
 from config.paths import layouts_dir
 from pathlib import Path
 # keeping this dead import for possible bedugging process
@@ -39,6 +41,11 @@ from pathlib import Path
 ZMK_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts" / "zmk"
 # порядок кнопок перемикача: спершу «Звичайна» (для більшості людей)
 GEOMETRIES_ORDER = ["generic_105_alpha", "corne_42", "dactyl"]
+
+
+def geometry_enabled(name: str) -> bool:
+    """Режим доступний: Dactyl — лише з фічафлагом dactyl (core/features.py), інакше «незабаром»."""
+    return name != "dactyl" or features.enabled("dactyl")
 # режим, у якому є шари клавіатури і запис по USB (ZMK Studio)
 ZMK_GEOMETRY = "corne_42"
 # штраф показується в тій самій шкалі, що й у scripts/ (x1e8)
@@ -48,8 +55,16 @@ from uiux.theme import (  # noqa: E402  (тема спільна з uiux/render.
     ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, DROP_OK, FINGER_COLORS, FONT, FROZEN_BG, FROZEN_FG,
     GROUP_COLORS, KEY_FONT, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, blend, init_ui_scale, px, set_window_icon,
     windows_dpi_aware,
-    ui_scale,
+    ui_scale, ACCENT_TEXT, BUTTON_TEXT, DROP_TEXT, FILL_TEXT, KEY_STYLE, BUTTON_STYLE, RADIUS, INK, text_on,
 )
+from uiux import keycap  # noqa: E402
+from uiux import settings_window  # noqa: E402
+from uiux.theme import SKIN, DEFAULT_SKIN  # noqa: E402
+from uiux.widgets import IconButton, emblem  # noqa: E402
+
+# нові скіни (не «Ностальгія»): емблема й назва зверху, файли — у меню-піктограмі, нижній ряд —
+# [Start][Reheat] … [Тренування] по центру … [На клаву][З клави]
+NEW_LOOK = SKIN != DEFAULT_SKIN
 
 
 def style_key(widget, border: str | None = None, finger: Finger | None = None) -> None:
@@ -57,6 +72,10 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
     border — рамка (DROP_OK / DROP_BLOCKED), finger — зона пальця, в яку
     клавіша потрапить (попередній перегляд кольору)."""
     key = widget.key
+    # cap — палець, у кольорі якого ковпачок у стилі скіна малює layout_key (uiux/keycap.py);
+    # None — клавішу заливає сам віджет (старий вигляд, теплова мапа, заморожена)
+    cap = None
+    mod = key.position_id in getattr(widget, "mod_ids", ())
     # теплова мапа (core/heat.py): {position_id: {fill, ink, text}} — спільна для всіх клавіш
     heat_map = getattr(widget, "heat_map", None)
     cell = heat_map.get(key.position_id) if heat_map is not None else None
@@ -64,13 +83,22 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
         bg, fg = cell["fill"], cell["ink"]
     elif heat_map is not None and len(key.char) == 1 and key.char.strip():
         bg, fg = SLOT, TEXT_DIM            # літера без даних — сіра
+    elif mod and KEY_STYLE != "fill":
+        # службова клавіша (role mod: пробіл, ⌫, Shift…) у нових скінах — нейтральна, без бурштину
+        # заморожених (у «Ностальгії» — як було: вона заморожена і так і виглядає)
+        bg, fg = SLOT, TEXT_DIM
     elif widget.is_frozen:
         bg, fg = FROZEN_BG, FROZEN_FG
-    else:
-        bg, fg = FINGER_COLORS.get(finger or key.finger, TEXT_DIM), KEY_TEXT
-    border = border or (FROZEN_FG if widget.is_frozen else bg)
+    elif KEY_STYLE == "fill":
+        bg, fg = FINGER_COLORS.get(finger or key.finger, TEXT_DIM), FILL_TEXT
+    else:   # ковпачок у стилі скіна; рамка підсвітки (перетягування) — колір дошки
+        bg, fg, cap = PANEL, KEY_TEXT, finger or key.finger
+    widget.cap = cap
+    border = border or (TEXT_DIM if mod and KEY_STYLE != "fill" else FROZEN_FG if widget.is_frozen else bg)
     # службові клавіші (Shft, SPA...) — підписи як на картинці (render.MOD_LABELS)
     text = getattr(widget, "labels", {}).get(key.char, key.char)
+    if personal.is_filler(text):      # порожнє місце на шарі (однією рукою) — без підпису
+        text = ""
     widget.config(bg=bg, highlightthickness=px(2), highlightbackground=border, highlightcolor=border)
     widget.itemconfig(widget.text_id, text=text, fill=fg,
                       font=(FONT, 11, "bold") if len(text) > 2 else HEAT_KEY_FONT if cell is not None else KEY_FONT)
@@ -103,15 +131,21 @@ def layout_key(widget, width: int | None = None, height: int | None = None) -> N
     widget.size = (w, h)
     edge = px(2)                                 # рамка (highlightthickness)
     widget.coords(widget.altgr_id, w - px(5), px(2))
+    cap = getattr(widget, "cap", None)
+    lift = px(keycap.BOTTOM.get(KEY_STYLE, 0)) if cap is not None else 0   # нижній борт / смужка ковпачка
     widget.coords(widget.note_id, w / 2, h - px(2))
     # з тепловою мапою — літера (дрібніша, HEAT_KEY_FONT) посередині між верхом і відсотком:
     # за справжніми розмірами шрифту, тож хвостики у, р, ф не налазять на цифри (Windows, 175%)
     note_box = widget.bbox(widget.note_id) if getattr(widget, "heat_cell", False) else None
     top = note_box[1] if note_box else h
     widget.coords(widget.text_id, w / 2, (edge + top) / 2 if note_box else h / 2)
-    bottom = h - px(render.HOMING_BOTTOM + (11 if getattr(widget, "heat_cell", False) else 0))
+    bottom = h - px(render.HOMING_BOTTOM + (11 if getattr(widget, "heat_cell", False) else 0)) - lift
     half = px(render.HOMING_W) / 2
     widget.coords(widget.homing_id, w / 2 - half, bottom - px(render.HOMING_H), w / 2 + half, bottom)
+    if cap is not None:
+        keycap.draw(widget, edge, edge, w - edge, h - edge, cap, tag="cap")
+    elif KEY_STYLE != "fill":
+        widget.delete("cap")
 
 
 # Нижній ряд кнопок на Linux: шрифт Ubuntu ширший за Segoe UI, і ряд Corne (9 кнопок)
@@ -125,11 +159,16 @@ def make_button(parent, text, command, small=False, color=None, row=False):
     color — кнопка групи: рамка і текст цього кольору, hover — його відтінок.
     row — кнопка нижнього ряду (ButtonPanel): розмір під ОС, див. ROW_FONT_SIZE."""
     size, padx = (9, 8) if small else (ROW_FONT_SIZE, ROW_PADX) if row else (11, 16)
+    if BUTTON_STYLE == "outline":   # nostalgia: рамка й текст кольору групи
+        bg, fg, hover = BUTTON, color or TEXT, blend(color, BUTTON, 0.25) if color else BUTTON_HOVER
+    elif BUTTON_STYLE == "tint" and color:   # заливка кольором групи, текст — TEXT
+        bg, fg, hover = color, TEXT, blend(TEXT, color, 0.12)
+    else:   # колір групи — мітка (смужка / лінія / тінь / борт), текст — BUTTON_TEXT
+        bg, fg, hover = BUTTON, BUTTON_TEXT, BUTTON_HOVER
     return RoundButton(
         parent, text=text, command=command, font=(FONT, size, "bold"),
-        bg=BUTTON, fg=color or TEXT, outline=color,
-        activebackground=blend(color, BUTTON, 0.25) if color else BUTTON_HOVER, disabledforeground=TEXT_DIM,
-        padx=padx, pady=3 if small else 6, radius=6 if small else 8,
+        bg=bg, fg=fg, outline=color, activebackground=hover, disabledforeground=TEXT_DIM,
+        padx=padx, pady=3 if small else 6, radius=(6 if small else 8) if BUTTON_STYLE == "outline" else RADIUS,
     )
 
 OTHER_KEYBOARD = "це розкладка для іншої клавіатури"
@@ -177,7 +216,7 @@ def layout_data_problem(data, layout) -> str | None:
     if file_ids != ids and any(file_ids == {q["id"] for q in g.get("positions", [])}
                                for g in GEOMETRIES.values()):
         return OTHER_KEYBOARD
-    letters = lambda chars: sorted(c for c in chars if len(c) == 1)
+    letters = lambda chars: sorted(c for c in chars if len(c) == 1 and not personal.is_filler(c))
     here = letters(k.char for k in layout.keys if k.position_id in file_ids)
     there = letters(d["char"] for d in data)
     if here != there:
@@ -292,8 +331,15 @@ class ButtonPanel:
          self.button_frame = tk.Frame(self.root, bg=BG)
          self.button_frame.pack(fill="x", padx=px(20), pady=(0, px(14)))
          group = lambda: tk.Frame(self.button_frame, bg=BG)
-         kb, run, train, open_, save, picture = (group() for _ in range(6))
-         self.groups = [kb, run, train, open_, save, picture]
+         if NEW_LOOK:
+             # файлові кнопки — у невидимій рамці: їх логіку (стан, підказки, тести) викликає меню
+             # «Файли» (LayoutBuilderApp.show_file_menu), у ряду їх нема
+             kb, run, train = (group() for _ in range(3))
+             open_ = save = picture = self.file_frame = group()
+             self.groups = [run, train, kb]
+         else:
+             kb, run, train, open_, save, picture = (group() for _ in range(6))
+             self.groups = [kb, run, train, open_, save, picture]
 
          # клавіатура: шари <-> розкладка на екрані (scripts/zmk/keyboard_sync.py)
          self.keyboard_frame = kb
@@ -313,6 +359,8 @@ class ButtonPanel:
          self.button_screenshot = make_button(picture, "Скрін", self.logic.on_screenshot, color=GROUP_COLORS["picture"], row=True)
          # експорт в ОС (.klc / xkb / .keylayout) — лише «Звичайна» (core/export.py)
          self.button_export = make_button(picture, "Експорт…", self.logic.on_export, color=GROUP_COLORS["picture"], row=True)
+         if NEW_LOOK:   # тренування — по центру і трохи помітніше
+             self.button_train.config(font=(FONT, ROW_FONT_SIZE + 1, "bold"), padx=ROW_PADX + 10)
          for g in self.groups:
              buttons = g.winfo_children()
              for b in buttons:
@@ -322,6 +370,8 @@ class ButtonPanel:
      def arrange(self, keyboard: bool, export: bool) -> None:
          """Групи в ряд з пружинами між ними; keyboard / export — чи видно «На клаву / З клави»
          і «Експорт…». Викликається на старті й при кожному перемиканні режиму."""
+         if NEW_LOOK:
+             return self._arrange_new(keyboard)
          if export and not self.button_export.winfo_manager():
              self.button_screenshot.pack_configure(padx=(0, px(INNER_GAP)))
              self.button_export.pack(side="left")
@@ -338,6 +388,21 @@ class ButtonPanel:
              g.grid(row=0, column=2 * i)
              if i:
                  frame.columnconfigure(2 * i - 1, weight=1, minsize=px(GROUP_GAP))
+
+     def _arrange_new(self, keyboard: bool) -> None:
+         """Нові скіни: ліворуч Start / Reheat, по центру Тренування (справді по центру: бокові
+         колонки однакової ширини), праворуч На клаву / З клави (лише Corne). Експорт — у меню «Файли»."""
+         frame = self.button_frame
+         run, train, kb = self.groups
+         frame.columnconfigure(0, weight=1, uniform="side")
+         frame.columnconfigure(1, weight=0)
+         frame.columnconfigure(2, weight=1, uniform="side")
+         run.grid(row=0, column=0, sticky="w")
+         train.grid(row=0, column=1, padx=px(GROUP_GAP))
+         if keyboard:
+             kb.grid(row=0, column=2, sticky="e")
+         else:
+             kb.grid_forget()
 
          # drop-down with a list of keyboard matrices
          # combo = ttk.Combobox(self.button_frame, values=options, state="readonly")
@@ -380,12 +445,15 @@ class LayoutBuilderApp():
         self.statistic_file = Path(statistic_file) if statistic_file else stats_files.BUILTIN
         self._last_dir = None      # остання тека діалогів (у межах сесії)
         self.current_file = None   # файл розкладки для «Зберегти» (None — ще не збережено)
-        self._mode_layouts = {}    # розкладка кожного режиму в межах сесії (перемикач не губить її)
+        self._mode_layouts = {}    # розкладка кожного (режиму, руки) в межах сесії (перемикач не губить її)
+        # «Руки» (однією рукою): None — обидві; "left" / "right" — ця рука вимкнена (core/personal.py)
+        hand_off = settings.load().get("hand_off") if features.enabled("hand_select") else None
+        self.hand_off = hand_off if hand_off in personal.HANDS else None
         self._load_geometry(geometry_name or ACTIVE, moves_config)
         start_file = None
         if layout is None:
-            layout, start_file = self._session_start_layout(self.geometry_name)
-        self.layout = layout
+            layout, start_file = self._session_start_layout(self.geometry_name, self.hand_off)
+        self.layout = self._fit_layout(layout)
         self.keys_by_position = {key.position_id: key for key in self.layout.keys}
         if start_file:
             self._set_current_file(start_file)   # «Зберегти» далі пише в той самий файл
@@ -401,12 +469,26 @@ class LayoutBuilderApp():
         self.mode_bar.pack(fill="x", padx=px(20), pady=(px(12), 0))
         self.mode_label = tk.Label(self.mode_bar, text="Клавіатура:", bg=BG, fg=TEXT_DIM,
                                    font=(FONT, 11, "bold"))
-        self.mode_label.pack(side="left", padx=(px(2), px(8)))
+        if NEW_LOOK:
+            # емблема «Ї» (дві крапки — дві половинки спліта) і назва замість «Клавіатура:»
+            self.emblem = emblem(self.mode_bar, 30)
+            self.emblem.pack(side="left", padx=(0, px(8)))
+            self.title_label = tk.Label(self.mode_bar, text="Розкладка", bg=BG, fg=TEXT, font=(FONT, 14, "bold"))
+            self.title_label.pack(side="left", padx=(0, px(14)))
+        else:
+            self.mode_label.pack(side="left", padx=(px(2), px(8)))
         self.mode_buttons = {}
         for name in GEOMETRIES_ORDER:
             b = make_button(self.mode_bar, GEOMETRY_TITLES.get(name, name), lambda n=name: self.on_mode(n))
             b.pack(side="left", padx=(0, px(6)))
+            if not geometry_enabled(name):   # фічафлаг вимкнено — видно, але «незабаром»
+                b.config(state="disabled")
             self.mode_buttons[name] = b
+        # «Руки ▾»: обидві / лише ліва / лише права — оптимізація під одну руку з шарами
+        self.button_hands = make_button(self.mode_bar, self._hands_title(), self.show_hands_menu, small=True)
+        self.button_hands.pack(side="left", padx=(px(8), px(6)))
+        if not features.enabled("hand_select"):   # фічафлаг (core/features.py): «незабаром»
+            self.button_hands.config(text=features.coming_soon("Руки"), state="disabled")
         # справа (як «⟳ з клави» на спліті): повернути дошку до ЙЦУКЕН
         self.button_ycuken = make_button(self.mode_bar, "↺ ЙЦУКЕН", self.on_ycuken, small=True)
         # і до стартової розкладки режиму (start_layout у geometry.json, для ANSI — A)
@@ -416,6 +498,18 @@ class LayoutBuilderApp():
         self.button_about = make_button(self.mode_bar, "ⓘ", lambda: AboutWindow.show(self.root, "ukr-layout"),
                                         small=True)
         self.button_about.pack(side="right", padx=(px(6), 0))
+        # шестерня «Налаштування» (скін) — ліворуч від ⓘ, у всіх скінах (інакше скін не повернути)
+        self.button_settings = settings_window.gear_button(
+            self.mode_bar, "ukr-layout", can_restart=self._can_restart, before_restart=self._before_restart)
+        if features.enabled("skins"):   # без скінів у «Налаштуваннях» нічого нема (core/features.py)
+            self.button_settings.pack(side="right", padx=(px(6), 0))
+        self.button_files = None
+        if NEW_LOOK:   # меню «Файли»: Відкрити… / Зберегти / Зберегти як… / Скрін / Експорт…
+            self.button_files = IconButton(self.mode_bar, "files", command=self.show_file_menu,
+                                           font=(FONT, 9, "bold"), bg=BUTTON, fg=BUTTON_TEXT,
+                                           activebackground=BUTTON_HOVER, disabledforeground=TEXT_DIM,
+                                           padx=6, pady=3, radius=RADIUS)
+            self.button_files.pack(side="right", padx=(px(6), 0))
         # зняти заморозку (ПКМ) з усіх клавіш — у будь-якому режимі, тож пакується до ↺-кнопок
         self.button_unfreeze = make_button(self.mode_bar, "Кинути локер", self.on_unfreeze_all, small=True)
         self.button_unfreeze.pack(side="right", padx=(px(6), 0))
@@ -462,11 +556,12 @@ class LayoutBuilderApp():
         # frame main
         self.board = tk.Frame(self.root, bg=PANEL, bd=0)
         self.board.pack(fill="both", expand=True, padx=px(20), pady=px(10))
+        fingers = {"pinky": FINGER_COLORS[Finger.PINKY], "ring": FINGER_COLORS[Finger.RING],
+                   "middle": FINGER_COLORS[Finger.MIDDLE], "index": FINGER_COLORS[Finger.INDEX],
+                   "thumb": FINGER_COLORS[Finger.THUMB]}
         self.layer_view = layer_view.LayerView(self.root, on_change=self._layers_changed, colors=dict(
-            PANEL=PANEL, SLOT=SLOT, TEXT_DIM=TEXT_DIM, KEY_TEXT=KEY_TEXT, FONT=FONT,
-            FINGER={"pinky": FINGER_COLORS[Finger.PINKY], "ring": FINGER_COLORS[Finger.RING],
-                    "middle": FINGER_COLORS[Finger.MIDDLE], "index": FINGER_COLORS[Finger.INDEX],
-                    "thumb": FINGER_COLORS[Finger.THUMB]}))
+            PANEL=PANEL, SLOT=SLOT, TEXT_DIM=TEXT_DIM, KEY_TEXT=FILL_TEXT, FONT=FONT, FINGER=fingers,
+            FINGER_TEXT={name: text_on(color) for name, color in fingers.items()}))
         dump_path = layer_view.latest_dump()
         if dump_path:
             self.layer_view.set_dump(layer_view.load_dump(dump_path), f"{dump_path.name} (файл)")
@@ -503,9 +598,14 @@ class LayoutBuilderApp():
             self.mode_buttons.get("generic_105_alpha"):
                 "Звичайна клавіатура (рядами сходинками, як на ноутбуці чи ПК).",
             self.mode_buttons.get("corne_42"): "Розділена клавіатура Corne (42 клавіші).",
-            self.mode_buttons.get("dactyl"): "Розділена клавіатура Dactyl (68 клавіш): літери як на Corne, "
-                                             "ряд цифр і нижній ряд поки порожні.",
+            self.mode_buttons.get("dactyl"): ("Розділена клавіатура Dactyl (68 клавіш): літери як на Corne, "
+                                              "ряд цифр і нижній ряд поки порожні." if geometry_enabled("dactyl")
+                                              else features.coming_soon("Розділена клавіатура Dactyl") + "."),
+            self.button_hands: ("Друк однією рукою: розкладка під одну руку, решта літер — на шарі."
+                                if features.enabled("hand_select")
+                                else features.coming_soon("Друк однією рукою") + "."),
             self.button_about: INFO_TIP + ".",
+            self.button_files: "Файли: відкрити / зберегти розкладку, картинка (Скрін), експорт у систему.",
             self.button_unfreeze: "Розморозити всі клавіші (заморожені правою кнопкою): "
                                   "пошук знову зможе їх переставляти.",
             self.button_ycuken: "Поставити на дошку стандартну ЙЦУКЕН. "
@@ -595,7 +695,7 @@ class LayoutBuilderApp():
                 style_key(widget)
         for k, b in self.heat_buttons.items():
             on = k == self.heat_latched
-            b.config(bg=ACCENT if on else BUTTON, fg=KEY_TEXT if on else TEXT,
+            b.config(bg=ACCENT if on else BUTTON, fg=ACCENT_TEXT if on else TEXT,
                      activebackground=ACCENT if on else BUTTON_HOVER)
 
     def _heat_press(self, kind):
@@ -643,6 +743,10 @@ class LayoutBuilderApp():
         label = widget.labels.get(key.char)
         if label is not None:
             return f"{label or 'Пробіл'} — службова клавіша, стоїть на своєму місці."
+        layer_note = (f"\nШар {key.layer + 1}: та сама клавіша, що й ліворуч, з утриманою клавішею "
+                      "шару (великий палець)." if key.layer else "")
+        if personal.is_filler(key.char):
+            return "Вільне місце на шарі: сюди можна перетягнути літеру." + layer_note
         if not key.char.strip():
             return "Порожня клавіша — літер тут нема."
         finger = {Finger.PINKY: "мізинець", Finger.RING: "безіменний", Finger.MIDDLE: "середній",
@@ -654,6 +758,7 @@ class LayoutBuilderApp():
             text += f" З AltGr — «{extra}» (мітку в куті можна перетягнути на іншу літеру)."
         elif extra:
             text += f" Через шар символів (CYR_S, правий внутрішній тхамб) — «{extra}»."
+        text += layer_note
         if key.position_id in widget.homing_ids:
             text += "\nРиска — як пухирець на F/J справжньої клавіатури: тут лежить вказівний."
         if self.processor.is_running:
@@ -670,12 +775,18 @@ class LayoutBuilderApp():
         """Атрибути геометрії: позиції, розміри клавіш, ваги."""
         self.geometry_name = name
         self.geometry = dict(geometry_config(name))
+        profile = self._personal()
+        if self.hand_off:
+            # геометрія під руку: лише її половина + шари (та сама клавіша з утриманим шаром)
+            self.geometry = personal.derive_geometry(self.geometry, profile.hand, name, self._n_chars(name))
         if "altgr" in self.geometry:
             # своя копія: мітку AltGr можна перетягнути на іншу літеру (_altgr_drop),
             # спільний GEOMETRIES не чіпаємо
             self.geometry["altgr"] = dict(self.geometry["altgr"])
         self.positions_by_id = {p["id"]: p for p in self.geometry["positions"]}  # для ресинку при свопах
         self.base_moves = moves if moves is not None else load_moves(name)  # ваги з файлу
+        if self.hand_off:
+            self.base_moves = personal.personal_moves(self.base_moves, profile, name)
         self.moves = self._effective_moves()                                # + повзунки
         self.key_width = px(self.geometry["key_width"])
         self.key_height = px(self.geometry["key_height"])
@@ -689,6 +800,69 @@ class LayoutBuilderApp():
         # refreshing after mutation/swap
         self.engine.update_layout(self.layout.keys)
 
+    # ------------------------------------------------------------------
+    # «Руки»: однією рукою (персональний профіль, core/personal.py)
+    # ------------------------------------------------------------------
+    def _personal(self) -> "personal.Personal":
+        return personal.Personal(hand=personal.HandProfile(disabled=self.hand_off))
+
+    @staticmethod
+    def _n_chars(name: str) -> int:
+        return len(personal.movable_chars(start_layout(name)))
+
+    def _fit_layout(self, layout: Layout) -> Layout:
+        """Розкладка -> позиції поточної геометрії: вже під неї — як є; інакше (повна розкладка
+        в режимі однієї руки) — літери вимкненої руки йдуть на шари (personal.fit_chars)."""
+        ids = {p["id"] for p in self.geometry["positions"]}
+        if {k.position_id for k in layout.keys} == ids:
+            return layout
+        return personal.fit_chars(build_layout(self.geometry), layout)
+
+    def _mode_key(self, name: str | None = None, hand_off=...):
+        return (name or self.geometry_name, self.hand_off if hand_off is ... else hand_off)
+
+    def _hands_title(self) -> str:
+        return {None: "Руки: обидві ▾", "left": "Руки: лише права ▾",
+                "right": "Руки: лише ліва ▾"}[self.hand_off]
+
+    def show_hands_menu(self):
+        menu = tk.Menu(self.root, tearoff=0)
+        self._hands_var = tk.StringVar(value=str(self.hand_off))   # тримати посилання: інакше GC
+        for value, title in ((None, "Обидві руки"), ("left", "Лише права (ліва вимкнена)"),
+                             ("right", "Лише ліва (права вимкнена)")):
+            menu.add_radiobutton(label=title, value=str(value), variable=self._hands_var,
+                                 command=lambda v=value: self.set_hand(v))
+        b = self.button_hands
+        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+
+    def set_hand(self, hand_off) -> bool:
+        """Вимикає руку (None — обидві): похідна геометрія з шарами, ваги під одну руку,
+        тренажер бачить те саме. False — якщо оптимізація ще йде."""
+        if hand_off not in (None, *personal.HANDS):
+            raise ValueError(hand_off)
+        if hand_off and not features.enabled("hand_select"):   # фічафлаг (core/features.py)
+            return False
+        if self.processor.is_running:
+            self.status_var.set("Спершу зупини оптимізацію (Stop), потім міняй руки.")
+            return False
+        if hand_off == self.hand_off:
+            return True
+        self._mode_layouts[self._mode_key()] = (self.layout, self.current_file, self.geometry.get("altgr"))
+        # нова розкладка: збережена для цієї руки в сесії, інакше — поточна, перенесена на шари
+        cached = self._mode_layouts.get(self._mode_key(hand_off=hand_off))
+        source = cached[0] if cached else personal.strip_fillers(copy.deepcopy(self.layout))
+        if not cached and self.hand_off:   # з однієї руки на іншу/обидві — від стартової режиму
+            source = self._session_start_layout(self.geometry_name, hand_off)[0]
+        self.hand_off = hand_off
+        settings.save(hand_off=hand_off)
+        self.button_hands.config(text=self._hands_title())
+        self._rebuild_mode(self.geometry_name, source, cached[1] if cached else None,
+                           cached[2] if cached else None)
+        what = {None: "обидві руки", "left": "лише права рука", "right": "лише ліва рука"}[hand_off]
+        self.toasts.show(f"Руки: {what}." + (" Літери, що не влізли, — на шарі праворуч "
+                                             "(та сама клавіша з утриманою клавішею шару)." if hand_off else ""))
+        return True
+
     def set_geometry(self, name: str, layout: Layout | None = None) -> bool:
         """Перемикає режим (геометрію): нова розкладка (типова для геометрії
         або передана), ваги з її moves-файлу, свіжий оптимізатор і engine,
@@ -697,20 +871,25 @@ class LayoutBuilderApp():
             return False
         if name == self.geometry_name and layout is None:
             return True
-        self._mode_layouts[self.geometry_name] = (self.layout, self.current_file, self.geometry.get("altgr"))
+        self._mode_layouts[self._mode_key()] = (self.layout, self.current_file, self.geometry.get("altgr"))
         altgr = None
         if layout is not None:
             current_file = None
-        elif name in self._mode_layouts:
-            layout, current_file, altgr = self._mode_layouts[name]
+        elif self._mode_key(name) in self._mode_layouts:
+            layout, current_file, altgr = self._mode_layouts[self._mode_key(name)]
         else:
-            layout, current_file = self._session_start_layout(name)
+            layout, current_file = self._session_start_layout(name, self.hand_off)
             altgr = self._file_altgr(current_file, layout)
+        self._rebuild_mode(name, layout, current_file, altgr)
+        return True
+
+    def _rebuild_mode(self, name: str, layout: Layout, current_file, altgr) -> None:
+        """Геометрія name (з урахуванням рук) + layout на дошці, свіжі ваги, engine, сітка."""
         self._load_geometry(name)
         if altgr is not None and "altgr" in self.geometry:
             self.geometry["altgr"] = dict(altgr)
         self._set_current_file(current_file)  # файл — свого режиму
-        self.layout = layout
+        self.layout = self._fit_layout(layout)
         self.keys_by_position = {key.position_id: key for key in self.layout.keys}
         for widget in self.board.winfo_children():
             widget.destroy()
@@ -727,11 +906,10 @@ class LayoutBuilderApp():
         self._notify_layout_changed()
         self._apply_mode_ui()
         self._fit_window(exact_height=True)
-        return True
 
     def on_mode(self, name: str):
         """Кнопка перемикача режиму: міняє геометрію і запам'ятовує вибір."""
-        if name == self.geometry_name:
+        if name == self.geometry_name or not geometry_enabled(name):
             return
         if not self.set_geometry(name):
             self.status_var.set("Спершу зупини оптимізацію (Stop), потім перемикай клавіатуру.")
@@ -741,14 +919,15 @@ class LayoutBuilderApp():
     def _zmk_mode(self) -> bool:
         """Шари клавіатури й «На клаву» — лише для спліта і коли є ZMK-скрипти
         (у зібраному exe їх нема)."""
-        return self.geometry_name == ZMK_GEOMETRY and ZMK_SCRIPTS.is_dir()
+        # однією рукою (шари) прошивка CYR не підходить — поки без «На клаву»
+        return self.geometry_name == ZMK_GEOMETRY and ZMK_SCRIPTS.is_dir() and not self.hand_off
 
     def _apply_mode_ui(self):
         """Що видно в режимі: перемикач підсвічує поточний; ZMK-вкладки шарів
         і кнопки клавіатури — лише в режимі спліта."""
         for name, b in self.mode_buttons.items():
             on = name == self.geometry_name
-            b.config(bg=ACCENT if on else BUTTON, fg=KEY_TEXT if on else TEXT,
+            b.config(bg=ACCENT if on else BUTTON, fg=ACCENT_TEXT if on else TEXT,
                      activebackground=ACCENT if on else BUTTON_HOVER)
         if self._zmk_mode():
             if not self.tab_bar.winfo_manager():
@@ -770,7 +949,7 @@ class LayoutBuilderApp():
     def _ycuken_mode(self) -> bool:
         """«↺ ЙЦУКЕН» — лише там, де типова розкладка геометрії і є ЙЦУКЕН
         (звичайна клавіатура; на спліті default — не ЙЦУКЕН)."""
-        return self.geometry_name in YCUKEN_GEOMETRIES
+        return self.geometry_name in YCUKEN_GEOMETRIES and not self.hand_off
 
     def _board_is(self, layout) -> bool:
         target = {k.position_id: k.char for k in layout.keys}
@@ -820,15 +999,22 @@ class LayoutBuilderApp():
         self._reset_board(build_layout(self.geometry), "↺ ЙЦУКЕН", "ЙЦУКЕН")
 
     @staticmethod
-    def _session_start_layout(name: str):
+    def _start_files_key(name: str, hand_off=None) -> str:
+        """Ключ settings start_files: режим, а однією рукою — ще й рука (свої файли)."""
+        return f"{name}:{hand_off}" if hand_off else name
+
+    @staticmethod
+    def _session_start_layout(name: str, hand_off=None):
         """Розкладка режиму на старті сесії -> (layout, файл або None).
         Останній файл, збережений «Зберегти»/«Зберегти як…» у цьому режимі
         (settings.json → start_files), якщо він є і підходить; інакше —
         вбудована за замовчуванням (сам її файл не чіпаємо)."""
         layout = start_layout(name)
-        path = (settings.load().get("start_files") or {}).get(name)
+        path = (settings.load().get("start_files") or {}).get(LayoutBuilderApp._start_files_key(name, hand_off))
         if not path:
             return layout, None
+        if hand_off:   # файл однієї руки — з позиціями шарів: читає _fit_start_file
+            return LayoutBuilderApp._fit_start_file(name, hand_off, path, layout)
         try:
             data = OptimizationProcessor.layout_load(path)
             if layout_data_problem(data, layout) is None:
@@ -842,6 +1028,27 @@ class LayoutBuilderApp():
             pass
         return start_layout(name), None   # файл зник/зіпсований — вбудована
 
+    @staticmethod
+    def _fit_start_file(name: str, hand_off: str, path, fallback: Layout):
+        """Збережений файл режиму однієї руки -> (layout на похідній геометрії, файл)."""
+        hand = personal.HandProfile(disabled=hand_off)
+        derived = personal.derive_geometry(geometry_config(name), hand, name,
+                                           len(personal.movable_chars(fallback)))
+        layout = personal.fit_chars(build_layout(derived), fallback)
+        try:
+            data = OptimizationProcessor.layout_load(path)
+            if layout_data_problem(data, layout) is None:
+                by_id = {d["position_id"]: d for d in data}
+                for key in layout.keys:
+                    entry = by_id.get(key.position_id)
+                    if entry is not None and not (not entry["char"] and personal.is_filler(key.char)):
+                        key.char = entry["char"]
+                        key.is_frozen = bool(entry.get("is_frozen"))
+                return layout, Path(path)
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return fallback, None
+
     def on_default_layout(self):
         """Дошка -> розкладка за замовчуванням (з неї режим стартує)."""
         self._reset_board(start_layout(self.geometry_name), "↺ За замовчуванням",
@@ -849,7 +1056,8 @@ class LayoutBuilderApp():
 
     def _export_mode(self) -> bool:
         """Експорт в ОС — для геометрій, де клавіші мають фізичні назви (`key`)."""
-        return any(p.get("key") for p in self.geometry["positions"])
+        # однією рукою — шари ще не експортуються в ОС
+        return not self.hand_off and any(p.get("key") for p in self.geometry["positions"])
 
     def _fit_window(self, exact_height: bool = False, height: int | None = None):
         """exact_height — висота рівно під вміст (після зміни режиму, щоб на
@@ -1022,6 +1230,7 @@ class LayoutBuilderApp():
         """Автоматична прив'язка літер до гріда
         Прив'язує кожен tkinter-віджет до реального доменного Key."""
         homing_ids = {p["id"] for p in self.geometry["positions"] if p.get("homing")}
+        mod_ids = {p["id"] for p in self.geometry["positions"] if p.get("role") == "mod"}
         for pos, slot in zip(self.geometry["positions"], self.slots):
             key = self.keys_by_position[pos["id"]]
             #char = pos.get("default", "")
@@ -1033,6 +1242,7 @@ class LayoutBuilderApp():
             widget.altgr = self.geometry.get("altgr", {})
             widget.altgr_fixed = {int(pid): ch for pid, ch in self.geometry.get("altgr_positions", {}).items()}
             widget.homing_ids = homing_ids
+            widget.mod_ids = mod_ids
             widget.key = key
             widget.is_frozen = key.is_frozen
             style_key(widget)
@@ -1096,7 +1306,7 @@ class LayoutBuilderApp():
             pad = px(2)
             widget.coords(widget.altgr_bg_id, box[0] - pad, box[1], box[2] + pad, box[3])
             widget.itemconfig(widget.altgr_bg_id, fill=DROP_OK, state="normal")
-            widget.itemconfig(widget.altgr_id, fill=KEY_TEXT)
+            widget.itemconfig(widget.altgr_id, fill=DROP_TEXT)
             widget.config(cursor="fleur")
         else:
             widget.itemconfig(widget.altgr_bg_id, state="hidden")
@@ -1109,7 +1319,7 @@ class LayoutBuilderApp():
             return self.on_drag_start(event)
         # тінь символу — окремий віджет поверх дошки (сусід клавіш, не їхній нащадок)
         ghost = tk.Label(self.board, text=widget.altgr[widget.key.char], font=(FONT, 14, "bold"),
-                         bg=DROP_OK, fg=KEY_TEXT, bd=0, padx=px(4), pady=0)
+                         bg=DROP_OK, fg=DROP_TEXT, bd=0, padx=px(4), pady=0)
         self._altgr_drag = {"source": widget, "ghost": ghost, "target": None}
         # символ «піднято» з клавіші; захоплення миші лишається на самій клавіші
         widget.itemconfig(widget.altgr_id, state="hidden")
@@ -1330,6 +1540,7 @@ class LayoutBuilderApp():
         key.hand = fresh.hand
         key.finger = fresh.finger
         key.base_cost = fresh.base_cost
+        key.layer = fresh.layer
 
     def snap_to_slot(self, widget, slot):
         """Жорстка прив'язка віджета до координат слота"""
@@ -1420,7 +1631,7 @@ class LayoutBuilderApp():
 
     def show_cpu_menu(self):
         menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=KEY_TEXT, font=(FONT, 10), bd=0)
+                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
         for percent in throttle.CHOICES:
             mark = "✓ " if percent == self.processor.cpu_percent else "    "
             note = "  (одне ядро повністю)" if percent == 100 else ""
@@ -1447,7 +1658,7 @@ class LayoutBuilderApp():
 
     def show_stats_menu(self):
         menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=KEY_TEXT, font=(FONT, 10), bd=0)
+                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
         mark = lambda on: "✓ " if on else "    "
         menu.add_command(label=f"{mark(self.statistic_file is stats_files.BUILTIN)}Вбудована — UberText, українська",
                          command=lambda: self.set_statistic(stats_files.BUILTIN))
@@ -1501,7 +1712,7 @@ class LayoutBuilderApp():
 
     def show_preset_menu(self):
         menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=KEY_TEXT, font=(FONT, 10), bd=0)
+                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
         current = self._current_preset()
         custom = self._custom_presets()
 
@@ -1518,7 +1729,7 @@ class LayoutBuilderApp():
         menu.add_command(label="    Зберегти пресет…", command=self.on_preset_save)
         if custom:
             delete_menu = tk.Menu(menu, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                                  activeforeground=KEY_TEXT, font=(FONT, 10), bd=0)
+                                  activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
             for name in custom:
                 delete_menu.add_command(label=name, command=lambda n=name: self.on_preset_delete(n))
             menu.add_cascade(label="    Видалити пресет", menu=delete_menu)
@@ -1771,6 +1982,55 @@ class LayoutBuilderApp():
     # ------------------------------------------------------------------
     # Файли розкладки: «Відкрити…», «Зберегти», «Зберегти як…»
     # ------------------------------------------------------------------
+    def show_file_menu(self):
+        """Меню «Файли» (нові скіни): ті самі дії й той самий стан, що й у файлових кнопок."""
+        p = self.button_panel
+        menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
+                       activeforeground=ACCENT_TEXT, disabledforeground=TEXT_DIM, font=(FONT, 10), bd=0)
+        items = [("Відкрити…", p.button_open), ("Зберегти", p.button_save), ("Зберегти як…", p.button_save_as),
+                 None, ("Скрін", p.button_screenshot)]
+        if self._export_mode():         # експорт в ОС — лише «Звичайна», як і кнопка
+            items.append(("Експорт…", p.button_export))
+        for item in items:
+            if item is None:
+                menu.add_separator()
+                continue
+            label, b = item
+            menu.add_command(label=label, command=b.cget("command"), state=b.cget("state"))
+        b = self.button_files or self.button_settings
+        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+        return menu
+
+    def _can_restart(self) -> bool:
+        """Перезапуск з «Налаштувань»: не під час пошуку й перерахунку ваг."""
+        return not self.processor.is_running and not self._weights_busy
+
+    def _unsaved_changes(self) -> bool:
+        """Чи відрізняється дошка від того, з чим режим стартує наступного разу (тобто чи загубить
+        щось перезапуск): літери, заморожені клавіші й AltGr-символи — усе, що пише «Зберегти»."""
+        start, path = self._session_start_layout(self.geometry_name)
+        if not self._board_is(start):
+            return True
+        frozen = {k.position_id: bool(k.is_frozen) for k in start.keys}
+        if any(frozen.get(k.position_id) != bool(k.is_frozen) for k in self.layout.keys):
+            return True
+        altgr = self._file_altgr(path, start)
+        if altgr is None:      # файл без AltGr (чи вбудована) — стартує з типових geometry.json
+            altgr = geometry_config(self.geometry_name).get("altgr") or {}
+        return dict(self.geometry.get("altgr") or {}) != dict(altgr)
+
+    def _before_restart(self) -> bool:
+        """Перед перезапуском: якщо на дошці не те, з чого режим стартує, — спитати, чи зберегти
+        (як ↺ ЙЦУКЕН). Решта (режим, повзунки, CPU, статистика) і так уже в settings.json."""
+        if not self._unsaved_changes():
+            return True
+        answer = messagebox.askyesnocancel(
+            "Перезапуск", "Розкладка на дошці не збережена.\n\nЗберегти її перед перезапуском?",
+            parent=self.root)
+        if answer is None:
+            return False
+        return self.on_save() if answer else True
+
     def _set_file_buttons(self, state):
         panel = self.button_panel
         for b in (panel.button_open, panel.button_save, panel.button_save_as, panel.button_screenshot,
@@ -1817,7 +2077,8 @@ class LayoutBuilderApp():
         self._set_current_file(saved)
         # наступний сеанс цього режиму стартує з цього файлу (вбудована лишається на «↺ За замовчуванням»)
         start_files = settings.load().get("start_files") or {}
-        settings.save(start_files={**start_files, self.geometry_name: str(Path(saved).resolve())})
+        settings.save(start_files={**start_files,
+                                   self._start_files_key(self.geometry_name, self.hand_off): str(Path(saved).resolve())})
         self.status_var.set(f"Збережено: {saved}")
         self.toasts.show(f"Збережено: {saved}")
         return True
@@ -1860,6 +2121,8 @@ class LayoutBuilderApp():
         for key in self.layout.keys:
             if key.position_id in state_by_position:
                 char, is_frozen = state_by_position[key.position_id]
+                if not char and personal.is_filler(key.char):
+                    continue     # порожнє місце шару у файлі — лишається заповнювачем
                 key.char = char
                 key.is_frozen = is_frozen
         # rebuild the layout UI matrix
@@ -1880,7 +2143,7 @@ class LayoutBuilderApp():
         for name, b in self.tabs.items():
             on = name == self.current_tab
             color = layer_view.LAYER_COLORS.get(name, ACCENT)
-            b.config(bg=color if on else BUTTON, fg=KEY_TEXT if on else TEXT,
+            b.config(bg=color if on else BUTTON, fg=INK if on else TEXT,
                      activebackground=color if on else BUTTON_HOVER,
                      text=name + (" •" if name in pending else ""))
 
@@ -2139,8 +2402,9 @@ class LayoutBuilderApp():
         # найдорожчі для цієї розкладки бі/триграми — режим «Поєднання»
         self.engine.update_layout(self.layout.keys)
         hard = self.engine.ngram_penalty("bigrams") + self.engine.ngram_penalty("trigrams")
-        return TrainerWindow(self.root, self.layout.keys, self.geometry, self.geometry_name,
-                             self.statistic, sorted(hard, key=lambda x: -x[1]))
+        keys = personal.strip_fillers(copy.deepcopy(self.layout)).keys
+        return TrainerWindow(self.root, keys, self.geometry, self.geometry_name,
+                             self.statistic, sorted(hard, key=lambda x: -x[1]), hand_off=self.hand_off)
 
     def on_export(self):
         """Файли розкладки для Windows / Linux / macOS + README у вибрану теку
@@ -2216,7 +2480,7 @@ def main(smoke_ms: int | None = None):
     зібраного exe в CI: вікно будується повністю і процес виходить з кодом 0)."""
     _windows_setup()
     statistic, statistic_file = startup_statistic()
-    mode = settings.initial_mode(GEOMETRIES)  # запам'ятований режим; в exe типово «Звичайна»
+    mode = settings.initial_mode([g for g in GEOMETRIES if geometry_enabled(g)])  # запам'ятований режим; в exe типово «Звичайна»
     moves_config = load_moves(mode)
     root = tk.Tk()
     init_ui_scale(root)          # до побудови вікон: розміри в px — під масштаб екрана

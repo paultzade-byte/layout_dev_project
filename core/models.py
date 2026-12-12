@@ -38,6 +38,9 @@ class Key:
     hand: Hand
     finger: Finger
     base_cost: float
+    # Шар: 0 — звичайне натискання; 1+ — та сама фізична клавіша з утриманою клавішею шару
+    # (персональний профіль, core/hand_profile.py: однією рукою літери не влазять в один шар)
+    layer: int = 0
 
     # Змінні властивості
     char: str = ""
@@ -80,6 +83,9 @@ class ScoreMetrics:
 
     # finger alternation
     finger_alternation_penalty: float = 0.0
+
+    # перемикання шару між двома літерами (лише розкладки з шарами, moves `layers.switch`)
+    layer_penalty: float = 0.0
 
 
 @dataclass

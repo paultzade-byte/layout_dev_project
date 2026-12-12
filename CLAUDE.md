@@ -33,6 +33,14 @@
   `bigram_events(p1, p2)` / `position_events(p)` — розклад штрафу на ваги moves (персональне
   калібрування під руку); повторює класифікацію `_bigram_terms`: міняєш одну — міняй другу
   (тест `tests/test_bigram_events.py` звіряє з таблицями на всіх P² парах).
+- `core/personal.py` — персональний профіль (рука + ваги «Учня» по клавіатурах, формат —
+  `docs/PERSONAL_FORMAT.md`, план — `docs/PLAN_personal.md`): похідна геометрія (вимкнена рука,
+  палець-замінник, заблоковані клавіші, **шари** — віртуальні позиції `шар*1000+id`, `Key.layer`;
+  скорер: moves `layers.press_mult/switch`, `layer_penalty`), `fit_chars` (заповнювачі з PUA для
+  порожніх місць шару — `is_filler`, у файл не пишуться). GUI «Руки ▾» (settings `hand_off`, start_files
+  `режим:рука`), тренажер `hand_off` + заглушка «Учень». `scripts/calib_patterns.py` — калібрувальний
+  набір для «Учня» (`core/calibration.py`), `scripts/personal_check.py` — профіль: ваги було→стало +
+  рейтинг розкладок. CLI: `main.py --hand left|right --profile P.json`.
 - `core/mutator.py` — `LayoutOptimizerSA`: simulated annealing із сумішшю
   мутацій (`mutation_mix`: 85% swap / 15% 3-цикл; `null` — стара драбина
   swap → 3-цикл → подвійний swap) + рестарт з best/reheat + фінальне
@@ -55,6 +63,20 @@
   Збережений файл стає стартовим для режиму наступного запуску (settings `start_files`,
   `_session_start_layout`); «↺ За замовчуванням» — завжди вбудована `start_layout`.
   Пресети повзунків — всередині панелі «Детальніше» (видалення — підменю «Видалити пресет ▸»).
+- **Фічафлаги** — `config/features.json` -> `core/features.py` (`enabled(name)`): `skins`, `hand_select`, `dactyl`;
+  у main/збірці всі `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
+  Тести: `conftest.py` ставить `UKR_FEATURES=all`, вимкнений стан — `tests/test_features.py`. Веб: прапорець `skins`
+  потрапляє в `web/js/skins-data.js` (`SKINS_ENABLED`) через `scripts/build_web_skins.py`. Функцію готово — увімкнути у файлі.
+- Скіни — `config/skins.json` (6 шт., порядок `order`; `nostalgia` = старий дизайн 1:1) -> `uiux/theme.py`: активний —
+  settings `skin` (env `UKR_SKIN` перекриває), читається ОДИН раз під час імпорту (зміна — після перезапуску);
+  старі назви констант + `KEY_STYLE` / `BUTTON_STYLE` / `ACCENT_TEXT` / `BUTTON_TEXT` / `FINGER_BARS` / `FINGER_FILLS` / `INK`…
+  Текст на ACCENT — `ACCENT_TEXT`, не `KEY_TEXT`; нові кольори — лише з теми (тест контрасту в `tests/test_skins.py`).
+  Клавіші в стилі скіна — `uiux/keycap.py` (fill / bar / led / tint / ink / relief; дошка й схема тренажера), кнопки —
+  `RoundButton(style=…)`. Картинки `uiux/render.py` — завжди палітра «Ностальгії». Нові скіни: емблема «Ї», меню «Файли»
+  (піктограма; файлові кнопки — невидимі атрибути), «Тренування» по центру (`NEW_LOOK` в app.py).
+  `uiux/settings_window.py` — вікно «Налаштування» (шестерня; оптимізатор і «Статистика текстів»): скін, «Іконки програм у
+  стилі скіна» (`skin_icons`), «Перезапустити зараз». Іконки скінів — `packaging/icons/skins/<скін>/`, `theme.skin_icon_path`;
+  наші ярлики (Linux .desktop / Windows .lnk) переписує `uiux/shortcut_icons.py`.
 - `core/export.py` — експорт розкладки в ОС: `.klc` (MSKLC), xkb, `.keylayout`
   + README; кнопка «Експорт…» (лише «Звичайна»), CLI
   `python -m core.export LAYOUT.json OUT_DIR`. Фізичні клавіші — `key` у geometry.json.
