@@ -23,7 +23,7 @@ import tkinter as tk
 from core.live_stats import LiveStats
 from uiux import tooltip
 from uiux.about import AboutWindow, info_tip
-from uiux.theme import ACCENT, BG, FONT, PANEL, TEXT, TEXT_DIM, px
+from uiux.theme import ACCENT, BG, FONT, FROZEN_FG, PANEL, TEXT, TEXT_DIM, px
 
 REFRESH_MS = 250
 WIDTH = 300
@@ -159,7 +159,7 @@ class LiveWidget:
         self.about_btn = self._button(head, "ⓘ", lambda: AboutWindow.show(root, "ukr-live"),
                                       info_tip("ukr-live"))
 
-        self.note = tk.Label(root, text="", bg=BG, fg="#f6c177", font=(FONT, 9), justify="left")
+        self.note = tk.Label(root, text="", bg=BG, fg=FROZEN_FG, font=(FONT, 9), justify="left")
         self.canvas = tk.Canvas(root, width=px(WIDTH), height=px(120), bg=BG, highlightthickness=0)
         self.canvas.pack(padx=px(10), pady=(0, px(10)))
 

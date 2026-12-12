@@ -27,7 +27,7 @@ from uiux import render
 from uiux.render import key_cells
 from uiux.toast import Toasts
 from uiux.theme import (ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, FINGER_COLORS, FONT, KEY_TEXT,
-                        PANEL, SLOT, TEXT, TEXT_DIM, px, ui_scale, ACCENT_TEXT, FILL_TEXT, KEY_STYLE)
+                        PANEL, SLOT, TEXT, TEXT_DIM, px, ui_scale, ACCENT_TEXT, BLOCKED_TEXT, FILL_TEXT, KEY_STYLE)
 from uiux import keycap
 from uiux import keynav
 from uiux.widgets import RoundButton, keep_on_screen, place_over, screen_room
@@ -246,8 +246,8 @@ class TrainerWindow:
         self.text.tag_configure("wrong", foreground=DROP_BLOCKED)
         # пробіл без кольору літери — помилку на ньому (кома замість пробілу) видно лише фоном
         self.text.tag_configure("wrong_space", background=DROP_BLOCKED)
-        self.text.tag_configure("cursor", background=ACCENT, foreground=KEY_TEXT)
-        self.text.tag_configure("cursor_wrong", background=DROP_BLOCKED, foreground=KEY_TEXT)
+        self.text.tag_configure("cursor", background=ACCENT, foreground=ACCENT_TEXT)
+        self.text.tag_configure("cursor_wrong", background=DROP_BLOCKED, foreground=BLOCKED_TEXT)
         self.text.bind("<Button-1>", lambda e: "break")
         tooltip.add(self.text, self._text_tip)
 
@@ -572,7 +572,7 @@ class TrainerWindow:
     def _update_mode_buttons(self):
         for mode, b in self.mode_buttons.items():
             on = mode == self.mode
-            b.config(bg=ACCENT if on else BUTTON, fg=KEY_TEXT if on else TEXT,
+            b.config(bg=ACCENT if on else BUTTON, fg=ACCENT_TEXT if on else TEXT,
                      activebackground=ACCENT if on else BUTTON_HOVER)
         self._update_words_button()
 

@@ -21,6 +21,7 @@ import layers_html as lh  # noqa: E402
 from studio import TAP_PARAM, _norm  # noqa: E402
 
 from uiux import tooltip  # noqa: E402
+from uiux.theme import DROP_OK  # noqa: E402
 
 DUMPS = ROOT / "config" / "zmk"
 
@@ -82,7 +83,7 @@ def load_dump(path):
 
 
 READ_ONLY = {"CYR"}  # кирилиця редагується в «Редакторі» (там же штраф)
-CHANGED = "#ffffff"  # рамка клавіші, зміненої, але ще не записаної
+CHANGED = DROP_OK  # рамка клавіші, зміненої, але ще не записаної
 
 
 def merged_activators(layer_name, dump):

@@ -17,7 +17,7 @@ import tkinter as tk
 from core import trainer
 from uiux import tooltip
 from uiux.about import info_button
-from uiux.theme import ACCENT, BG, BUTTON, BUTTON_HOVER, FONT, KEY_TEXT, PANEL, TEXT, TEXT_DIM, px
+from uiux.theme import ACCENT, ACCENT_TEXT, BG, BUTTON, BUTTON_HOVER, FONT, PANEL, TEXT, TEXT_DIM, px
 from uiux.toast import Toasts
 from uiux.keynav import KeyNav
 from uiux.widgets import FOCUS, _rounded, place_over
@@ -199,7 +199,7 @@ class QuoteSearch:
         zero = int(w.tk.call("font", "measure", LIST_FONT, "0")) or 7
         self.list_px = px(LIST_W)
         self.listbox = tk.Listbox(mid, width=self.list_px // zero, height=LIST_ROWS, font=LIST_FONT,
-                                  bg=PANEL, fg=TEXT, selectbackground=ACCENT, selectforeground=KEY_TEXT,
+                                  bg=PANEL, fg=TEXT, selectbackground=ACCENT, selectforeground=ACCENT_TEXT,
                                   activestyle="none", relief="flat", bd=0, highlightthickness=0,
                                   exportselection=False, selectmode="browse")
         self.listbox.pack(side="left")

@@ -3,13 +3,16 @@
 Підтримує те, чим апка користується з tk.Button: command, text, font, bg, fg,
 activebackground, disabledforeground, padx, pady, state; config()/cget()/["state"].
 outline — колір рамки (2 px; None — без рамки), вимкнена кнопка — рамка disabledforeground.
+style — вигляд за скіном (theme.BUTTON_STYLE): outline — як було (nostalgia); bar / led / ink / relief —
+outline стає кольоровою міткою групи (смужка знизу / лінія зверху / зсунута тінь / нижній борт), рамка — line;
+tint — заливка bg без рамки (колір групи make_button кладе в bg).
 Клавіатура — uiux.keynav (Tab / стрілки / Enter); у фокусі — світла рамка FOCUS.
 """
 
 import tkinter as tk
 
 from uiux.keynav import KeyNav
-from uiux.theme import TEXT, px
+from uiux.theme import BUTTON, BUTTON_DISABLED, BUTTON_STYLE, BUTTON_TEXT, KEY_LINE, LINE, TEXT, blend, px
 
 FOCUS = TEXT                # рамка кнопки у фокусі клавіатури
 
@@ -77,6 +80,9 @@ def keep_on_screen(win) -> None:
 _OWN = ("text", "command", "font", "bg", "fg", "activebackground", "disabledforeground",
         "padx", "pady", "state", "radius", "outline")
 
+# скільки px (до масштабу) стиль додає до висоти / ширини кнопки (смужка, борт, тінь)
+STYLE_EXTRA = {"bar": (2, 0), "relief": (3, 0), "ink": (3, 3)}
+
 
 class ScrollBody(tk.Frame):
     """Вміст вікна, що прокручується, лише якщо не влазить в екран за висотою (довгий текст
@@ -127,11 +133,14 @@ def _rounded(x1, y1, x2, y2, r):
 
 
 class RoundButton(KeyNav, tk.Canvas):
-    def __init__(self, parent, text="", command=None, font=("TkDefaultFont", 10), bg="#2c313c",
-                 fg="#ffffff", activebackground=None, disabledforeground="#888888",
-                 padx=16, pady=6, radius=8, parent_bg=None, outline=None):
+    def __init__(self, parent, text="", command=None, font=("TkDefaultFont", 10), bg=BUTTON,
+                 fg=None, activebackground=None, disabledforeground=BUTTON_DISABLED,
+                 padx=16, pady=6, radius=8, parent_bg=None, outline=None, style=None, line=None):
         super().__init__(parent, highlightthickness=0, bd=0, cursor="hand2",
                          bg=parent_bg or parent.cget("bg"))
+        fg = fg or ("#ffffff" if BUTTON_STYLE == "outline" else BUTTON_TEXT)
+        self._style = style or BUTTON_STYLE
+        self._line = line or LINE
         self._o = dict(text=text, command=command, font=font, bg=bg, fg=fg,
                        activebackground=activebackground or bg, disabledforeground=disabledforeground,
                        padx=padx, pady=pady, state="normal", radius=radius, outline=outline)
@@ -163,6 +172,8 @@ class RoundButton(KeyNav, tk.Canvas):
         # прибираються вже після знищення інтерпретатора і валять процес (segfault)
         w = int(self.tk.call("font", "measure", o["font"], o["text"])) + 2 * px(o["padx"])
         h = int(self.tk.call("font", "metrics", o["font"], "-linespace")) + 2 * px(o["pady"])
+        if self._style != "outline":
+            return self._draw_styled(w, h)
         super().configure(width=w, height=h)
         self.delete("all")
         normal = o["state"] == "normal"
@@ -177,6 +188,54 @@ class RoundButton(KeyNav, tk.Canvas):
             self.create_polygon(_rounded(0, 0, w, h, min(px(o["radius"]), h // 2)), smooth=True, fill=fill, outline="")
         self.create_text(w / 2, h / 2, text=o["text"], font=o["font"],
                          fill=o["fg"] if normal else o["disabledforeground"])
+        super().configure(cursor="hand2" if normal else "")
+
+    def _draw_styled(self, w, h):
+        """Кнопка в стилі скіна (не outline): bar / led / tint / ink / relief."""
+        o, style = self._o, self._style
+        ex_h, ex_w = (px(n) for n in STYLE_EXTRA.get(style, (0, 0)))
+        W, H = w + ex_w, h + ex_h
+        super().configure(width=W, height=H)
+        self.delete("all")
+        normal = o["state"] == "normal"
+        focused = getattr(self, "_focused", False) and normal
+        fill = o["activebackground"] if ((self._hover or focused) and normal) else o["bg"]
+        mark = (o["outline"] if normal else o["disabledforeground"]) if o["outline"] else None
+        line = self._line if normal else o["disabledforeground"]
+        r = min(px(o["radius"]), H // 2)
+
+        def poly(box, **kw):
+            if kw.get("outline"):   # контур — всередині box (інакше нижній / правий край обрізано)
+                d = kw.get("width", 1) / 2
+                box = (box[0] + d, box[1] + d, box[2] - d, box[3] - d)
+            self.create_polygon(_rounded(*box, min(r, (box[3] - box[1]) // 2)), smooth=True, **kw)
+        one = 1
+        if style == "bar":
+            bar = px(4)
+            poly((0, 0, W, H), fill=mark or fill, outline=line, width=one)
+            poly((one, one, W - one, H - one - (bar if mark else 0)), fill=fill, outline="")
+            if mark:
+                self.create_rectangle(one, H / 2, W - one, H - one - bar, fill=fill, outline="", width=0)
+        elif style == "led":
+            poly((0, 0, W, H), fill=fill, outline="" if mark else line, width=one)
+            if mark:
+                self.create_rectangle(r, px(3), W - r, px(5), fill=mark, outline="", width=0)
+        elif style == "tint":
+            poly((0, 0, W, H), fill=fill, outline="" if mark is not None or o["bg"] != BUTTON else line,
+                 width=one)
+        elif style == "ink":
+            off = ex_h
+            poly((off, off, W, H), fill=mark or line, outline="")
+            poly((one, one, W - off, H - off), fill=fill, outline=line, width=px(2))
+        else:   # relief
+            edge = ex_h
+            poly((0, 0, W, H), fill=mark or blend(KEY_LINE, fill, 0.8), outline="")
+            poly((0, 0, W, H - edge), fill=fill, outline="" if mark else line, width=one)
+        if focused:
+            b = px(2)
+            poly((0, 0, W - ex_w, H - ex_h), fill="", outline=FOCUS, width=b)
+        self.create_text((W - ex_w) / 2, (H - ex_h) / 2 + (px(1) if style == "led" and mark else 0),
+                         text=o["text"], font=o["font"], fill=o["fg"] if normal else o["disabledforeground"])
         super().configure(cursor="hand2" if normal else "")
 
     def configure(self, cnf=None, **kw):

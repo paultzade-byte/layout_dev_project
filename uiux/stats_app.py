@@ -22,7 +22,7 @@ from config import settings
 from config.paths import layouts_dir
 from config.stats_files import stats_dir
 from core import corpus
-from uiux.theme import (ACCENT, BG, BUTTON, BUTTON_HOVER, FONT, KEY_TEXT, PANEL, TEXT, TEXT_DIM, init_ui_scale, px,
+from uiux.theme import (ACCENT, ACCENT_TEXT, BG, BUTTON, BUTTON_HOVER, FONT, PANEL, TEXT, TEXT_DIM, init_ui_scale, px,
                         set_window_icon, windows_dpi_aware)
 from core.about import VERSION
 from uiux.about import INFO_TIP, AboutWindow
@@ -136,7 +136,7 @@ class StatsApp:
         f = tk.Frame(body, bg=BG)
         f.pack(fill="x", padx=14, pady=(12, 4))
         self.button_start = RoundButton(f, text="Старт", command=self.toggle, font=(FONT, 11, "bold"),
-                                        bg=ACCENT, fg=KEY_TEXT, parent_bg=BG, padx=24)
+                                        bg=ACCENT, fg=ACCENT_TEXT, parent_bg=BG, padx=24)
         self.button_start.pack(side="left")
         Tooltip(self.button_start, self._start_tip)
         # ⓘ «Про програму» — найправіша, CPU — ліворуч від неї
@@ -251,7 +251,7 @@ class StatsApp:
 
     def _menu(self):
         return tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=KEY_TEXT, font=(FONT, 10), bd=0)
+                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
 
     @staticmethod
     def _popup(menu, button):

@@ -112,8 +112,16 @@ FINGER_BARS = {f: (_S.get("finger_bars") or _S["fingers"])[n] for n, f in _FINGE
 FINGER_FILLS = {f: (_S.get("finger_fills") or _S["fingers"])[n] for n, f in _FINGERS.items()}
 # нижні кнопки головного вікна — кольори груп (open, save, run, keyboard, picture, train)
 GROUP_COLORS = dict(_S["groups"])
-# жовті сповіщення / інвітейшн — свій жовтий у будь-якому скіні, текст на ньому — темний
-TOAST_TEXT = "#16181d"
+# темний текст на яскравих фіксованих кольорах (жовті сповіщення й інвітейшн — свій жовтий у
+# будь-якому скіні; кольори шарів клавіатури)
+INK = "#16181d"
+TOAST_TEXT = INK
+_OLD = SKIN == DEFAULT_SKIN
+# підказки (uiux/tooltip.py): у «Ностальгії» — старі темні, у нових — панель скіна з лінією
+TIP_BG = "#2f3542" if _OLD else PANEL
+TIP_BORDER = "#4a5263" if _OLD else LINE
+# вимкнена кнопка без свого кольору (RoundButton за замовчуванням)
+BUTTON_DISABLED = "#888888" if _OLD else TEXT_DIM
 
 
 def blend(color: str, base: str, share: float) -> str:
@@ -149,6 +157,10 @@ _finger_avg = blend(blend(FINGER_COLORS[Finger.PINKY], FINGER_COLORS[Finger.RING
                     blend(FINGER_COLORS[Finger.MIDDLE], FINGER_COLORS[Finger.INDEX], 0.5), 0.5)
 FILL_TEXT = KEY_TEXT if contrast(KEY_TEXT, _finger_avg) >= 4.5 else ink_on(_finger_avg, KEY_TEXT, BG, TEXT)
 
+# текст на DROP_BLOCKED (помилкова літера тренажера)
+BLOCKED_TEXT = ink_on(DROP_BLOCKED, KEY_TEXT, BG, TEXT, "#ffffff")
+# посилання під курсором (вікно ⓘ)
+LINK_HOVER = "#a9c1fb" if _OLD else blend(ACCENT, TEXT, 0.6)
 # текст на DROP_OK (тінь AltGr-символу, підсвічена мітка) — найконтрастніший
 DROP_TEXT = ink_on(DROP_OK, KEY_TEXT, BG, TEXT)
 

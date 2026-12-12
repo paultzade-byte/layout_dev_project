@@ -48,7 +48,7 @@ from uiux.theme import (  # noqa: E402  (тема спільна з uiux/render.
     ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, DROP_OK, FINGER_COLORS, FONT, FROZEN_BG, FROZEN_FG,
     GROUP_COLORS, KEY_FONT, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, blend, init_ui_scale, px, set_window_icon,
     windows_dpi_aware,
-    ui_scale, ACCENT_TEXT, BUTTON_TEXT, DROP_TEXT, FILL_TEXT, KEY_STYLE,
+    ui_scale, ACCENT_TEXT, BUTTON_TEXT, DROP_TEXT, FILL_TEXT, KEY_STYLE, BUTTON_STYLE, RADIUS, INK,
 )
 from uiux import keycap  # noqa: E402
 
@@ -138,11 +138,16 @@ def make_button(parent, text, command, small=False, color=None, row=False):
     color — кнопка групи: рамка і текст цього кольору, hover — його відтінок.
     row — кнопка нижнього ряду (ButtonPanel): розмір під ОС, див. ROW_FONT_SIZE."""
     size, padx = (9, 8) if small else (ROW_FONT_SIZE, ROW_PADX) if row else (11, 16)
+    if BUTTON_STYLE == "outline":   # nostalgia: рамка й текст кольору групи
+        bg, fg, hover = BUTTON, color or TEXT, blend(color, BUTTON, 0.25) if color else BUTTON_HOVER
+    elif BUTTON_STYLE == "tint" and color:   # заливка кольором групи, текст — TEXT
+        bg, fg, hover = color, TEXT, blend(TEXT, color, 0.12)
+    else:   # колір групи — мітка (смужка / лінія / тінь / борт), текст — BUTTON_TEXT
+        bg, fg, hover = BUTTON, BUTTON_TEXT, BUTTON_HOVER
     return RoundButton(
         parent, text=text, command=command, font=(FONT, size, "bold"),
-        bg=BUTTON, fg=color or TEXT, outline=color,
-        activebackground=blend(color, BUTTON, 0.25) if color else BUTTON_HOVER, disabledforeground=TEXT_DIM,
-        padx=padx, pady=3 if small else 6, radius=6 if small else 8,
+        bg=bg, fg=fg, outline=color, activebackground=hover, disabledforeground=TEXT_DIM,
+        padx=padx, pady=3 if small else 6, radius=(6 if small else 8) if BUTTON_STYLE == "outline" else RADIUS,
     )
 
 OTHER_KEYBOARD = "це розкладка для іншої клавіатури"
@@ -608,7 +613,7 @@ class LayoutBuilderApp():
                 style_key(widget)
         for k, b in self.heat_buttons.items():
             on = k == self.heat_latched
-            b.config(bg=ACCENT if on else BUTTON, fg=KEY_TEXT if on else TEXT,
+            b.config(bg=ACCENT if on else BUTTON, fg=ACCENT_TEXT if on else TEXT,
                      activebackground=ACCENT if on else BUTTON_HOVER)
 
     def _heat_press(self, kind):
@@ -761,7 +766,7 @@ class LayoutBuilderApp():
         і кнопки клавіатури — лише в режимі спліта."""
         for name, b in self.mode_buttons.items():
             on = name == self.geometry_name
-            b.config(bg=ACCENT if on else BUTTON, fg=KEY_TEXT if on else TEXT,
+            b.config(bg=ACCENT if on else BUTTON, fg=ACCENT_TEXT if on else TEXT,
                      activebackground=ACCENT if on else BUTTON_HOVER)
         if self._zmk_mode():
             if not self.tab_bar.winfo_manager():
@@ -1433,7 +1438,7 @@ class LayoutBuilderApp():
 
     def show_cpu_menu(self):
         menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=KEY_TEXT, font=(FONT, 10), bd=0)
+                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
         for percent in throttle.CHOICES:
             mark = "✓ " if percent == self.processor.cpu_percent else "    "
             note = "  (одне ядро повністю)" if percent == 100 else ""
@@ -1460,7 +1465,7 @@ class LayoutBuilderApp():
 
     def show_stats_menu(self):
         menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=KEY_TEXT, font=(FONT, 10), bd=0)
+                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
         mark = lambda on: "✓ " if on else "    "
         menu.add_command(label=f"{mark(self.statistic_file is stats_files.BUILTIN)}Вбудована — UberText, українська",
                          command=lambda: self.set_statistic(stats_files.BUILTIN))
@@ -1514,7 +1519,7 @@ class LayoutBuilderApp():
 
     def show_preset_menu(self):
         menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=KEY_TEXT, font=(FONT, 10), bd=0)
+                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
         current = self._current_preset()
         custom = self._custom_presets()
 
@@ -1531,7 +1536,7 @@ class LayoutBuilderApp():
         menu.add_command(label="    Зберегти пресет…", command=self.on_preset_save)
         if custom:
             delete_menu = tk.Menu(menu, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                                  activeforeground=KEY_TEXT, font=(FONT, 10), bd=0)
+                                  activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
             for name in custom:
                 delete_menu.add_command(label=name, command=lambda n=name: self.on_preset_delete(n))
             menu.add_cascade(label="    Видалити пресет", menu=delete_menu)
@@ -1893,7 +1898,7 @@ class LayoutBuilderApp():
         for name, b in self.tabs.items():
             on = name == self.current_tab
             color = layer_view.LAYER_COLORS.get(name, ACCENT)
-            b.config(bg=color if on else BUTTON, fg=KEY_TEXT if on else TEXT,
+            b.config(bg=color if on else BUTTON, fg=INK if on else TEXT,
                      activebackground=color if on else BUTTON_HOVER,
                      text=name + (" •" if name in pending else ""))
 

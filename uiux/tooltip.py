@@ -23,7 +23,7 @@ at_pointer — під курсором, а не під віджетом: для 
 import time
 import tkinter as tk
 
-from uiux.theme import FONT, TEXT, px
+from uiux.theme import FONT, TEXT, TIP_BG, TIP_BORDER, px
 
 DELAY_MS = 1000     # пауза перед показом: 0.6 с на Windows — надто швидко, підказки вискакували
 POLL_MS = 120        # як часто видима підказка перевіряє, чи курсор ще над віджетом
@@ -53,8 +53,8 @@ def _watch_buttons(widget: tk.Widget) -> None:
     root.bind_all("<ButtonRelease>", release, add="+")
 
 
-BG = "#2f3542"
-BORDER = "#4a5263"
+BG = TIP_BG            # у «Ностальгії» — #2f3542 / #4a5263, у нових скінах — панель з лінією
+BORDER = TIP_BORDER
 
 
 class Tooltip:
