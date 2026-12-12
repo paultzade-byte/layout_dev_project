@@ -1027,7 +1027,7 @@ def test_charts_window_history_and_clear(tmp_path, monkeypatch):
             assert C.EMPTY_TEXT in canvas.itemcget(canvas.find_withtag("empty")[0], "text")
         import itertools
         clock = itertools.count()
-        monkeypatch.setattr("uiux.trainer.time.monotonic", lambda: next(clock) * 0.25)
+        monkeypatch.setattr("uiux.trainer_parts.typing_input.time.monotonic", lambda: next(clock) * 0.25)
         text = tw.session.text
         key = lambda ch, w=tw: w._on_key(SimpleNamespace(keysym="x", keycode=0, char=ch, state=0))
         cw._on_key(SimpleNamespace(keysym="x", keycode=0, char=text[0], state=0))   # з вікна графіків
