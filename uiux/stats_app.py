@@ -144,6 +144,10 @@ class StatsApp:
         self.button_about.config(padx=10)
         self.button_about.pack(side="right", padx=(px(6), 0))
         Tooltip(self.button_about, INFO_TIP + ".")
+        # шестерня «Налаштування» (скін) — між ⓘ і CPU; перезапуск — лише коли не рахує
+        from uiux.settings_window import gear_button
+        self.button_settings = gear_button(f, "ukr-stats", small=False, can_restart=lambda: self.worker is None)
+        self.button_settings.pack(side="right", padx=(px(6), 0))
         self.button_cpu = _button(f, "", self.show_cpu_menu)
         self.button_cpu.pack(side="right")
         Tooltip(self.button_cpu, "Яку частку процесора можна зайняти. Менше — повільніше, "

@@ -246,6 +246,9 @@ def skin_icon_path(app_name: str, skin: str | None = None, ext: str = "png"):
     return None
 
 
+SKIN_ICONS_AT_START = skin_icons_on()   # з чим програма запущена (вікно «Налаштування»: чи треба перезапуск)
+
+
 def window_icon_path(app_name: str):
     """Іконка вікна: у стилі скіна, якщо галочка увімкнена; інакше — стара."""
     return skin_icon_path(app_name, SKIN if skin_icons_on() else DEFAULT_SKIN)
