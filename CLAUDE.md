@@ -57,7 +57,13 @@
   «Скрін» зберігає те, що на дошці (`render.save(..., heat=, footer=)`).
 - `core/models.py` — `Key`, `Layout`, `ScoreMetrics`.
 - `core/layout_factory.py` — `build_layout(geometry)`.
-- `uiux/app.py` — Tkinter: drag&drop, freeze (ПКМ), Start/Stop, Reheat,
+- `uiux/app.py` — головне вікно: `LayoutBuilderApp` збирається з mixin-ів `uiux/app_parts/` (рефакторинг 2026-12-12;
+  кожна частина — одна відповідальність, методи того ж `self`): `tips` (підказки, теплова карта), `modes` (режими,
+  «Руки», стартові файли), `window` (розмір), `search` (Start/Stop, черга воркера), `board` (дошка, drag&drop, AltGr,
+  заморожування), `menus` (CPU, «Статистика»), `knobs` (повзунки, пресети, ваги), `files` (Відкрити/Зберегти, меню
+  «Файли»), `zmk` (шари Corne, «На клаву»); без класу — `consts`, `keys` (`KeyLabel`, `Slot`), `buttons` (`ButtonPanel`),
+  `layout_data`. В `app.py` — `__init__`, «Скрін»/«Тренування»/«Експорт», `main()` і блок імен для тестів (`A.messagebox`…).
+  Нове — у відповідну частину, не в `app.py`. Що вміє вікно: drag&drop, freeze (ПКМ), Start/Stop, Reheat,
   клавіші дошки — `KeyLabel(tk.Canvas)`: усі написи — фігури (`style_key` / `layout_key`), без дочірніх віджетів (Windows),
   «Відкрити… / Зберегти / Зберегти як…», «Скрін»; `set_geometry(name)` перемикає геометрію в рантаймі.
   Збережений файл стає стартовим для режиму наступного запуску (settings `start_files`,
@@ -128,7 +134,10 @@
   міні-апка — `python -m uiux.stats_app` / `ukr_stats.py` (вибір теки з .txt, CPU) пише один
   файл `ukr_<тека>_<дата>.json` (мова в назві: ukr/bel/pol; n-грами + words + meta) у
   Документи/ukr-layout/статистика. CLI з `--out config` — вбудована пара statistic.json + word_stats.json.
-- `core/trainer.py` + `uiux/trainer.py` — тренажер друку (кнопка «Тренування», модальне вікно з
+- Тренажер — пакет `core/trainer/` (без Tk: `alphabet`, `quotes`, `words` — рівні й `WordSource`, `stats`, `history`,
+  `translate` — перекладач, `session`; `__init__` збирає імена, `trainer.X` як раніше; константу в тесті підміняти
+  в підмодулі: `trainer.history.HISTORY_MAX`) + вікно `uiux/trainer.py` (`__init__`, `_build`) з mixin-ами
+  `uiux/trainer_parts/` (`view`, `sources`, `stats`, `typing_input`, `consts`) — тренажер друку (кнопка «Тренування», модальне вікно з
   розкладкою з дошки): слова з цитат `config/quotes_uk.json` + псевдослова за біграмами, рівні =
   скільки літер відкрито (домашній ряд -> усі), перекладач фізичних клавіш для звичайної клавіатури;
   «Поєднання» — найдорожчі бі/триграми розкладки (`MovementScoringEngine.ngram_penalty`); «Чергування» — слова з

@@ -465,7 +465,7 @@ def test_weak_letters_count_misses_too():
 
 def test_own_text_over_limit_cut_mid_letter_stays_utf8(tmp_path, monkeypatch):
     """QA 2026-11-26: межа OWN_MAX_BYTES розрізала літеру -> utf-8 падав і текст читався як cp1251."""
-    monkeypatch.setattr(T, "OWN_MAX_BYTES", 101)
+    monkeypatch.setattr(T.quotes, "OWN_MAX_BYTES", 101)   # константа — у core/trainer/quotes.py
     path = tmp_path / "big.txt"
     path.write_text("ї" * 200, encoding="utf-8")       # 2 байти на літеру: 101 ріже посередині
     assert T.read_text_file(path) == "ї" * 50
@@ -1027,7 +1027,7 @@ def test_charts_window_history_and_clear(tmp_path, monkeypatch):
             assert C.EMPTY_TEXT in canvas.itemcget(canvas.find_withtag("empty")[0], "text")
         import itertools
         clock = itertools.count()
-        monkeypatch.setattr("uiux.trainer.time.monotonic", lambda: next(clock) * 0.25)
+        monkeypatch.setattr("uiux.trainer_parts.typing_input.time.monotonic", lambda: next(clock) * 0.25)
         text = tw.session.text
         key = lambda ch, w=tw: w._on_key(SimpleNamespace(keysym="x", keycode=0, char=ch, state=0))
         cw._on_key(SimpleNamespace(keysym="x", keycode=0, char=text[0], state=0))   # з вікна графіків
@@ -1136,7 +1136,7 @@ def test_history_file_append_load_clear(tmp_path, monkeypatch):
     path = tmp_path / T.HISTORY_FILE
     assert path.exists() and not (tmp_path / (T.HISTORY_FILE + ".tmp")).exists()
     # обрізання до HISTORY_MAX
-    monkeypatch.setattr(T, "HISTORY_MAX", 3)
+    monkeypatch.setattr(T.history, "HISTORY_MAX", 3)   # константа — у core/trainer/history.py
     for i in range(5):
         T.append_history("corne_42", {**rec, "t": i})
     assert [r["t"] for r in T.load_history("corne_42")] == [2, 3, 4]
@@ -1207,7 +1207,8 @@ def test_trainer_shrinks_to_screen(tmp_path, monkeypatch):
     розміри менші за бажані (у settings лишаються бажані), а «+» понад екран не росте."""
     import tkinter as tk
     from config import settings
-    from uiux import app as A, trainer as UT
+    from uiux import app as A
+    from uiux.trainer_parts import view as UT   # screen_room — у частині «вигляд»
     monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
     settings.save(trainer_board_scale=1.0, trainer_text_size=28, trainer_mode="quotes")
     root = tk.Tk()
