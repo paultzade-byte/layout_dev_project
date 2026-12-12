@@ -580,6 +580,22 @@
 
 ---
 
+## Сесія 2026-12-12 (ніч) — рефакторинг: app.py і тренажер на частини (гілка refactor/app-split, worktree ../layout_dev_refactor)
+
+- Навіщо: правило автора (CLAUDE.md) — модулів забагато, щоб тримати в голові; великі файли — розбити.
+  Чисте перенесення без зміни поведінки, крок = коміт, після кожного — GUI/тренажерні тести, наприкінці — повні.
+- `uiux/app.py` 2513 -> 397 рядків: `uiux/app_parts/` (14 модулів, найбільший `board.py` ~410). `LayoutBuilderApp` —
+  ті самі методи через mixin-и; імена `uiux.app.*`, які беруть тести/скрипти, лишились (блок у кінці імпортів).
+- `uiux/trainer.py` 982 -> ~300: `uiux/trainer_parts/` (view, sources, stats, typing_input, consts).
+- `core/trainer.py` -> пакет `core/trainer/` (7 модулів по 30–310 рядків); `from core import trainer` / `trainer.X` — як було.
+- Тести: змінились лише цілі monkeypatch — `trainer.quotes.OWN_MAX_BYTES`, `trainer.history.HISTORY_MAX`,
+  `uiux.trainer_parts.view.screen_room`, `uiux.trainer_parts.typing_input.time.monotonic` (те саме, що й раніше,
+  але там, де ім'я читають).
+- Не чіпали: `core/scorer.py` (таблиці + delta + bigram_events — окремо й обережно), `core/export.py`, `core/mutator.py`.
+- Перевірено: pytest 559 + 1 skip, check_delta (1.9e-15), node 66, імпорт scripts/*.py, Windows CI (див. гілку).
+
+---
+
 ## Сесія 2026-12-12 (вечір) — інтеграція за фічафлагами (гілка integrate/flags, worktree ../layout_dev_integrate)
 
 - Автор: злити незлиті гілки в main, а незавершене сховати фічафлагами, щоб збірку можна було запускати
