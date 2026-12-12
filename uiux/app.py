@@ -25,7 +25,6 @@ from core import throttle
 from core import export
 from core import personal
 from core import features
-from config.paths import layouts_dir
 from pathlib import Path
 # keeping this dead import for possible bedugging process
 #from log.loggers.state_hasher import StateHasher
@@ -33,8 +32,7 @@ from pathlib import Path
 
 from uiux.theme import (  # noqa: E402  (тема спільна з uiux/render.py)
     ACCENT, BG, BUTTON, BUTTON_HOVER, FINGER_COLORS, FONT, KEY_FONT, PANEL, SLOT, TEXT, TEXT_DIM,
-    init_ui_scale, px, set_window_icon, windows_dpi_aware, ACCENT_TEXT, BUTTON_TEXT, FILL_TEXT, RADIUS, INK,
-    text_on,
+    init_ui_scale, px, set_window_icon, windows_dpi_aware, BUTTON_TEXT, FILL_TEXT, RADIUS, INK, text_on,
 )
 from uiux import settings_window  # noqa: E402
 from uiux.widgets import IconButton, emblem  # noqa: E402
@@ -42,7 +40,7 @@ from uiux.widgets import IconButton, emblem  # noqa: E402
 from uiux.app_parts.consts import (  # noqa: E402,F401
     ZMK_SCRIPTS, GEOMETRIES_ORDER, geometry_enabled, SCORE_SCALE, NEW_LOOK, HEAT_TITLES,
 )
-from uiux.app_parts.keys import style_key, HEAT_KEY_FONT  # noqa: E402,F401
+from uiux.app_parts.keys import HEAT_KEY_FONT  # noqa: E402,F401
 from uiux.app_parts.buttons import make_button, ButtonPanel  # noqa: E402,F401
 from uiux.app_parts.layout_data import (  # noqa: E402,F401
     OTHER_KEYBOARD, adapt_layout_data, altgr_from_data, layout_data_problem, make_score_display,
@@ -54,6 +52,7 @@ from uiux.app_parts.search import SearchMixin  # noqa: E402
 from uiux.app_parts.board import BoardMixin  # noqa: E402
 from uiux.app_parts.menus import MenusMixin  # noqa: E402
 from uiux.app_parts.knobs import KnobsMixin  # noqa: E402
+from uiux.app_parts.files import FilesMixin  # noqa: E402
 
 
          # drop-down with a list of keyboard matrices
@@ -61,7 +60,7 @@ from uiux.app_parts.knobs import KnobsMixin  # noqa: E402
          # combo.set("Select your layout")
          # combo.pack(pady=20)
 
-class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMixin, MenusMixin, KnobsMixin):
+class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMixin, MenusMixin, KnobsMixin, FilesMixin):
     def __init__(
         self,
         root,
@@ -240,162 +239,6 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self._apply_mode_ui()
         self._add_tooltips()
         self._center_window()
-
-    # ------------------------------------------------------------------
-    # Файли розкладки: «Відкрити…», «Зберегти», «Зберегти як…»
-    # ------------------------------------------------------------------
-    def show_file_menu(self):
-        """Меню «Файли» (нові скіни): ті самі дії й той самий стан, що й у файлових кнопок."""
-        p = self.button_panel
-        menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=ACCENT_TEXT, disabledforeground=TEXT_DIM, font=(FONT, 10), bd=0)
-        items = [("Відкрити…", p.button_open), ("Зберегти", p.button_save), ("Зберегти як…", p.button_save_as),
-                 None, ("Скрін", p.button_screenshot)]
-        if self._export_mode():         # експорт в ОС — лише «Звичайна», як і кнопка
-            items.append(("Експорт…", p.button_export))
-        for item in items:
-            if item is None:
-                menu.add_separator()
-                continue
-            label, b = item
-            menu.add_command(label=label, command=b.cget("command"), state=b.cget("state"))
-        b = self.button_files or self.button_settings
-        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
-        return menu
-
-    def _can_restart(self) -> bool:
-        """Перезапуск з «Налаштувань»: не під час пошуку й перерахунку ваг."""
-        return not self.processor.is_running and not self._weights_busy
-
-    def _unsaved_changes(self) -> bool:
-        """Чи відрізняється дошка від того, з чим режим стартує наступного разу (тобто чи загубить
-        щось перезапуск): літери, заморожені клавіші й AltGr-символи — усе, що пише «Зберегти»."""
-        start, path = self._session_start_layout(self.geometry_name)
-        if not self._board_is(start):
-            return True
-        frozen = {k.position_id: bool(k.is_frozen) for k in start.keys}
-        if any(frozen.get(k.position_id) != bool(k.is_frozen) for k in self.layout.keys):
-            return True
-        altgr = self._file_altgr(path, start)
-        if altgr is None:      # файл без AltGr (чи вбудована) — стартує з типових geometry.json
-            altgr = geometry_config(self.geometry_name).get("altgr") or {}
-        return dict(self.geometry.get("altgr") or {}) != dict(altgr)
-
-    def _before_restart(self) -> bool:
-        """Перед перезапуском: якщо на дошці не те, з чого режим стартує, — спитати, чи зберегти
-        (як ↺ ЙЦУКЕН). Решта (режим, повзунки, CPU, статистика) і так уже в settings.json."""
-        if not self._unsaved_changes():
-            return True
-        answer = messagebox.askyesnocancel(
-            "Перезапуск", "Розкладка на дошці не збережена.\n\nЗберегти її перед перезапуском?",
-            parent=self.root)
-        if answer is None:
-            return False
-        return self.on_save() if answer else True
-
-    def _set_file_buttons(self, state):
-        panel = self.button_panel
-        for b in (panel.button_open, panel.button_save, panel.button_save_as, panel.button_screenshot,
-                  panel.button_export, panel.button_train, *getattr(self, "heat_buttons", {}).values()):
-            b.config(state=state)
-        if state == "disabled" and getattr(self, "heat_shown", None):
-            self.heat_latched = None   # пошук / вкладка шару — мапу знімаємо
-            self._show_heat(None)
-
-    def _dialog_dir(self):
-        return str(self._last_dir or layouts_dir())
-
-    def _set_current_file(self, path):
-        self.current_file = Path(path) if path else None
-        self._last_dir = self.current_file.parent if self.current_file else self._last_dir
-        name = f" — {self.current_file.name}" if self.current_file else ""
-        self.root.title(f"Оптимізатор розкладки {VERSION}{name}")
-
-    def on_save(self):
-        """Перезаписує відкритий/збережений файл; якщо його ще нема — як «Зберегти як…»."""
-        if self.processor.is_running:
-            return False
-        if self.current_file is None:
-            return self.on_save_as()
-        return self._save_to(self.current_file)
-
-    def on_save_as(self) -> bool:
-        """True — збережено; False — скасовано діалог або помилка."""
-        if self.processor.is_running:
-            return False
-        stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
-        path = filedialog.asksaveasfilename(
-            parent=self.root, title="Зберегти розкладку",
-            initialdir=self._dialog_dir(), initialfile=f"layout_{self.geometry_name}_{stamp}.json",
-            defaultextension=".json", filetypes=[("Розкладка (JSON)", "*.json")])
-        return bool(path) and self._save_to(path)
-
-    def _save_to(self, path) -> bool:
-        try:
-            saved = self.processor.layout_save(self.layout, path, self.geometry.get("altgr"))
-        except OSError as error:
-            messagebox.showerror("Зберегти", f"Не вдалося зберегти:\n{error}")
-            return False
-        self._set_current_file(saved)
-        # наступний сеанс цього режиму стартує з цього файлу (вбудована лишається на «↺ За замовчуванням»)
-        start_files = settings.load().get("start_files") or {}
-        settings.save(start_files={**start_files,
-                                   self._start_files_key(self.geometry_name, self.hand_off): str(Path(saved).resolve())})
-        self.status_var.set(f"Збережено: {saved}")
-        self.toasts.show(f"Збережено: {saved}")
-        return True
-
-    def on_open(self):
-        if self.processor.is_running:
-            return
-        path = filedialog.askopenfilename(
-            parent=self.root, title="Відкрити розкладку", initialdir=self._dialog_dir(),
-            filetypes=[("Розкладка (JSON)", "*.json"), ("Усі файли", "*")])
-        if not path:
-            return
-        try:
-            data = adapt_layout_data(self.processor.layout_load(path), self.geometry)
-            problem = self.layout_file_problem(data)
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            problem = f"файл не читається як розкладка: {error}"
-        if problem:
-            messagebox.showerror("Відкрити", f"{Path(path).name}: {problem}")
-            return
-        # старий файл без AltGr — типові з геометрії
-        self._set_altgr(altgr_from_data(data, self.layout) or geometry_config(self.geometry_name).get("altgr"))
-        self._apply_recorded_state(data)
-        self._set_current_file(path)
-        self.status_var.set(f"Відкрито: {path} · {self.status_var.get()}")
-
-    def layout_file_problem(self, data) -> str | None:
-        """Чи підходить файл до поточного режиму (див. layout_data_problem)."""
-        problem = layout_data_problem(data, self.layout)
-        if problem == OTHER_KEYBOARD:
-            return (f"це розкладка для іншої клавіатури (режим зараз — "
-                    f"{GEOMETRY_TITLES.get(self.geometry_name, self.geometry_name)})")
-        return problem
-
-    def _apply_recorded_state(self, data: list[dict]):
-        state_by_position = {
-            p["position_id"]: (p["char"], bool(p.get("is_frozen", False))) for p in data
-        }
-        # rewrite the layout
-        for key in self.layout.keys:
-            if key.position_id in state_by_position:
-                char, is_frozen = state_by_position[key.position_id]
-                if not char and personal.is_filler(key.char):
-                    continue     # порожнє місце шару у файлі — лишається заповнювачем
-                key.char = char
-                key.is_frozen = is_frozen
-        # rebuild the layout UI matrix
-        for slot in self.slots:
-            widget = slot.current_key
-            if widget is None:
-                continue
-            key = widget.key
-            widget.is_frozen = key.is_frozen
-            style_key(widget)
-        self._notify_layout_changed()
 
     # ------------------------------------------------------------------
     # Tabs: editor / read-only keyboard layers
