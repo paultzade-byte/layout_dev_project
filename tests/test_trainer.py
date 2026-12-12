@@ -1207,7 +1207,8 @@ def test_trainer_shrinks_to_screen(tmp_path, monkeypatch):
     розміри менші за бажані (у settings лишаються бажані), а «+» понад екран не росте."""
     import tkinter as tk
     from config import settings
-    from uiux import app as A, trainer as UT
+    from uiux import app as A
+    from uiux.trainer_parts import view as UT   # screen_room — у частині «вигляд»
     monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
     settings.save(trainer_board_scale=1.0, trainer_text_size=28, trainer_mode="quotes")
     root = tk.Tk()
