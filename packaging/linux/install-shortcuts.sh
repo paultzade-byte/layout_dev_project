@@ -46,5 +46,7 @@ EOF
         gio set "$DESKTOP/$n.desktop" metadata::trusted true 2>/dev/null || true
     fi
 done
+# іконки — під скін, якщо в «Налаштуваннях» увімкнено «Іконки програм у стилі скіна»
+(cd "$ROOT" && "$PY" -m uiux.shortcut_icons) 2>/dev/null || true
 update-desktop-database "$APPS" 2>/dev/null || true
 echo "Готово: «${titles[0]}», «${titles[1]}» і «${titles[2]}» — у меню застосунків${DESKTOP:+ і на робочому столі}."
