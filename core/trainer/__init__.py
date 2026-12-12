@@ -25,41 +25,46 @@ STEP літери за частотою. Нова (остання відкрит
 залежать від вибраної в системі розкладки для літерних клавіш), а якщо keycode
 незнайомий (macOS) — із символу за таблицями ЙЦУКЕН/QWERTY. Працює для
 геометрій, де в позиціях є `key` (звичайна клавіатура); Corne сама шле літери.
+
+Частини пакета (тут лише збираються в одне core.trainer — `trainer.X` працює як раніше):
+    alphabet.py   алфавіт, розділові, normalize        quotes.py     цитати, «Свій текст», пошук
+    words.py      рівні й генерація рядків (WordSource) stats.py      статистика по літерах, рівень
+    history.py    історія забігів і графіки            translate.py  перекладач фізичних клавіш
+    session.py    сесія рядка: швидкість, точність
+Константу в тесті підміняти там, де її читають: monkeypatch.setattr(trainer.history, "HISTORY_MAX", …),
+а не trainer.HISTORY_MAX (це лише копія імені).
 """
 
-
-
-# частини — core/trainer/*.py; тут їх імена збираються в одне core.trainer
-from core.trainer.alphabet import (  # noqa: E402,F401
+from core.trainer.alphabet import (  # noqa: F401
     ALPHABET, _APOSTROPHES, PUNCT, WORD_PUNCT, _PUNCT_MAP, normalize,
 )
-from core.trainer.quotes import (  # noqa: E402,F401
+from core.trainer.quotes import (  # noqa: F401
     QUOTES_FILE, load_quotes, _str_or_empty, quote_source, quote_text, OWN_CHARS, OWN_MAX_BYTES,
     read_text_file, text_chunks, same_place, pick_quote, missing_letters, _search_words, search_quotes,
     quote_words,
 )
-from core.trainer.words import (  # noqa: E402,F401
+from core.trainer.words import (  # noqa: F401
     STEP, LINE_CHARS, FOCUS_WEIGHT, WEAK_WEIGHT, MIN_REAL_WORDS, HARD_TOP, REPEAT, PUNCT_AFTER, PUNCT_FOCUS,
     PUNCT_EXTRA_AFTER, PUNCT_DASH, PUNCT_WRAP, unlock_order, Order, make_order, level_count, letters_at,
     WordSource, hard_targets, _FINGER_NO, ALT_MIN_SHARE, ALT_MIN_LEN, ROLL_TOP, ROLL_MAX_ROWS, key_fingers,
     is_alternation, is_roll, alternation_share, alternation_words, roll_targets,
 )
-from core.trainer.stats import (  # noqa: E402,F401
+from core.trainer.stats import (  # noqa: F401
     STATS_FILE, STAT_FIELDS, MIN_SAMPLES, WEAK_TOP, LEVEL_UP_LINES, LEVEL_UP_ACCURACY, LEVEL_UP_SPREAD,
     WORD_COUNTS, DEFAULT_WORDS, _stats_path, load_stats, _clean, save_stats, IMPORTED_FILE, device_id,
     load_imported, save_imported, clear_imported, combined_stats, merge_stats, weak_letters,
     next_word_count, should_level_up,
 )
-from core.trainer.history import (  # noqa: E402,F401
+from core.trainer.history import (  # noqa: F401
     HISTORY_FILE, HISTORY_MAX, HISTORY_MODES, HISTORY_MAX_CPM, CURVE_MAX, LAST_RUN_EMPTY, ALL_RUNS_EMPTY,
     speed_curve, _number, clean_history, next_run_index, history_record, _r0, last_run_caption,
     all_runs_caption, _history_path, _read_history_file, _write_history_file, run_by_index, load_history,
     append_history, clear_history,
 )
-from core.trainer.translate import (  # noqa: E402,F401
+from core.trainer.translate import (  # noqa: F401
     SHIFT_MASK, LOCK_MASK, _ROWS, X11_KEYCODES, WIN_VK, BY_CHAR, ALTGR_MASK, SPACE_KEYCODE, key_outputs,
     can_translate, Translator, _caps_applies, as_is, fit,
 )
-from core.trainer.session import MIN_ELAPSED_S, PAUSE_S, Session  # noqa: E402,F401
+from core.trainer.session import MIN_ELAPSED_S, PAUSE_S, Session  # noqa: F401
 
 
