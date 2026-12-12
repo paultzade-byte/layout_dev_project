@@ -16,7 +16,7 @@ from config.main_config import (MOVES_CONFIG, STATISTIC, ACTIVE, GEOMETRIES, GEO
 from config import settings
 from config import stats_files
 from core.layout_factory import build_layout, build_key_from_position
-from core.models import Finger, Hand, Layout, Key
+from core.models import Finger, Hand, Layout
 from core.scorer import MovementScoringEngine
 from uiux.processors import OptimizationProcessor
 from uiux import layer_view
@@ -38,371 +38,28 @@ from pathlib import Path
 # keeping this dead import for possible bedugging process
 #from log.loggers.state_hasher import StateHasher
 
-ZMK_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts" / "zmk"
-# порядок кнопок перемикача: спершу «Звичайна» (для більшості людей)
-GEOMETRIES_ORDER = ["generic_105_alpha", "corne_42", "dactyl"]
-
-
-def geometry_enabled(name: str) -> bool:
-    """Режим доступний: Dactyl — лише з фічафлагом dactyl (core/features.py), інакше «незабаром»."""
-    return name != "dactyl" or features.enabled("dactyl")
-# режим, у якому є шари клавіатури і запис по USB (ZMK Studio)
-ZMK_GEOMETRY = "corne_42"
-# штраф показується в тій самій шкалі, що й у scripts/ (x1e8)
-SCORE_SCALE = 1e8
 
 from uiux.theme import (  # noqa: E402  (тема спільна з uiux/render.py)
-    ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, DROP_OK, FINGER_COLORS, FONT, FROZEN_BG, FROZEN_FG,
-    GROUP_COLORS, KEY_FONT, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, blend, init_ui_scale, px, set_window_icon,
-    windows_dpi_aware,
-    ui_scale, ACCENT_TEXT, BUTTON_TEXT, DROP_TEXT, FILL_TEXT, KEY_STYLE, BUTTON_STYLE, RADIUS, INK, text_on,
+    ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, DROP_OK, FINGER_COLORS, FONT, KEY_FONT, PANEL, SLOT,
+    TEXT, TEXT_DIM, init_ui_scale, px, set_window_icon, windows_dpi_aware, ui_scale, ACCENT_TEXT,
+    BUTTON_TEXT, DROP_TEXT, FILL_TEXT, RADIUS, INK, text_on,
 )
-from uiux import keycap  # noqa: E402
 from uiux import settings_window  # noqa: E402
-from uiux.theme import SKIN, DEFAULT_SKIN  # noqa: E402
 from uiux.widgets import IconButton, emblem  # noqa: E402
-
-# нові скіни (не «Ностальгія»): емблема й назва зверху, файли — у меню-піктограмі, нижній ряд —
-# [Start][Reheat] … [Тренування] по центру … [На клаву][З клави]
-NEW_LOOK = SKIN != DEFAULT_SKIN
-
-
-def style_key(widget, border: str | None = None, finger: Finger | None = None) -> None:
-    """Єдине місце, де задається вигляд клавіші. Під час перетягування:
-    border — рамка (DROP_OK / DROP_BLOCKED), finger — зона пальця, в яку
-    клавіша потрапить (попередній перегляд кольору)."""
-    key = widget.key
-    # cap — палець, у кольорі якого ковпачок у стилі скіна малює layout_key (uiux/keycap.py);
-    # None — клавішу заливає сам віджет (старий вигляд, теплова мапа, заморожена)
-    cap = None
-    mod = key.position_id in getattr(widget, "mod_ids", ())
-    # теплова мапа (core/heat.py): {position_id: {fill, ink, text}} — спільна для всіх клавіш
-    heat_map = getattr(widget, "heat_map", None)
-    cell = heat_map.get(key.position_id) if heat_map is not None else None
-    if cell is not None:
-        bg, fg = cell["fill"], cell["ink"]
-    elif heat_map is not None and len(key.char) == 1 and key.char.strip():
-        bg, fg = SLOT, TEXT_DIM            # літера без даних — сіра
-    elif mod and KEY_STYLE != "fill":
-        # службова клавіша (role mod: пробіл, ⌫, Shift…) у нових скінах — нейтральна, без бурштину
-        # заморожених (у «Ностальгії» — як було: вона заморожена і так і виглядає)
-        bg, fg = SLOT, TEXT_DIM
-    elif widget.is_frozen:
-        bg, fg = FROZEN_BG, FROZEN_FG
-    elif KEY_STYLE == "fill":
-        bg, fg = FINGER_COLORS.get(finger or key.finger, TEXT_DIM), FILL_TEXT
-    else:   # ковпачок у стилі скіна; рамка підсвітки (перетягування) — колір дошки
-        bg, fg, cap = PANEL, KEY_TEXT, finger or key.finger
-    widget.cap = cap
-    border = border or (TEXT_DIM if mod and KEY_STYLE != "fill" else FROZEN_FG if widget.is_frozen else bg)
-    # службові клавіші (Shft, SPA...) — підписи як на картинці (render.MOD_LABELS)
-    text = getattr(widget, "labels", {}).get(key.char, key.char)
-    if personal.is_filler(text):      # порожнє місце на шарі (однією рукою) — без підпису
-        text = ""
-    widget.config(bg=bg, highlightthickness=px(2), highlightbackground=border, highlightcolor=border)
-    widget.itemconfig(widget.text_id, text=text, fill=fg,
-                      font=(FONT, 11, "bold") if len(text) > 2 else HEAT_KEY_FONT if cell is not None else KEY_FONT)
-    # AltGr-символ клавіші (geometry["altgr"]: літера -> символ) — дрібно в
-    # правому верхньому куті, як на картинці; іде за літерою при перетягуванні.
-    # altgr_positions (Corne: ґ на шарі CYR_S) — прив'язаний до позиції, як риска homing.
-    extra = "" if widget.is_frozen else _extra_char(widget, key)
-    widget.itemconfig(widget.altgr_id, text=extra, fill=fg, state="normal" if extra else "hidden")
-    widget.itemconfig(widget.note_id, text=cell["text"] if cell is not None else "", fill=fg,
-                      state="normal" if cell is not None else "hidden")
-    # риска орієнтира (F/J, geometry "homing") — належить місцю, не літері:
-    # після перетягування клавіша з новим position_id перемальовується
-    homing = key.position_id in getattr(widget, "homing_ids", ())
-    widget.itemconfig(widget.homing_id, fill=fg, state="normal" if homing else "hidden")
-    widget.heat_cell = cell is not None
-    layout_key(widget)
+# частини вікна — uiux/app_parts/ (тут — лише збирання LayoutBuilderApp і запуск)
+from uiux.app_parts.consts import (  # noqa: E402,F401
+    ZMK_SCRIPTS, GEOMETRIES_ORDER, geometry_enabled, ZMK_GEOMETRY, SCORE_SCALE, NEW_LOOK, HEAT_TITLES,
+    YCUKEN_GEOMETRIES, TITLE_ALLOWANCE, KNOB_TIPS,
+)
+from uiux.app_parts.keys import (  # noqa: E402,F401
+    style_key, HEAT_KEY_FONT, layout_key, _extra_char, Slot, KeyLabel,
+)
+from uiux.app_parts.buttons import make_button, ButtonPanel  # noqa: E402,F401
+from uiux.app_parts.layout_data import (  # noqa: E402,F401
+    OTHER_KEYBOARD, adapt_layout_data, altgr_from_data, layout_data_problem, make_score_display,
+)
 
 
-# літера на тепловій мапі: нижче — відсоток, тож дрібніша за KEY_FONT (17), інакше
-# хвостики у, р, ф обрізались / налазили на цифри
-HEAT_KEY_FONT = (FONT, 14, "bold")
-
-
-def layout_key(widget, width: int | None = None, height: int | None = None) -> None:
-    """Розставляє написи клавіші під її розмір (і після snap_to_slot / <Configure>)."""
-    w = width or widget.winfo_width()
-    h = height or widget.winfo_height()
-    if w <= 1 or h <= 1:                         # ще не показана — розмір з place
-        w, h = getattr(widget, "size", (w, h))
-    widget.size = (w, h)
-    edge = px(2)                                 # рамка (highlightthickness)
-    widget.coords(widget.altgr_id, w - px(5), px(2))
-    cap = getattr(widget, "cap", None)
-    lift = px(keycap.BOTTOM.get(KEY_STYLE, 0)) if cap is not None else 0   # нижній борт / смужка ковпачка
-    widget.coords(widget.note_id, w / 2, h - px(2))
-    # з тепловою мапою — літера (дрібніша, HEAT_KEY_FONT) посередині між верхом і відсотком:
-    # за справжніми розмірами шрифту, тож хвостики у, р, ф не налазять на цифри (Windows, 175%)
-    note_box = widget.bbox(widget.note_id) if getattr(widget, "heat_cell", False) else None
-    top = note_box[1] if note_box else h
-    widget.coords(widget.text_id, w / 2, (edge + top) / 2 if note_box else h / 2)
-    bottom = h - px(render.HOMING_BOTTOM + (11 if getattr(widget, "heat_cell", False) else 0)) - lift
-    half = px(render.HOMING_W) / 2
-    widget.coords(widget.homing_id, w / 2 - half, bottom - px(render.HOMING_H), w / 2 + half, bottom)
-    if cap is not None:
-        keycap.draw(widget, edge, edge, w - edge, h - edge, cap, tag="cap")
-    elif KEY_STYLE != "fill":
-        widget.delete("cap")
-
-
-# Нижній ряд кнопок на Linux: шрифт Ubuntu ширший за Segoe UI, і ряд Corne (9 кнопок)
-# виходив 995 px при дошці 860 — вікно ширшало, праворуч порожньо. Тут дрібніший шрифт
-# і вужчі поля (ряд ~854 px); Windows / macOS — як було (11 pt, поля 16).
-ROW_FONT_SIZE, ROW_PADX = (10, 12) if sys.platform.startswith("linux") else (11, 16)
-
-
-def make_button(parent, text, command, small=False, color=None, row=False):
-    """Кнопка апки: заокруглена (uiux.widgets.RoundButton), hover — сама.
-    color — кнопка групи: рамка і текст цього кольору, hover — його відтінок.
-    row — кнопка нижнього ряду (ButtonPanel): розмір під ОС, див. ROW_FONT_SIZE."""
-    size, padx = (9, 8) if small else (ROW_FONT_SIZE, ROW_PADX) if row else (11, 16)
-    if BUTTON_STYLE == "outline":   # nostalgia: рамка й текст кольору групи
-        bg, fg, hover = BUTTON, color or TEXT, blend(color, BUTTON, 0.25) if color else BUTTON_HOVER
-    elif BUTTON_STYLE == "tint" and color:   # заливка кольором групи, текст — TEXT
-        bg, fg, hover = color, TEXT, blend(TEXT, color, 0.12)
-    else:   # колір групи — мітка (смужка / лінія / тінь / борт), текст — BUTTON_TEXT
-        bg, fg, hover = BUTTON, BUTTON_TEXT, BUTTON_HOVER
-    return RoundButton(
-        parent, text=text, command=command, font=(FONT, size, "bold"),
-        bg=bg, fg=fg, outline=color, activebackground=hover, disabledforeground=TEXT_DIM,
-        padx=padx, pady=3 if small else 6, radius=(6 if small else 8) if BUTTON_STYLE == "outline" else RADIUS,
-    )
-
-OTHER_KEYBOARD = "це розкладка для іншої клавіатури"
-
-
-def adapt_layout_data(data, geometry: dict):
-    """Файл іншої геометрії з тими самими id літер (`same_ids_as`, Dactyl <- Corne) —
-    лише його літерні позиції (великі пальці Corne на Dactyl — інші клавіші). Інакше — як є."""
-    other = geometry.get("same_ids_as")
-    if not other or not isinstance(data, list) or not all(isinstance(d, dict) for d in data):
-        return data
-    positions = GEOMETRIES[other]["positions"]
-    if {d.get("position_id") for d in data} != {p["id"] for p in positions}:
-        return data
-    letter_ids = {p["id"] for p in positions if p.get("role") != "mod"}
-    return [d for d in data if d["position_id"] in letter_ids]
-
-
-def altgr_from_data(data, layout) -> dict | None:
-    """AltGr-символи з файлу розкладки ({літера: символ}, поле "altgr" запису клавіші) або None —
-    файл без них (старий / з клави). Біті записи (не літера дошки, не 1 символ) — пропускаються."""
-    if not isinstance(data, list):
-        return None
-    entries = [d for d in data if isinstance(d, dict) and "altgr" in d]
-    if not entries:
-        return None
-    letters = {k.char for k in layout.keys if len(k.char) == 1 and k.char.strip()}
-    return {d["char"]: d["altgr"] for d in entries
-            if d.get("char") in letters and isinstance(d["altgr"], str) and len(d["altgr"]) == 1
-            and d["altgr"].strip()}
-
-
-def layout_data_problem(data, layout) -> str | None:
-    """Чи підходить файл розкладки до layout: ті самі позиції (не позиції іншої
-    геометрії) й той самий набір літер (інакше — розкладка іншої клавіатури або
-    зіпсований файл)."""
-    if not isinstance(data, list) or not all(isinstance(d, dict) for d in data):
-        return "очікується список клавіш"
-    ids = {k.position_id for k in layout.keys}
-    file_ids = {d["position_id"] for d in data}
-    if not file_ids <= ids:
-        return OTHER_KEYBOARD
-    # позиції Corne — підмножина ANSI: файл, що точно збігається з позиціями іншої
-    # геометрії, — розкладка для неї (старі неповні файли цього режиму сюди не потрапляють)
-    if file_ids != ids and any(file_ids == {q["id"] for q in g.get("positions", [])}
-                               for g in GEOMETRIES.values()):
-        return OTHER_KEYBOARD
-    letters = lambda chars: sorted(c for c in chars if len(c) == 1 and not personal.is_filler(c))
-    here = letters(k.char for k in layout.keys if k.position_id in file_ids)
-    there = letters(d["char"] for d in data)
-    if here != there:
-        return "набір символів не збігається з поточним режимом"
-    return None
-
-
-def make_score_display(statistic, moves_config, engine=None):
-    """engine — уже підготовлений (prepare_statistics) — щоб не рахувати двічі."""
-    engine_holder = {"engine": engine} if engine is not None else {}
-
-    def on_layout_changed(layout):
-        engine = engine_holder.get("engine")
-        if engine is None:
-             # дорогий prepare_statistics() — рівно один раз, на перший виклик
-             engine = MovementScoringEngine(layout.keys, moves_config)
-             engine.prepare_statistics(statistic)
-             engine_holder["engine"] = engine
-        else:
-            # усі наступні виклики — дешевий шлях, той самий, що і в SA-циклі
-            engine.update_layout(layout.keys)
-        score = engine.score().total_penalty
-
-        return f"Штраф: {score / SCORE_SCALE:.2f}"
-    return on_layout_changed
-
-
-HEAT_TITLES = {"freq": "частота натискань, %", "pain": "незручність, % штрафу"}
-YCUKEN_GEOMETRIES = {"generic_105_alpha"}  # де `default` позицій = ЙЦУКЕН
-TITLE_ALLOWANCE = 70  # заголовок вікна + панель задач, px
-
-
-# Підказки при наведенні (uiux/tooltip.py): «мануал мало хто читає»
-KNOB_TIPS = {
-    "home_row": "Наскільки тримати часті літери в домашньому (середньому) ряду, "
-                "де пальці лежать у спокої.",
-    "vertical": "Штраф, коли один палець набирає дві літери підряд з різних рядів "
-                "(палець «стрибає» вгору-вниз).",
-    "pinky": "Наскільки розвантажувати мізинці — найслабші пальці.",
-    "alternation": "Ліворуч — більше перекатів (кілька літер підряд однією рукою), "
-                   "праворуч — частіше чергувати руки.",
-    "closeness": "Тримати літери ближче до звичних місць ЙЦУКЕН, щоб легше перевчитись. "
-                 "Галочка вмикає, повзунок — наскільки сильно.",
-}
-
-
-def _extra_char(widget, key) -> str:
-    """Другий символ клавіші: AltGr за літерою (звичайна) або прив'язаний до позиції (Corne: ґ)."""
-    return (getattr(widget, "altgr", {}).get(key.char)
-            or getattr(widget, "altgr_fixed", {}).get(key.position_id, ""))
-
-
-class Slot:
-    def __init__(self, position, x, y, width, height):
-        slot_id = position["id"]
-        self.id = slot_id
-        self.x = x
-        self.y = y
-        self.width = width
-        self.center_x = x + width / 2
-        self.center_y = y + height / 2
-        self.current_key = None  # the tkinter widget permanently anchored here
-        self.finger = build_key_from_position(position).finger
-
-
-class KeyLabel(tk.Canvas):
-    """Клавіша дошки — одне полотно: літера, AltGr-символ, відсоток теплової мапи й риска
-    орієнтира малюються на ньому (style_key / layout_key), без дочірніх віконець.
-    Раніше це були tk.Label, покладені всередину клавіші (place): на Windows кожен —
-    окреме вікно (HWND) зі своїм перемальовуванням, тож під час перетягування AltGr-символ
-    зникав / не їхав за літерою, а відсотки теплових мап блимали."""
-    key: Key
-    is_frozen: bool
-    current_slot: Slot
-
-    def __init__(self, master, width: int, height: int):
-        super().__init__(master, width=width, height=height, bd=0, highlightthickness=px(2),
-                         cursor="hand2", takefocus=0)
-        self.size = (width, height)
-        self.text_id = self.create_text(0, 0, text="", justify="center")
-        # підсвітка AltGr-символу під курсором (його можна тягнути на іншу літеру) — під символом
-        self.altgr_bg_id = self.create_rectangle(0, 0, 0, 0, width=0, state="hidden")
-        self.altgr_id = self.create_text(0, 0, text="", anchor="ne", font=(FONT, 10, "bold"), state="hidden")
-        self.note_id = self.create_text(0, 0, text="", anchor="s", font=(FONT, 8, "bold"), state="hidden")
-        self.homing_id = self.create_rectangle(0, 0, 0, 0, width=0, state="hidden")
-        self.bind("<Configure>", lambda e: layout_key(self, e.width, e.height))
-
-    def lift(self, aboveThis=None):
-        """Підняти саму клавішу над сусідами (у tk.Canvas lift — це tag_raise для фігур)."""
-        tk.Misc.tkraise(self, aboveThis)
-
-    def shown(self, item: int) -> str:
-        """Текст напису, якщо його видно (для тестів і підказок): "" — схований."""
-        return "" if self.itemcget(item, "state") == "hidden" else self.itemcget(item, "text")
-
-
-INNER_GAP = 6     # px між кнопками однієї групи
-GROUP_GAP = 18    # px між групами щонайменше
-
-
-class ButtonPanel:
-     def __init__(
-         self,
-         root,
-         logic
-     ):
-         self.root = root
-         self.logic = logic
-         # групи по 1–2 кнопки одного кольору (GROUP_COLORS): усередині групи INNER_GAP, між
-         # групами — «пружини» (не менше GROUP_GAP, вільне місце порівну), тож ряд у будь-якому
-         # режимі тягнеться від краю до краю дошки; сховану групу прибирає arrange()
-         self.button_frame = tk.Frame(self.root, bg=BG)
-         self.button_frame.pack(fill="x", padx=px(20), pady=(0, px(14)))
-         group = lambda: tk.Frame(self.button_frame, bg=BG)
-         if NEW_LOOK:
-             # файлові кнопки — у невидимій рамці: їх логіку (стан, підказки, тести) викликає меню
-             # «Файли» (LayoutBuilderApp.show_file_menu), у ряду їх нема
-             kb, run, train = (group() for _ in range(3))
-             open_ = save = picture = self.file_frame = group()
-             self.groups = [run, train, kb]
-         else:
-             kb, run, train, open_, save, picture = (group() for _ in range(6))
-             self.groups = [kb, run, train, open_, save, picture]
-
-         # клавіатура: шари <-> розкладка на екрані (scripts/zmk/keyboard_sync.py)
-         self.keyboard_frame = kb
-         self.button_kb_write = make_button(kb, "На клаву", self.logic.on_keyboard_write, color=GROUP_COLORS["keyboard"], row=True)
-         self.button_kb_read = make_button(kb, "З клави", self.logic.on_keyboard_read, color=GROUP_COLORS["keyboard"], row=True)
-         self.button_start = make_button(run, "Start", self.logic.toggle_optimization, color=GROUP_COLORS["run"], row=True)
-         self.button_reheat = make_button(
-             run, "Reheat",
-             lambda: self.logic.processor.optimizer.reheat() if self.logic.processor.optimizer else None,
-             color=GROUP_COLORS["run"], row=True)
-         # тренажер друку на розкладці з дошки (uiux/trainer.py), модальне вікно
-         self.button_train = make_button(train, "Тренування", self.logic.on_train, color=GROUP_COLORS["train"], row=True)
-         # файли: розкладка (json) і картинка — завжди через діалог, юзер бачить куди
-         self.button_open = make_button(open_, "Відкрити…", self.logic.on_open, color=GROUP_COLORS["open"], row=True)
-         self.button_save = make_button(save, "Зберегти", self.logic.on_save, color=GROUP_COLORS["save"], row=True)
-         self.button_save_as = make_button(save, "Зберегти як…", self.logic.on_save_as, color=GROUP_COLORS["save"], row=True)
-         self.button_screenshot = make_button(picture, "Скрін", self.logic.on_screenshot, color=GROUP_COLORS["picture"], row=True)
-         # експорт в ОС (.klc / xkb / .keylayout) — лише «Звичайна» (core/export.py)
-         self.button_export = make_button(picture, "Експорт…", self.logic.on_export, color=GROUP_COLORS["picture"], row=True)
-         if NEW_LOOK:   # тренування — по центру і трохи помітніше
-             self.button_train.config(font=(FONT, ROW_FONT_SIZE + 1, "bold"), padx=ROW_PADX + 10)
-         for g in self.groups:
-             buttons = g.winfo_children()
-             for b in buttons:
-                 b.pack(side="left", padx=(0, px(INNER_GAP)) if b is not buttons[-1] else 0)
-         self.arrange(keyboard=True, export=True)
-
-     def arrange(self, keyboard: bool, export: bool) -> None:
-         """Групи в ряд з пружинами між ними; keyboard / export — чи видно «На клаву / З клави»
-         і «Експорт…». Викликається на старті й при кожному перемиканні режиму."""
-         if NEW_LOOK:
-             return self._arrange_new(keyboard)
-         if export and not self.button_export.winfo_manager():
-             self.button_screenshot.pack_configure(padx=(0, px(INNER_GAP)))
-             self.button_export.pack(side="left")
-         elif not export and self.button_export.winfo_manager():
-             self.button_export.pack_forget()
-             self.button_screenshot.pack_configure(padx=0)
-         frame = self.button_frame
-         for g in self.groups:
-             g.grid_forget()
-         for col in range(2 * len(self.groups)):
-             frame.columnconfigure(col, weight=0, minsize=0)
-         shown = [g for g in self.groups if keyboard or g is not self.keyboard_frame]
-         for i, g in enumerate(shown):
-             g.grid(row=0, column=2 * i)
-             if i:
-                 frame.columnconfigure(2 * i - 1, weight=1, minsize=px(GROUP_GAP))
-
-     def _arrange_new(self, keyboard: bool) -> None:
-         """Нові скіни: ліворуч Start / Reheat, по центру Тренування (справді по центру: бокові
-         колонки однакової ширини), праворуч На клаву / З клави (лише Corne). Експорт — у меню «Файли»."""
-         frame = self.button_frame
-         run, train, kb = self.groups
-         frame.columnconfigure(0, weight=1, uniform="side")
-         frame.columnconfigure(1, weight=0)
-         frame.columnconfigure(2, weight=1, uniform="side")
-         run.grid(row=0, column=0, sticky="w")
-         train.grid(row=0, column=1, padx=px(GROUP_GAP))
-         if keyboard:
-             kb.grid(row=0, column=2, sticky="e")
-         else:
-             kb.grid_forget()
 
          # drop-down with a list of keyboard matrices
          # combo = ttk.Combobox(self.button_frame, values=options, state="readonly")
@@ -1594,7 +1251,6 @@ class LayoutBuilderApp():
             self._update_knob_metrics()
             if getattr(self, "heat_shown", None):
                 self._show_heat(self.heat_shown)   # розкладка змінилась — перерахувати
-
 
     # ------------------------------------------------------------------
     # Повзунки впливу (core/knobs.py): «Детальніше ▸» під клавіатурою

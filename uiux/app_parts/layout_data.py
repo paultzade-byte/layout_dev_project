@@ -1,0 +1,79 @@
+"""Файл розкладки -> дошка: чи підходить (layout_data_problem), Dactyl <- Corne (adapt_layout_data), AltGr; показ штрафу."""
+
+from config.main_config import GEOMETRIES
+from core import personal
+from core.scorer import MovementScoringEngine
+from uiux.app_parts.consts import SCORE_SCALE
+
+
+OTHER_KEYBOARD = "це розкладка для іншої клавіатури"
+
+
+def adapt_layout_data(data, geometry: dict):
+    """Файл іншої геометрії з тими самими id літер (`same_ids_as`, Dactyl <- Corne) —
+    лише його літерні позиції (великі пальці Corne на Dactyl — інші клавіші). Інакше — як є."""
+    other = geometry.get("same_ids_as")
+    if not other or not isinstance(data, list) or not all(isinstance(d, dict) for d in data):
+        return data
+    positions = GEOMETRIES[other]["positions"]
+    if {d.get("position_id") for d in data} != {p["id"] for p in positions}:
+        return data
+    letter_ids = {p["id"] for p in positions if p.get("role") != "mod"}
+    return [d for d in data if d["position_id"] in letter_ids]
+
+
+def altgr_from_data(data, layout) -> dict | None:
+    """AltGr-символи з файлу розкладки ({літера: символ}, поле "altgr" запису клавіші) або None —
+    файл без них (старий / з клави). Біті записи (не літера дошки, не 1 символ) — пропускаються."""
+    if not isinstance(data, list):
+        return None
+    entries = [d for d in data if isinstance(d, dict) and "altgr" in d]
+    if not entries:
+        return None
+    letters = {k.char for k in layout.keys if len(k.char) == 1 and k.char.strip()}
+    return {d["char"]: d["altgr"] for d in entries
+            if d.get("char") in letters and isinstance(d["altgr"], str) and len(d["altgr"]) == 1
+            and d["altgr"].strip()}
+
+
+def layout_data_problem(data, layout) -> str | None:
+    """Чи підходить файл розкладки до layout: ті самі позиції (не позиції іншої
+    геометрії) й той самий набір літер (інакше — розкладка іншої клавіатури або
+    зіпсований файл)."""
+    if not isinstance(data, list) or not all(isinstance(d, dict) for d in data):
+        return "очікується список клавіш"
+    ids = {k.position_id for k in layout.keys}
+    file_ids = {d["position_id"] for d in data}
+    if not file_ids <= ids:
+        return OTHER_KEYBOARD
+    # позиції Corne — підмножина ANSI: файл, що точно збігається з позиціями іншої
+    # геометрії, — розкладка для неї (старі неповні файли цього режиму сюди не потрапляють)
+    if file_ids != ids and any(file_ids == {q["id"] for q in g.get("positions", [])}
+                               for g in GEOMETRIES.values()):
+        return OTHER_KEYBOARD
+    letters = lambda chars: sorted(c for c in chars if len(c) == 1 and not personal.is_filler(c))
+    here = letters(k.char for k in layout.keys if k.position_id in file_ids)
+    there = letters(d["char"] for d in data)
+    if here != there:
+        return "набір символів не збігається з поточним режимом"
+    return None
+
+
+def make_score_display(statistic, moves_config, engine=None):
+    """engine — уже підготовлений (prepare_statistics) — щоб не рахувати двічі."""
+    engine_holder = {"engine": engine} if engine is not None else {}
+
+    def on_layout_changed(layout):
+        engine = engine_holder.get("engine")
+        if engine is None:
+             # дорогий prepare_statistics() — рівно один раз, на перший виклик
+             engine = MovementScoringEngine(layout.keys, moves_config)
+             engine.prepare_statistics(statistic)
+             engine_holder["engine"] = engine
+        else:
+            # усі наступні виклики — дешевий шлях, той самий, що і в SA-циклі
+            engine.update_layout(layout.keys)
+        score = engine.score().total_penalty
+
+        return f"Штраф: {score / SCORE_SCALE:.2f}"
+    return on_layout_changed
