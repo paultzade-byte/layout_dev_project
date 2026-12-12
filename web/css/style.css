@@ -350,12 +350,14 @@ a.chip { color: var(--accent); text-decoration: none; padding: 8px 10px; border:
 .bar .ico { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 :root[data-skin] .bar .ico { display: block; margin: auto; }
 :root[data-skin] .bar .glyph { display: none; }
-.skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 0 10px; }
-.skins .radio span:last-child { white-space: nowrap; }
+/* 390 px: дві колонки по ~160 px, між ними 18 px — «Ностальгія» не впирається в сусідній кружечок */
+.skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 2px 18px; }
+.skins .radio span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .skins .radio { align-items: center; margin: 2px 0; }
 .skins .radio input { margin-top: 0; }
+:root[data-skin] input[type="radio"], :root[data-skin] input[type="checkbox"] { accent-color: var(--accent); }
 .swatch { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.swatch i { display: block; width: 9px; height: 22px; }
+.swatch i { display: block; width: 8px; height: 22px; }
 /* Емблема «Ї» у шапці (лише нові скіни, css/skins.css вмикає): ковпачок — кольори клавіші скіна,
    стовпчик — текст, дві крапки — акцент (дві половини спліта). На телефоні замість слова «Тренажер». */
 .emblem { display: none; flex: none; width: 26px; height: 26px; }
