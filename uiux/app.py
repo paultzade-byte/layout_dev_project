@@ -68,6 +68,7 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
     # cap — палець, у кольорі якого ковпачок у стилі скіна малює layout_key (uiux/keycap.py);
     # None — клавішу заливає сам віджет (старий вигляд, теплова мапа, заморожена)
     cap = None
+    mod = key.position_id in getattr(widget, "mod_ids", ())
     # теплова мапа (core/heat.py): {position_id: {fill, ink, text}} — спільна для всіх клавіш
     heat_map = getattr(widget, "heat_map", None)
     cell = heat_map.get(key.position_id) if heat_map is not None else None
@@ -75,6 +76,10 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
         bg, fg = cell["fill"], cell["ink"]
     elif heat_map is not None and len(key.char) == 1 and key.char.strip():
         bg, fg = SLOT, TEXT_DIM            # літера без даних — сіра
+    elif mod and KEY_STYLE != "fill":
+        # службова клавіша (role mod: пробіл, ⌫, Shift…) у нових скінах — нейтральна, без бурштину
+        # заморожених (у «Ностальгії» — як було: вона заморожена і так і виглядає)
+        bg, fg = SLOT, TEXT_DIM
     elif widget.is_frozen:
         bg, fg = FROZEN_BG, FROZEN_FG
     elif KEY_STYLE == "fill":
@@ -82,7 +87,7 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
     else:   # ковпачок у стилі скіна; рамка підсвітки (перетягування) — колір дошки
         bg, fg, cap = PANEL, KEY_TEXT, finger or key.finger
     widget.cap = cap
-    border = border or (FROZEN_FG if widget.is_frozen else bg)
+    border = border or (TEXT_DIM if mod and KEY_STYLE != "fill" else FROZEN_FG if widget.is_frozen else bg)
     # службові клавіші (Shft, SPA...) — підписи як на картинці (render.MOD_LABELS)
     text = getattr(widget, "labels", {}).get(key.char, key.char)
     widget.config(bg=bg, highlightthickness=px(2), highlightbackground=border, highlightcolor=border)
@@ -1092,6 +1097,7 @@ class LayoutBuilderApp():
         """Автоматична прив'язка літер до гріда
         Прив'язує кожен tkinter-віджет до реального доменного Key."""
         homing_ids = {p["id"] for p in self.geometry["positions"] if p.get("homing")}
+        mod_ids = {p["id"] for p in self.geometry["positions"] if p.get("role") == "mod"}
         for pos, slot in zip(self.geometry["positions"], self.slots):
             key = self.keys_by_position[pos["id"]]
             #char = pos.get("default", "")
@@ -1103,6 +1109,7 @@ class LayoutBuilderApp():
             widget.altgr = self.geometry.get("altgr", {})
             widget.altgr_fixed = {int(pid): ch for pid, ch in self.geometry.get("altgr_positions", {}).items()}
             widget.homing_ids = homing_ids
+            widget.mod_ids = mod_ids
             widget.key = key
             widget.is_frozen = key.is_frozen
             style_key(widget)

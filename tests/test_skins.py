@@ -335,10 +335,13 @@ for skin in sys.argv[1:]:
     w = p.button_frame.winfo_width()
     tx = p.button_train.winfo_rootx() - p.button_frame.winfo_rootx() + p.button_train.winfo_width() / 2
     caps = sum(1 for s in ui.slots if s.current_key is not None and s.current_key.find_withtag("cap"))
+    mods = [s.current_key for s in ui.slots if s.current_key is not None and s.current_key.key.position_id in s.current_key.mod_ids]
+    mod_look = sorted({(w.cget("bg"), w.cget("highlightbackground"), w.itemcget(w.text_id, "fill")) for w in mods})
+    want_mod = [(theme.SLOT, theme.TEXT_DIM, theme.TEXT_DIM)] if A.NEW_LOOK else [(theme.FROZEN_BG, theme.FROZEN_FG, theme.FROZEN_FG)]
     results[skin] = dict(skin=theme.SKIN, new=A.NEW_LOOK, files=ui.button_files is not None,
                          gear=bool(ui.button_settings.winfo_ismapped()), open_mapped=bool(p.button_open.winfo_ismapped()),
                          train_center=abs(tx - w / 2), labels=labels, labels2=labels2, caps=caps,
-                         keys=len(ui.slots))
+                         keys=len(ui.slots), mods_ok=bool(mods) and mod_look == want_mod, mod_look=mod_look)
     root.destroy()
 print(json.dumps(results))
 """
@@ -355,6 +358,7 @@ def test_main_window_builds_under_every_skin():
     for skin in ORDER:
         r = res[skin]
         assert r["skin"] == skin and r["gear"], skin
+        assert r["mods_ok"], (skin, r["mod_look"])        # службові: нові скіни — нейтральні, nostalgia — як було
         if skin == "nostalgia":
             assert not r["new"] and not r["files"] and r["open_mapped"] and r["caps"] == 0
         else:
