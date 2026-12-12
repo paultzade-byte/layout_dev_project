@@ -64,7 +64,11 @@ def load_skins() -> tuple[list[str], dict]:
 
 
 def chosen_skin(skins: dict | None = None) -> str:
-    """UKR_SKIN > settings "skin" > nostalgia (невідома назва — теж nostalgia)."""
+    """UKR_SKIN > settings "skin" > nostalgia (невідома назва — теж nostalgia).
+    Фічафлаг skins вимкнено (core/features.py) — завжди nostalgia."""
+    from core import features
+    if not features.enabled("skins"):
+        return DEFAULT_SKIN
     if skins is None:
         skins = load_skins()[1]
     name = os.environ.get("UKR_SKIN")
@@ -254,7 +258,11 @@ def px(n: float) -> int:
 
 
 def skin_icons_on() -> bool:
-    """Галочка «Іконки програм у стилі скіна» (settings "skin_icons", типово вимкнено)."""
+    """Галочка «Іконки програм у стилі скіна» (settings "skin_icons", типово вимкнено);
+    фічафлаг skins вимкнено — завжди False (старі іконки)."""
+    from core import features
+    if not features.enabled("skins"):
+        return False
     try:
         from config import settings
         return settings.load().get("skin_icons") is True

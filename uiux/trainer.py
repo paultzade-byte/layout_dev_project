@@ -18,7 +18,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 
 from config import settings
-from core import layout_codec as codec, trainer
+from core import features, layout_codec as codec, trainer
 from uiux import quote_search, tooltip
 from uiux.about import info_button
 from uiux.phone import open_phone
@@ -187,7 +187,11 @@ class TrainerWindow:
         # «Учень» — поки заглушка (справжній — окрема програма, docs/PLAN_personal.md)
         self.button_student = _button(top, "Учень", self._on_student)
         self.button_student.pack(side="left", padx=(0, px(6)))
-        tooltip.add(self.button_student, STUDENT_TIP)
+        if features.enabled("hand_select"):
+            tooltip.add(self.button_student, STUDENT_TIP)
+        else:   # фічафлаг (core/features.py): «незабаром»
+            self.button_student.config(state="disabled")
+            tooltip.add(self.button_student, features.coming_soon("Учень — вправи, що вчаться твоєї руки") + ".")
         quote_search.search_button(top, lambda: quote_search.open_search(self)).pack(side="left", padx=(px(6), 0))
 
         # ⓘ — найправіша, як в оптимізаторі: тренажер — частина оптимізатора

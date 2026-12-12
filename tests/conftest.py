@@ -11,6 +11,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # дані юзера — у тимчасову теку, щоб тести не чіпали справжні записи
 os.environ.setdefault("LAYOUT_USER_DIR", tempfile.mkdtemp(prefix="ukr-layout-test-"))
+# фічафлаги (core/features.py): старі тести перевіряють функції увімкненими; вимкнений стан
+# (як у збірці) — tests/test_features.py
+os.environ.setdefault("UKR_FEATURES", "all")
 
 from config.main_config import GEOMETRIES, STATISTIC, geometry_config, load_moves  # noqa: E402
 from core.layout_factory import build_layout  # noqa: E402

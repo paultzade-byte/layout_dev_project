@@ -9,3 +9,5 @@ export const SKINS = [
   {"id": "riso", "title": "Ризограф", "dark": false, "bg": "#f4efe3"},
   {"id": "relief", "title": "Рельєф", "dark": false, "bg": "#e7e4de"},
 ];
+// фічафлаг skins (config/features.json): false — лише «Ностальгія», «Вигляд» у ⚙ сховано
+export const SKINS_ENABLED = false;

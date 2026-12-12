@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-import { SKINS, DEFAULT_SKIN, SKIN_IDS, cleanSkinSettings, iconHrefs, applySkin } from "../js/skins.js";
+import { SKINS, DEFAULT_SKIN, SKIN_IDS, SKINS_ENABLED, cleanSkinSettings, iconHrefs, applySkin } from "../js/skins.js";
 import * as store from "../js/storage.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -109,11 +109,24 @@ test("every skin's text/background contrast ≥ 4.5:1", () => {
 
 // ---------------------------------------------------------------- налаштування
 test("skin settings from storage are sanitized", () => {
-  assert.deepEqual(cleanSkinSettings(null), { skin: DEFAULT_SKIN, skinIcon: false });
-  assert.deepEqual(cleanSkinSettings({ skin: "riso", skinIcon: true }), { skin: "riso", skinIcon: true });
-  assert.deepEqual(cleanSkinSettings({ skin: "<img>", skinIcon: "yes" }), { skin: DEFAULT_SKIN, skinIcon: false });
-  assert.deepEqual(cleanSkinSettings({ skin: "__proto__", skinIcon: 1 }), { skin: DEFAULT_SKIN, skinIcon: false });
-  assert.deepEqual(cleanSkinSettings("paper"), { skin: DEFAULT_SKIN, skinIcon: false });
+  assert.deepEqual(cleanSkinSettings(null, true), { skin: DEFAULT_SKIN, skinIcon: false });
+  assert.deepEqual(cleanSkinSettings({ skin: "riso", skinIcon: true }, true), { skin: "riso", skinIcon: true });
+  assert.deepEqual(cleanSkinSettings({ skin: "<img>", skinIcon: "yes" }, true), { skin: DEFAULT_SKIN, skinIcon: false });
+  assert.deepEqual(cleanSkinSettings({ skin: "__proto__", skinIcon: 1 }, true), { skin: DEFAULT_SKIN, skinIcon: false });
+  assert.deepEqual(cleanSkinSettings("paper", true), { skin: DEFAULT_SKIN, skinIcon: false });
+});
+
+// фічафлаг skins (config/features.json): вимкнено — збережений скін ігнорується всюди
+test("skins feature flag off: nostalgia only, «Вигляд» hidden, skin-boot applies nothing", () => {
+  const flags = JSON.parse(readFileSync(join(web, "..", "config", "features.json"), "utf8"));
+  assert.equal(SKINS_ENABLED, flags.skins === true, "запусти scripts/build_web_skins.py");
+  assert.deepEqual(cleanSkinSettings({ skin: "riso", skinIcon: true }, false), { skin: DEFAULT_SKIN, skinIcon: false });
+  if (SKINS_ENABLED) return;
+  assert.deepEqual(cleanSkinSettings({ skin: "riso", skinIcon: true }), { skin: DEFAULT_SKIN, skinIcon: false });
+  const l = { 'link[rel="icon"]': link("./icons/icon-192.png") };
+  assert.equal(boot(JSON.stringify({ skin: "riso", skinIcon: true }), l), null);
+  assert.equal(l['link[rel="icon"]'].href, "./icons/icon-192.png");
+  assert.match(readFileSync(join(web, "index.html"), "utf8"), /<div id="skinBox">/);
 });
 
 test("icon hrefs: skin icons only when on and not nostalgia; files exist", () => {
@@ -180,7 +193,7 @@ function link(href) {
   return { href, setAttribute(k, v) { if (k === "href") this.href = v; } };
 }
 
-test("skin-boot.js swaps icons only when «Іконка в стилі скіна» is on (keytest.html has no main.js)", () => {
+test("skin-boot.js swaps icons only when «Іконка в стилі скіна» is on (keytest.html has no main.js)", { skip: !SKINS_ENABLED && "фічафлаг skins вимкнено (config/features.json)" }, () => {
   const mk = () => ({ 'link[rel="icon"]': link("./icons/icon-192.png"), 'link[rel="apple-touch-icon"]': link("./icons/apple-touch-icon.png") });
   let l = mk();
   assert.equal(boot(JSON.stringify({ skin: "riso", skinIcon: true }), l), "riso");
@@ -198,7 +211,7 @@ test("skin-boot.js swaps icons only when «Іконка в стилі скіна
   assert.equal(kt['link[rel="icon"]'].href, "./icons/skins/paper/icon-192.png");
 });
 
-test("settings persist: saved skin is applied by skin-boot.js before first paint", () => {
+test("settings persist: saved skin is applied by skin-boot.js before first paint", { skip: !SKINS_ENABLED && "фічафлаг skins вимкнено (config/features.json)" }, () => {
   const mem = new Map();
   globalThis.window = { localStorage: { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) } };
   try {

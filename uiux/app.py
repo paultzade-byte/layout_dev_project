@@ -32,6 +32,7 @@ from core import throttle
 from core import export
 from core.metrics import layout_metrics
 from core import personal
+from core import features
 from config.paths import layouts_dir
 from pathlib import Path
 # keeping this dead import for possible bedugging process
@@ -40,6 +41,11 @@ from pathlib import Path
 ZMK_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts" / "zmk"
 # порядок кнопок перемикача: спершу «Звичайна» (для більшості людей)
 GEOMETRIES_ORDER = ["generic_105_alpha", "corne_42", "dactyl"]
+
+
+def geometry_enabled(name: str) -> bool:
+    """Режим доступний: Dactyl — лише з фічафлагом dactyl (core/features.py), інакше «незабаром»."""
+    return name != "dactyl" or features.enabled("dactyl")
 # режим, у якому є шари клавіатури і запис по USB (ZMK Studio)
 ZMK_GEOMETRY = "corne_42"
 # штраф показується в тій самій шкалі, що й у scripts/ (x1e8)
@@ -441,7 +447,7 @@ class LayoutBuilderApp():
         self.current_file = None   # файл розкладки для «Зберегти» (None — ще не збережено)
         self._mode_layouts = {}    # розкладка кожного (режиму, руки) в межах сесії (перемикач не губить її)
         # «Руки» (однією рукою): None — обидві; "left" / "right" — ця рука вимкнена (core/personal.py)
-        hand_off = settings.load().get("hand_off")
+        hand_off = settings.load().get("hand_off") if features.enabled("hand_select") else None
         self.hand_off = hand_off if hand_off in personal.HANDS else None
         self._load_geometry(geometry_name or ACTIVE, moves_config)
         start_file = None
@@ -475,10 +481,14 @@ class LayoutBuilderApp():
         for name in GEOMETRIES_ORDER:
             b = make_button(self.mode_bar, GEOMETRY_TITLES.get(name, name), lambda n=name: self.on_mode(n))
             b.pack(side="left", padx=(0, px(6)))
+            if not geometry_enabled(name):   # фічафлаг вимкнено — видно, але «незабаром»
+                b.config(state="disabled")
             self.mode_buttons[name] = b
         # «Руки ▾»: обидві / лише ліва / лише права — оптимізація під одну руку з шарами
         self.button_hands = make_button(self.mode_bar, self._hands_title(), self.show_hands_menu, small=True)
         self.button_hands.pack(side="left", padx=(px(8), px(6)))
+        if not features.enabled("hand_select"):   # фічафлаг (core/features.py): «незабаром»
+            self.button_hands.config(text=features.coming_soon("Руки"), state="disabled")
         # справа (як «⟳ з клави» на спліті): повернути дошку до ЙЦУКЕН
         self.button_ycuken = make_button(self.mode_bar, "↺ ЙЦУКЕН", self.on_ycuken, small=True)
         # і до стартової розкладки режиму (start_layout у geometry.json, для ANSI — A)
@@ -491,7 +501,8 @@ class LayoutBuilderApp():
         # шестерня «Налаштування» (скін) — ліворуч від ⓘ, у всіх скінах (інакше скін не повернути)
         self.button_settings = settings_window.gear_button(
             self.mode_bar, "ukr-layout", can_restart=self._can_restart, before_restart=self._before_restart)
-        self.button_settings.pack(side="right", padx=(px(6), 0))
+        if features.enabled("skins"):   # без скінів у «Налаштуваннях» нічого нема (core/features.py)
+            self.button_settings.pack(side="right", padx=(px(6), 0))
         self.button_files = None
         if NEW_LOOK:   # меню «Файли»: Відкрити… / Зберегти / Зберегти як… / Скрін / Експорт…
             self.button_files = IconButton(self.mode_bar, "files", command=self.show_file_menu,
@@ -587,8 +598,12 @@ class LayoutBuilderApp():
             self.mode_buttons.get("generic_105_alpha"):
                 "Звичайна клавіатура (рядами сходинками, як на ноутбуці чи ПК).",
             self.mode_buttons.get("corne_42"): "Розділена клавіатура Corne (42 клавіші).",
-            self.mode_buttons.get("dactyl"): "Розділена клавіатура Dactyl (68 клавіш): літери як на Corne, "
-                                             "ряд цифр і нижній ряд поки порожні.",
+            self.mode_buttons.get("dactyl"): ("Розділена клавіатура Dactyl (68 клавіш): літери як на Corne, "
+                                              "ряд цифр і нижній ряд поки порожні." if geometry_enabled("dactyl")
+                                              else features.coming_soon("Розділена клавіатура Dactyl") + "."),
+            self.button_hands: ("Друк однією рукою: розкладка під одну руку, решта літер — на шарі."
+                                if features.enabled("hand_select")
+                                else features.coming_soon("Друк однією рукою") + "."),
             self.button_about: INFO_TIP + ".",
             self.button_files: "Файли: відкрити / зберегти розкладку, картинка (Скрін), експорт у систему.",
             self.button_unfreeze: "Розморозити всі клавіші (заморожені правою кнопкою): "
@@ -825,6 +840,8 @@ class LayoutBuilderApp():
         тренажер бачить те саме. False — якщо оптимізація ще йде."""
         if hand_off not in (None, *personal.HANDS):
             raise ValueError(hand_off)
+        if hand_off and not features.enabled("hand_select"):   # фічафлаг (core/features.py)
+            return False
         if self.processor.is_running:
             self.status_var.set("Спершу зупини оптимізацію (Stop), потім міняй руки.")
             return False
@@ -892,7 +909,7 @@ class LayoutBuilderApp():
 
     def on_mode(self, name: str):
         """Кнопка перемикача режиму: міняє геометрію і запам'ятовує вибір."""
-        if name == self.geometry_name:
+        if name == self.geometry_name or not geometry_enabled(name):
             return
         if not self.set_geometry(name):
             self.status_var.set("Спершу зупини оптимізацію (Stop), потім перемикай клавіатуру.")
@@ -2463,7 +2480,7 @@ def main(smoke_ms: int | None = None):
     зібраного exe в CI: вікно будується повністю і процес виходить з кодом 0)."""
     _windows_setup()
     statistic, statistic_file = startup_statistic()
-    mode = settings.initial_mode(GEOMETRIES)  # запам'ятований режим; в exe типово «Звичайна»
+    mode = settings.initial_mode([g for g in GEOMETRIES if geometry_enabled(g)])  # запам'ятований режим; в exe типово «Звичайна»
     moves_config = load_moves(mode)
     root = tk.Tk()
     init_ui_scale(root)          # до побудови вікон: розміри в px — під масштаб екрана

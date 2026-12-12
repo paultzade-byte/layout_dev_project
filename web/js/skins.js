@@ -3,15 +3,17 @@
 // (генерує scripts/build_web_skins.py з config/skins.json). Ранній показ без «блимання» —
 // js/skin-boot.js у <head> (та сама перевірка, без import).
 
-import { SKINS, DEFAULT_SKIN } from "./skins-data.js";
+import { SKINS, DEFAULT_SKIN, SKINS_ENABLED } from "./skins-data.js";
 import { oneOf, bool } from "./storage.js";
 
-export { SKINS, DEFAULT_SKIN };
+export { SKINS, DEFAULT_SKIN, SKINS_ENABLED };
 export const SKIN_IDS = SKINS.map((s) => s.id);
 
-// налаштування зі сховища (недовірені) -> {skin, skinIcon}
-export function cleanSkinSettings(s) {
+// налаштування зі сховища (недовірені) -> {skin, skinIcon}; enabled — фічафлаг skins
+// (config/features.json): вимкнено — завжди «Ностальгія», стара іконка
+export function cleanSkinSettings(s, enabled = SKINS_ENABLED) {
   const o = s && typeof s === "object" ? s : {};
+  if (!enabled) return { skin: DEFAULT_SKIN, skinIcon: false };
   return { skin: oneOf(o.skin, SKIN_IDS, DEFAULT_SKIN), skinIcon: bool(o.skinIcon, false) };
 }
 

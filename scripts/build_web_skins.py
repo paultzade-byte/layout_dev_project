@@ -181,7 +181,9 @@ def build_js(data: dict) -> str:
     return (f"// {HEADER}\n"
             f"export const DEFAULT_SKIN = {json.dumps(data['default'])};\n"
             f"// порядок — як у налаштуваннях; bg — колір смуги браузера (theme-color), null — як у index.html\n"
-            f"export const SKINS = [\n{body},\n];\n")
+            f"export const SKINS = [\n{body},\n];\n"
+            f"// фічафлаг skins (config/features.json): false — лише «Ностальгія», «Вигляд» у ⚙ сховано\n"
+            f"export const SKINS_ENABLED = {json.dumps(skins_enabled())};\n")
 
 
 BOOT = """// {header}
@@ -210,8 +212,17 @@ BOOT = """// {header}
 """
 
 
+def skins_enabled() -> bool:
+    """Фічафлаг skins для сайту — лише з config/features.json (без UKR_FEATURES: файли в git)."""
+    try:
+        return json.loads((ROOT / "config" / "features.json").read_text(encoding="utf-8")).get("skins") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def build_boot(data: dict) -> str:
-    ids = [s for s in data["order"] if s != data["default"]]
+    # фічафлаг вимкнено — порожній список: жоден збережений скін не застосовується
+    ids = [s for s in data["order"] if s != data["default"]] if skins_enabled() else []
     return BOOT.format(header=HEADER, ids=json.dumps(ids))
 
 

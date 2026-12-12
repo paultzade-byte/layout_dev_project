@@ -18,7 +18,7 @@ import { drawChart } from "./charts.js";
 import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
 import { startLayout, ownHash } from "./start.js";
 import { fillAbout } from "./about.js";
-import { SKINS, cleanSkinSettings, applySkin } from "./skins.js";
+import { SKINS, SKINS_ENABLED, cleanSkinSettings, applySkin } from "./skins.js";
 
 const $ = (id) => document.getElementById(id);
 const MODES = ["words", "alternation", "rolls", "classic", "own"];
@@ -784,6 +784,8 @@ function renderBoardHighlight() {
 
 // ⚙ → Вигляд: радіокнопки скінів (порядок і назви — js/skins-data.js), зразок кольорів — css/skins.css
 function buildSkinList() {
+  $("skinBox").hidden = !SKINS_ENABLED;   // фічафлаг skins (config/features.json)
+  if (!SKINS_ENABLED) return;
   const list = $("skinList");
   const items = SKINS.map((sk) => {
     const label = document.createElement("label");
