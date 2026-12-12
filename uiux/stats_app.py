@@ -22,7 +22,7 @@ from config import settings
 from config.paths import layouts_dir
 from config.stats_files import stats_dir
 from core import corpus
-from uiux.theme import (ACCENT, ACCENT_TEXT, BG, BUTTON, BUTTON_HOVER, FONT, PANEL, TEXT, TEXT_DIM, init_ui_scale, px,
+from uiux.theme import (DEFAULT_SKIN, SKIN, ACCENT, ACCENT_TEXT, BG, BUTTON, BUTTON_HOVER, FONT, PANEL, TEXT, TEXT_DIM, init_ui_scale, px,
                         set_window_icon, windows_dpi_aware)
 from core.about import VERSION
 from uiux.about import INFO_TIP, AboutWindow
@@ -182,8 +182,11 @@ class StatsApp:
             self.button_lang.config(text=f"{corpus.LANGUAGES[self.lang].name} ▾")
         self.button_cpu.config(text=f"CPU: {self.cpu}% ▾")
         running = self.worker is not None
-        self.button_start.config(text="Стоп" if running else "Старт",
-                                 state="normal" if running or (self.files and self._lang_code()) else "disabled")
+        enabled = bool(running or (self.files and self._lang_code()))
+        # нові скіни: вимкнений «Старт» — на звичайній кнопці (TEXT_DIM на ACCENT світлих скінів не читався)
+        look = {} if SKIN == DEFAULT_SKIN else {"bg": ACCENT if enabled else BUTTON}
+        self.button_start.config(text="Стоп" if running else "Старт", state="normal" if enabled else "disabled",
+                                 **look)
         for b in (self.button_corpus, self.button_out, self.button_lang, self.button_cpu):
             b.config(state="disabled" if running else "normal")
 

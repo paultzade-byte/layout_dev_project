@@ -65,6 +65,16 @@ def test_every_skin_loads_and_is_readable(monkeypatch, skin):
     assert t.contrast(t.BUTTON_TEXT, t.BUTTON) >= 4.5
     assert t.contrast(t.TEXT, t.PANEL) >= 4.5
     assert t.contrast(t.ACCENT_TEXT, t.ACCENT) >= 4.0      # жирний текст на вибраній кнопці
+    if skin != "nostalgia":                                # там — старий дизайн (4.1), не чіпаємо
+        assert t.contrast(t.TEXT_DIM, t.BUTTON) >= 4.5     # вимкнена кнопка (напр. «Старт» статистики)
+    for color in t.FINGER_COLORS.values():                 # схема шарів: текст на кольорі пальця
+        best = max(t.contrast(c, color) for c in (t.FILL_TEXT, t.TEXT, "#ffffff"))
+        got = t.contrast(t.text_on(color), color)
+        # великий жирний напис (17 pt): ≥ 4.5, а де середній тон не дає 4.5 ні чорному, ні білому
+        # (бірюзовий / зелений «Паперу») — найкращий з можливих і не менше 3:1 (WCAG для великого тексту)
+        assert got >= 4.5 or (got == best and got >= 3.0), (skin, color, t.text_on(color), got)
+    if skin == "nostalgia":
+        assert {t.text_on(c) for c in t.FINGER_COLORS.values()} == {OLD["KEY_TEXT"]}
     face = t.KEY_FACE if t.KEY_STYLE in ("bar", "led") else None
     if face:
         assert t.contrast(t.KEY_TEXT, face) >= 4.5

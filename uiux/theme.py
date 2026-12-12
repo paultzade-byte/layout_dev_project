@@ -190,6 +190,12 @@ _finger_avg = blend(blend(FINGER_COLORS[Finger.PINKY], FINGER_COLORS[Finger.RING
                     blend(FINGER_COLORS[Finger.MIDDLE], FINGER_COLORS[Finger.INDEX], 0.5), 0.5)
 FILL_TEXT = KEY_TEXT if contrast(KEY_TEXT, _finger_avg) >= 4.5 else ink_on(_finger_avg, KEY_TEXT, BG, TEXT)
 
+def text_on(fill: str) -> str:
+    """Текст на заливці fill (клавіша кольору пальця, схема шарів): FILL_TEXT, якщо читається
+    (≥ 4.5:1; у «Ностальгії» — завжди), інакше найконтрастніший з FILL_TEXT / TEXT / білого."""
+    return FILL_TEXT if contrast(FILL_TEXT, fill) >= 4.5 else ink_on(fill, FILL_TEXT, TEXT, "#ffffff")
+
+
 # текст на DROP_BLOCKED (помилкова літера тренажера)
 BLOCKED_TEXT = ink_on(DROP_BLOCKED, KEY_TEXT, BG, TEXT, "#ffffff")
 # посилання під курсором (вікно ⓘ)

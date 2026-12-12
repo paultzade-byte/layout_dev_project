@@ -48,7 +48,7 @@ from uiux.theme import (  # noqa: E402  (тема спільна з uiux/render.
     ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, DROP_OK, FINGER_COLORS, FONT, FROZEN_BG, FROZEN_FG,
     GROUP_COLORS, KEY_FONT, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, blend, init_ui_scale, px, set_window_icon,
     windows_dpi_aware,
-    ui_scale, ACCENT_TEXT, BUTTON_TEXT, DROP_TEXT, FILL_TEXT, KEY_STYLE, BUTTON_STYLE, RADIUS, INK,
+    ui_scale, ACCENT_TEXT, BUTTON_TEXT, DROP_TEXT, FILL_TEXT, KEY_STYLE, BUTTON_STYLE, RADIUS, INK, text_on,
 )
 from uiux import keycap  # noqa: E402
 from uiux import settings_window  # noqa: E402
@@ -536,11 +536,12 @@ class LayoutBuilderApp():
         # frame main
         self.board = tk.Frame(self.root, bg=PANEL, bd=0)
         self.board.pack(fill="both", expand=True, padx=px(20), pady=px(10))
+        fingers = {"pinky": FINGER_COLORS[Finger.PINKY], "ring": FINGER_COLORS[Finger.RING],
+                   "middle": FINGER_COLORS[Finger.MIDDLE], "index": FINGER_COLORS[Finger.INDEX],
+                   "thumb": FINGER_COLORS[Finger.THUMB]}
         self.layer_view = layer_view.LayerView(self.root, on_change=self._layers_changed, colors=dict(
-            PANEL=PANEL, SLOT=SLOT, TEXT_DIM=TEXT_DIM, KEY_TEXT=FILL_TEXT, FONT=FONT,
-            FINGER={"pinky": FINGER_COLORS[Finger.PINKY], "ring": FINGER_COLORS[Finger.RING],
-                    "middle": FINGER_COLORS[Finger.MIDDLE], "index": FINGER_COLORS[Finger.INDEX],
-                    "thumb": FINGER_COLORS[Finger.THUMB]}))
+            PANEL=PANEL, SLOT=SLOT, TEXT_DIM=TEXT_DIM, KEY_TEXT=FILL_TEXT, FONT=FONT, FINGER=fingers,
+            FINGER_TEXT={name: text_on(color) for name, color in fingers.items()}))
         dump_path = layer_view.latest_dump()
         if dump_path:
             self.layer_view.set_dump(layer_view.load_dump(dump_path), f"{dump_path.name} (файл)")

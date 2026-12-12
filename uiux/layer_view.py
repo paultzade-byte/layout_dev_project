@@ -112,7 +112,8 @@ class LayerView(tk.Frame):
     клавіатури, з яким порівнюємо; self.history — {шар: [(a, b, whole)]}."""
 
     def __init__(self, parent, colors, on_change=None):
-        """colors: PANEL, SLOT, TEXT_DIM, KEY_TEXT, FONT, FINGER {pinky/ring/middle/index/thumb: колір}."""
+        """colors: PANEL, SLOT, TEXT_DIM, KEY_TEXT, FONT, FINGER {pinky/ring/middle/index/thumb: колір},
+        FINGER_TEXT (необов'язково) — колір тексту на кожному з них."""
         self.c = colors
         self.on_change = on_change or (lambda: None)
         super().__init__(parent, bg=colors["PANEL"], bd=0)
@@ -259,7 +260,8 @@ class LayerView(tk.Frame):
                 alt = ua["tap"]
         empty = k["kind"] in ("none", "trans")
         bg = c["SLOT"] if empty else c["FINGER"][finger_of(pos)]
-        fg = c["TEXT_DIM"] if empty else c["KEY_TEXT"]
+        # текст — читабельний на кольорі саме цього пальця (FINGER_TEXT; немає — KEY_TEXT)
+        fg = c["TEXT_DIM"] if empty else c.get("FINGER_TEXT", {}).get(finger_of(pos), c["KEY_TEXT"])
         tap = "▽" if k["kind"] == "trans" else k["tap"]
         size = 17 if len(tap) <= 2 else 12 if len(tap) <= 4 else 8
         layer_color = LAYER_COLORS.get(k.get("layer"), c["TEXT_DIM"])
