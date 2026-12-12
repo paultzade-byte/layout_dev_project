@@ -18,6 +18,7 @@ import { drawChart } from "./charts.js";
 import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
 import { startLayout, ownHash } from "./start.js";
 import { fillAbout } from "./about.js";
+import { SKINS, cleanSkinSettings, applySkin } from "./skins.js";
 
 const $ = (id) => document.getElementById(id);
 const MODES = ["words", "alternation", "rolls", "classic", "own"];
@@ -68,6 +69,7 @@ function loadSettings() {
     size: store.int(s.size, 3, 0, SIZES.length - 1),
     board: store.bool(s.board, true),
     words: store.oneOf(s.words, WORD_COUNTS, DEFAULT_WORDS),   // «Слова»: слів у рядку
+    ...cleanSkinSettings(s),   // skin, skinIcon — ⚙ → Вигляд (js/skins.js)
   };
 }
 const saveSettings = () => store.save("settings", S.settings);
@@ -780,6 +782,34 @@ function renderBoardHighlight() {
   }
 }
 
+// ⚙ → Вигляд: радіокнопки скінів (порядок і назви — js/skins-data.js), зразок кольорів — css/skins.css
+function buildSkinList() {
+  const list = $("skinList");
+  const items = SKINS.map((sk) => {
+    const label = document.createElement("label");
+    label.className = "radio";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "skin";
+    input.value = sk.id;
+    input.addEventListener("change", () => {
+      S.settings.skin = sk.id;
+      saveSettings();
+      applySkin(document, S.settings.skin, S.settings.skinIcon);
+    });
+    const sw = document.createElement("span");
+    sw.className = "swatch";
+    sw.dataset.swatch = sk.id;
+    sw.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 4; i++) sw.appendChild(document.createElement("i"));
+    const name = document.createElement("span");
+    name.textContent = sk.title;
+    label.append(input, sw, name);
+    return label;
+  });
+  list.replaceChildren(...items);
+}
+
 function renderSettings() {
   const corne = isCorne(S.payload);
   document.querySelectorAll('input[name="input"]').forEach((r) => {
@@ -791,6 +821,8 @@ function renderSettings() {
   $("punct").checked = S.settings.punct;
   $("autoLevel").checked = S.settings.autoLevel;
   $("showBoard").checked = S.settings.board;
+  document.querySelectorAll('input[name="skin"]').forEach((r) => { r.checked = r.value === S.settings.skin; });
+  $("skinIcon").checked = S.settings.skinIcon;
   const weak = weakLetters(allStats(), null, 8);
   const sources = Object.values(S.imported);
   $("sources").textContent = sources.length
@@ -1039,6 +1071,12 @@ function bind() {
     renderBoardHighlight();
     scheduleFit();
   });
+  buildSkinList();
+  $("skinIcon").addEventListener("change", (e) => {
+    S.settings.skinIcon = e.target.checked;
+    saveSettings();
+    applySkin(document, S.settings.skin, S.settings.skinIcon);
+  });
   document.querySelectorAll('input[name="input"]').forEach((r) => r.addEventListener("change", () => {
     if (isCorne(S.payload)) { renderSettings(); return; }
     S.settings.input = r.value;
@@ -1232,6 +1270,7 @@ async function main() {
     return;
   }
   loadSettings();
+  applySkin(document, S.settings.skin, S.settings.skinIcon);
   try {
     const [def, corne, quotes, corpus] = await Promise.all([
       loadJson("./data/default_layout.json"), loadJson("./data/default_corne.json"),

@@ -23,6 +23,8 @@ const FILES = [
   "./js/trainer.js",
   "./js/keytest.js",
   "./js/skins-data.js",
+  "./js/skins.js",
+  "./js/skin-boot.js",
   "./data/default_layout.json",
   "./data/default_corne.json",
   "./data/quotes.json",

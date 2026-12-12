@@ -345,3 +345,13 @@ a.chip { color: var(--accent); text-decoration: none; padding: 8px 10px; border:
   body { padding-top: calc(env(safe-area-inset-top) + 28px); }
   body.typing #msg { top: calc(env(safe-area-inset-top) + 28px); }
 }
+
+/* Скіни (⚙ → Вигляд; css/skins.css, js/skins.js). У «Ностальгії» шапка й кнопки — як були. */
+.bar .ico { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+:root[data-skin] .bar .ico { display: block; margin: auto; }
+:root[data-skin] .bar .glyph { display: none; }
+.skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 12px; }
+.skins .radio { align-items: center; margin: 2px 0; }
+.skins .radio input { margin-top: 0; }
+.swatch { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.swatch i { display: block; width: 12px; height: 22px; }
