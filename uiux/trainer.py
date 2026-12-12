@@ -7,6 +7,13 @@
 вікна) і «Класика» (цитата цілком; автор і твір — у підказці над текстом).
 Налаштування (переклад, режим, «Сам підвищуй», рівень на кожну геометрію) — settings.json;
 статистика по літерах — trainer_stats.json поруч.
+
+Тут — побудова вікна (__init__, _build) і закриття; решта — mixin-и з uiux/trainer_parts/:
+    view.py          розміри тексту й схеми, рамка під найдовший рядок, малювання
+    sources.py       режими і наступний рядок (цитати, «Свій текст», «10 сл.»)
+    stats.py         статистика по літерах, рівень, «Сам підвищуй»
+    typing_input.py  натискання, перекладач, Esc
+    consts.py        константи й помічники (_button — і для інших вікон)
 """
 
 from __future__ import annotations
@@ -23,16 +30,17 @@ from uiux.trainer_charts import open_charts
 from uiux.toast import Toasts
 from uiux.theme import ACCENT, BG, DROP_BLOCKED, FONT, PANEL, TEXT, TEXT_DIM, px, ACCENT_TEXT, BLOCKED_TEXT
 from uiux import keynav
-from uiux.widgets import screen_room
 # частини тренажера — uiux/trainer_parts/
-from uiux.trainer_parts.consts import (  # noqa: E402,F401
-    TEXT_SIZES, TEXT_SIZE, BOARD_SCALES, BOARD_SCALE, TEXT_PAD_X, TEXT_PAD_Y, TEXT_SPACING, MODES,
-    TEXT_MODES, HAND_TITLES, STUDENT_TIP, _saved_dict, _saved_int, _button,
+from uiux.trainer_parts.consts import (
+    BOARD_SCALE, BOARD_SCALES, HAND_TITLES, MODES, STUDENT_TIP, TEXT_MODES, TEXT_PAD_X, TEXT_PAD_Y, TEXT_SIZE,
+    TEXT_SPACING, _saved_dict, _saved_int,
 )
-from uiux.trainer_parts.view import ViewMixin  # noqa: E402
-from uiux.trainer_parts.sources import SourcesMixin  # noqa: E402
-from uiux.trainer_parts.stats import StatsMixin  # noqa: E402
-from uiux.trainer_parts.typing_input import InputMixin  # noqa: E402
+from uiux.trainer_parts.sources import SourcesMixin
+from uiux.trainer_parts.stats import StatsMixin
+from uiux.trainer_parts.typing_input import InputMixin
+from uiux.trainer_parts.view import ViewMixin
+# імена, які беруть з uiux.trainer інші вікна (_button) і тести (TEXT_SIZES)
+from uiux.trainer_parts.consts import TEXT_SIZES, _button  # noqa: F401
 
 
 class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
