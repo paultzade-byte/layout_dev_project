@@ -43,11 +43,12 @@ def _letter_positions(engine: MovementScoringEngine, keys) -> List[int]:
 
 
 def build_set(engine: MovementScoringEngine, keys, per_leaf: int = PER_LEAF,
-              seed: int = 0) -> Dict[str, Any]:
+              seed: int = 0, skip=None) -> Dict[str, Any]:
     """Набір патернів: {"version", "repeats", "warmup", "patterns": [...], "coverage": {вага: n}}.
     Патерн: позиції (position_id), символи на поточній розкладці (лише підказка — «Учень»
     читає позиції), ваги, які він міряє. Пари без калібрувальних ваг — не беруться;
-    з кількох кандидатів на вагу — різноманітні (жадібно: нова рука/палець/ряд)."""
+    з кількох кандидатів на вагу — різноманітні (жадібно: нова рука/палець/ряд).
+    skip(id1, id2) -> True — пару не брати (калібратор: шари, натреновані у звичному друці)."""
     rng = random.Random(seed)
     by_dense = {engine._pos_index[k.position_id]: k for k in keys}
     letters = _letter_positions(engine, keys)
@@ -55,6 +56,8 @@ def build_set(engine: MovementScoringEngine, keys, per_leaf: int = PER_LEAF,
     for p1 in letters:
         for p2 in letters:
             if p1 >= p2:      # abab міряє обидва напрямки — неупорядкована пара
+                continue
+            if skip is not None and skip(by_dense[p1].position_id, by_dense[p2].position_id):
                 continue
             leaves = set(pair_leaves(engine, p1, p2)) | set(pair_leaves(engine, p2, p1))
             for leaf in leaves:
