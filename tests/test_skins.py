@@ -321,6 +321,7 @@ def test_settings_window_saves_and_restarts(monkeypatch):
 SMOKE = r"""
 import faulthandler, json, os, sys, tkinter as tk
 faulthandler.dump_traceback_later(240, exit=True)   # зависло (Windows CI) — стек у stderr, а не мовчазний тайм-аут
+tk.Menu.tk_popup = lambda self, *a, **k: None   # tk_popup на Windows — модальний цикл меню (як у test_gui.py)
 sys.path.insert(0, os.getcwd())
 results = {}
 for skin in sys.argv[1:]:
