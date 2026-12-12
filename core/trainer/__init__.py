@@ -30,10 +30,8 @@ STEP літери за частотою. Нова (остання відкрит
 
 import json
 import math
-import random
 from collections import Counter
 from dataclasses import dataclass, field
-from itertools import accumulate
 from pathlib import Path
 
 from config.paths import user_data_dir
@@ -46,17 +44,16 @@ from core.trainer.quotes import (  # noqa: E402,F401
     read_text_file, text_chunks, same_place, pick_quote, missing_letters, _search_words, search_quotes,
     quote_words,
 )
+from core.trainer.words import (  # noqa: E402,F401
+    STEP, LINE_CHARS, FOCUS_WEIGHT, WEAK_WEIGHT, MIN_REAL_WORDS, HARD_TOP, REPEAT, PUNCT_AFTER, PUNCT_FOCUS,
+    PUNCT_EXTRA_AFTER, PUNCT_DASH, PUNCT_WRAP, unlock_order, Order, make_order, level_count, letters_at,
+    WordSource, hard_targets, _FINGER_NO, ALT_MIN_SHARE, ALT_MIN_LEN, ROLL_TOP, ROLL_MAX_ROWS, key_fingers,
+    is_alternation, is_roll, alternation_share, alternation_words, roll_targets,
+)
 
-STEP = 2                 # скільки літер додає кожен рівень
-LINE_CHARS = 55          # довжина рядка вправи (приблизно)
-FOCUS_WEIGHT = 4.0       # у скільки разів частіше слова з новою літерою
-WEAK_WEIGHT = 2.0        # ... і зі слабкою (статистика по літерах)
 WEAK_TOP = 3             # скільки найслабших літер підсилювати
-MIN_REAL_WORDS = 12
 MIN_ELAPSED_S = 1.0      # раніше швидкість не показуємо (з двох натискань — сміття)
 PAUSE_S = 3.0            # довша пауза між натисканнями — не рахуємо в час літери
-HARD_TOP = 12            # скільки найважчих поєднань тренує «Поєднання»
-REPEAT = (2, 3)          # скільки слів поспіль на одне поєднання
 STATS_FILE = "trainer_stats.json"
 STAT_FIELDS = ("hits", "misses", "ms", "timed")   # лічильники запису літери
 MIN_SAMPLES = 15         # менше натискань літери — в «слабкі» не беремо
@@ -73,269 +70,8 @@ CURVE_MAX = 60           # точок кривої «Останнього про
 LAST_RUN_EMPTY = "Допиши рядок — тут буде, як мінялась швидкість від слова до слова."
 ALL_RUNS_EMPTY = "Кожен дописаний рядок — точка тут."
 
-PUNCT_AFTER = {",": 0.10, ".": 0.07}   # імовірність знака після слова (частота в корпусі ~1:9 і ~1:11 слів)
-PUNCT_FOCUS = 0.30                     # ... якщо це нова (у фокусі) чи слабка клавіша
-# «Слова» з «Розділовими»: решта знаків PUNCT (кома й крапка — як і без них, з рівнем).
-# Частіше, ніж у корпусі, — щоб було що тренувати (~1 знак на 4 слова)
-PUNCT_EXTRA_AFTER = {"!": 0.04, "?": 0.04, ":": 0.03, ";": 0.03}   # після слова
-PUNCT_DASH = 0.04                      # « - » після слова
-PUNCT_WRAP = {'"': 0.04, "(": 0.03}    # слово в лапках / дужках
 SHIFT_MASK = 0x01         # біт Shift у event.state (X11 і Windows)
 LOCK_MASK = 0x02          # біт Caps Lock у event.state (X11 і Windows)
-
-
-# ----------------------------------------------------------------------
-# Рівні: порядок відкриття літер
-# ----------------------------------------------------------------------
-def unlock_order(chars: dict[int, str], geometry: dict, unigrams: dict) -> list[str]:
-    """Літери розкладки в порядку відкриття: домашній ряд (за частотою), потім решта
-    (за частотою) разом із , і . (WORD_PUNCT — відкриваються, як літери, навіть якщо на
-    домашньому ряді). chars — {position_id: літера} з дошки."""
-    rows = {p["id"]: p["row"] for p in geometry["positions"]}
-    letters = {pid: ch for pid, ch in chars.items() if ch in ALPHABET or ch in WORD_PUNCT}
-    freq = lambda ch: -unigrams.get(ch, 0)
-    home = sorted({ch for pid, ch in letters.items() if rows.get(pid) == 1 and ch in ALPHABET}, key=freq)
-    rest = sorted(set(letters.values()) - set(home), key=freq)
-    return home + rest
-
-
-class Order(list):
-    """Порядок літер + скільки з них — не домашній ряд (для рівнів)."""
-    rest_len: int = 0
-
-
-def make_order(chars: dict[int, str], geometry: dict, unigrams: dict) -> Order:
-    order = Order(unlock_order(chars, geometry, unigrams))
-    # символи на AltGr (звичайна: ' ї ґ; Corne: ґ на CYR_S) — в кінець, якщо їх нема на своїх клавішах
-    from core.layout_codec import altgr_map
-    order += [ch for ch in altgr_map(chars, geometry).values() if ch in ALPHABET and ch not in order]
-    rows = {p["id"]: p["row"] for p in geometry["positions"]}
-    home = {ch for pid, ch in chars.items() if ch in ALPHABET and rows.get(pid) == 1}
-    order.rest_len = len(order) - len(home)
-    return order
-
-
-def level_count(order: Order) -> int:
-    """Скільки рівнів: 0 — домашній ряд, кожен наступний + STEP літер, останній — усі."""
-    return 1 + -(-order.rest_len // STEP)
-
-
-def letters_at(order: Order, level: int) -> list[str]:
-    home = len(order) - order.rest_len
-    return list(order[:min(len(order), home + max(0, level) * STEP)])
-
-
-# ----------------------------------------------------------------------
-# Генератор вправ
-# ----------------------------------------------------------------------
-@dataclass
-class WordSource:
-    words: Counter
-    bigrams: dict                         # статистика корпусу: 'аб' -> к-сть
-    rng: random.Random = field(default_factory=random.Random)
-
-    def _real(self, allowed: set[str]) -> list[tuple[str, float]]:
-        return [(w, n) for w, n in self.words.items() if set(w) <= allowed]
-
-    def pseudo_word(self, allowed: set[str], focus: str | None = None, start: str = "") -> str:
-        """Псевдослово 3–7 літер ланцюжком Маркова за біграмами корпусу
-        (start — готовий початок, напр. поєднання для «Поєднання»)."""
-        letters = sorted(allowed - {"'"} - set(WORD_PUNCT))
-        length = max(self.rng.randint(3, 7), len(start) + 1)
-        word = start or (focus if focus and focus in letters and self.rng.random() < 0.5 else None)
-        if word is None:
-            starts = [self.bigrams.get(" " + ch, 0) + 1 for ch in letters]
-            word = self.rng.choices(letters, starts)[0]
-        while len(word) < length:
-            nxt = [self.bigrams.get(word[-1] + ch, 0) + 1 for ch in letters]
-            if word[-1] == word[-2:-1]:      # без потрійних однакових
-                nxt = [0 if ch == word[-1] else n for ch, n in zip(letters, nxt)]
-            word += self.rng.choices(letters, nxt)[0]
-        return word
-
-    def line(self, allowed: list[str] | set[str], focus: str | None = None,
-             chars: int = LINE_CHARS, weak=(), words: int | None = None, punct: bool = False) -> str:
-        """weak — слабкі літери: слова з ними у WEAK_WEIGHT разів частіше.
-        Відкриті , і . — після слів (PUNCT_AFTER; нові чи слабкі — частіше).
-        words — рівно стільки слів (кнопка «10 сл.» у «Словах»); None — ~chars знаків.
-        punct — ще ! ? : ; - " ( ) незалежно від рівня (перемикач «Розділові»)."""
-        allowed = set(allowed)
-        marks = [(m, PUNCT_FOCUS if m == focus or m in weak else p)
-                 for m, p in PUNCT_AFTER.items() if m in allowed]
-        if punct:
-            marks += list(PUNCT_EXTRA_AFTER.items()) + [(" -", PUNCT_DASH)]
-        real = self._real(allowed)
-        weak = set(weak)
-        weighted = [(w, n * (FOCUS_WEIGHT if focus and focus in w else 1.0)
-                     * (WEAK_WEIGHT if weak & set(w) else 1.0)) for w, n in real]
-        # суми ваг — раз на рядок (choices з weights рахує їх так само, але на кожне слово)
-        population, cum = [w for w, _ in weighted], list(accumulate(n for _, n in weighted))
-        out, length, last = [], 0, None
-        while (len(out) < words) if words else (length < chars):
-            use_real = weighted and (len(weighted) >= MIN_REAL_WORDS or self.rng.random() < 0.3)
-            if use_real:
-                w = self.rng.choices(population, cum_weights=cum)[0]
-            else:
-                w = self.pseudo_word(allowed, focus)
-            if w == last and len(weighted) > 1:
-                continue
-            last = w
-            if punct:
-                for m, p in PUNCT_WRAP.items():
-                    if self.rng.random() < p:
-                        w = m + w + (")" if m == "(" else m)
-                        break
-            for m, p in marks:
-                if self.rng.random() < p:
-                    w += m
-                    break
-            out.append(w)
-            length += len(w) + 1
-        line = " ".join(out)
-        return line[:-2] if line.endswith(" -") else line   # тире не в кінці рядка
-
-    def ngram_line(self, targets: list[tuple[str, float]], allowed: list[str] | set[str],
-                   chars: int = LINE_CHARS) -> str:
-        """Рядок для «Поєднання»: на кожне вибране (за вагою) поєднання — REPEAT слів
-        поспіль, у яких воно є (з цитат; нема — псевдослово, що з нього починається)."""
-        allowed = set(allowed)
-        real = self._real(allowed)
-        by_target = {t: [(w, n) for w, n in real if t in w] for t, _ in targets}
-        out, length, last = [], 0, None
-        while length < chars and targets:
-            t = self.rng.choices([t for t, _ in targets], [w for _, w in targets])[0]
-            if t == last and len(targets) > 1:
-                continue
-            last = t
-            words = by_target[t]
-            for _ in range(self.rng.randint(*REPEAT)):
-                if words and self.rng.random() < 0.8:
-                    w = self.rng.choices([w for w, _ in words], [n ** 0.5 for _, n in words])[0]
-                else:
-                    w = self.pseudo_word(allowed, start=t)
-                out.append(w)
-                length += len(w) + 1
-        return " ".join(out)
-
-    def alternating_word(self, allowed: set[str], fingers: dict, focus: str | None = None) -> str:
-        """Псевдослово 3–7 літер, де кожна наступна — на іншій руці (ланцюжок Маркова
-        за біграмами корпусу); на одній руці всі відкриті літери — як pseudo_word."""
-        letters = sorted(c for c in allowed - {"'"} - set(WORD_PUNCT) if c in fingers)
-        hands = {fingers[c][0] for c in letters}
-        if len(hands) < 2:
-            return self.pseudo_word(allowed, focus)
-        length = self.rng.randint(3, 7)
-        if focus in letters and self.rng.random() < 0.5:
-            word = focus
-        else:
-            word = self.rng.choices(letters, [self.bigrams.get(" " + c, 0) + 1 for c in letters])[0]
-        while len(word) < length:
-            other = [c for c in letters if fingers[c][0] != fingers[word[-1]][0]]
-            word += self.rng.choices(other, [self.bigrams.get(word[-1] + c, 0) + 1 for c in other])[0]
-        return word
-
-    def alternation_line(self, allowed: list[str] | set[str], fingers: dict, focus: str | None = None,
-                         chars: int = LINE_CHARS) -> str:
-        """Рядок для «Чергування»: справжні слова, де руки чергуються (alternation_words;
-        частіші — частіше, з новою літерою — у FOCUS_WEIGHT разів), а поки таких мало —
-        і псевдослова зі строгим чергуванням рук."""
-        allowed = set(allowed)
-        real = [(w, n ** 0.5 * (FOCUS_WEIGHT if focus and focus in w else 1.0))
-                for w, n in alternation_words(self.words, fingers, allowed)]
-        population, cum = [w for w, _ in real], list(accumulate(n for _, n in real))
-        out, length, last = [], 0, None
-        while length < chars:
-            if real and (len(real) >= MIN_REAL_WORDS or self.rng.random() < 0.3):
-                w = self.rng.choices(population, cum_weights=cum)[0]
-            else:
-                w = self.alternating_word(allowed, fingers, focus)
-            if w == last and len(real) > 1:
-                continue
-            last = w
-            out.append(w)
-            length += len(w) + 1
-        return " ".join(out)
-
-
-def hard_targets(penalties: list[tuple[str, float]], allowed, top: int = HARD_TOP) -> list[tuple[str, float]]:
-    """Найважчі поєднання з відкритих літер: [(n-грама, вага)], ваги в сумі 1.
-    penalties — з MovementScoringEngine.ngram_penalty (біграми й триграми разом).
-    Поєднання з однієї літери двічі (нн) — лише якщо інших мало."""
-    allowed = set(allowed) - {"'"} - set(WORD_PUNCT)
-    ok = [(g, v) for g, v in penalties if set(g) <= allowed]
-    varied = [(g, v) for g, v in ok if len(set(g)) > 1]
-    chosen = sorted(varied if len(varied) >= top // 2 else ok, key=lambda x: -x[1])[:top]
-    # корінь — щоб перше поєднання не з'їдало весь рядок
-    weights = [v ** 0.5 for _, v in chosen]
-    total = sum(weights) or 1.0
-    return [(g, w / total) for (g, _), w in zip(chosen, weights)]
-
-
-# ----------------------------------------------------------------------
-# «Чергування» і «Перекати»: пари за руками й пальцями цієї розкладки
-# ----------------------------------------------------------------------
-_FINGER_NO = {"pinky": 1, "ring": 2, "middle": 3, "index": 4}   # як core.models.Finger (великий — ні)
-ALT_MIN_SHARE = 0.75     # «Чергування»: слово, у якому стільки пар — різними руками
-ALT_MIN_LEN = 3          # ... і щонайменше стільки літер (у «на», «та» — лише одна пара)
-ROLL_TOP = HARD_TOP      # «Перекати»: скільки найчастіших пар-перекатів тренувати
-ROLL_MAX_ROWS = 2        # ... і пара не перекат, якщо ряди різняться на стільки (нижній <-> верхній)
-
-
-def key_fingers(chars: dict[int, str], geometry: dict) -> dict[str, tuple[str, int, int]]:
-    """{літера: (рука 'L'/'R', палець 1..4, ряд)} для літер і , . на дошці; великий палець — ні.
-    AltGr-символ (' ї ґ) — як його базова клавіша (AltGr тримає інша рука, рух — цієї)."""
-    pos = {p["id"]: p for p in geometry["positions"]}
-    out = {}
-    for pid, ch in chars.items():
-        p = pos.get(pid)
-        if p is None or not ch or not (ch in ALPHABET or ch in WORD_PUNCT):   # "" in str — завжди True
-            continue
-        finger = _FINGER_NO.get(str(p.get("finger", "")).split("_", 1)[-1])
-        if finger and p.get("hand") in ("L", "R"):
-            out[ch] = (p["hand"], finger, int(p.get("row", 1)))
-    from core.layout_codec import altgr_map
-    for base, ch in altgr_map(chars, geometry).items():
-        if ch in ALPHABET and ch not in out and base in out:
-            out[ch] = out[base]
-    return out
-
-
-def is_alternation(pair: str, fingers: dict) -> bool:
-    """Дві літери — різними руками."""
-    a, b = fingers.get(pair[0]), fingers.get(pair[1])
-    return bool(a and b) and a[0] != b[0]
-
-
-def is_roll(pair: str, fingers: dict) -> bool:
-    """Перекат: одна рука, сусідні пальці (в обидва боки), без перескоку через ряд
-    (нижній <-> верхній) — як «перекати сусідніми» в метриках (core.metrics)."""
-    a, b = fingers.get(pair[0]), fingers.get(pair[1])
-    return (bool(a and b) and a[0] == b[0] and abs(a[1] - b[1]) == 1
-            and abs(a[2] - b[2]) < ROLL_MAX_ROWS)
-
-
-def alternation_share(word: str, fingers: dict) -> float:
-    """Частка пар слова, що набираються різними руками (0 — для слова з однієї літери)."""
-    pairs = [word[i:i + 2] for i in range(len(word) - 1)]
-    return sum(is_alternation(p, fingers) for p in pairs) / len(pairs) if pairs else 0.0
-
-
-def alternation_words(words: Counter, fingers: dict, allowed) -> list[tuple[str, int]]:
-    """Слова з відкритих літер, де руки чергуються на ≥ ALT_MIN_SHARE пар."""
-    allowed = set(allowed)
-    return [(w, n) for w, n in words.items()
-            if len(w) >= ALT_MIN_LEN and set(w) <= allowed and alternation_share(w, fingers) >= ALT_MIN_SHARE]
-
-
-def roll_targets(bigrams: dict, fingers: dict, allowed, top: int = ROLL_TOP) -> list[tuple[str, float]]:
-    """Найчастіші в корпусі пари-перекати з відкритих літер: [(пара, вага)], ваги в сумі 1
-    (корінь з частоти — щоб «ст» не з'їдало весь рядок)."""
-    allowed = set(allowed) - {"'"} - set(WORD_PUNCT)
-    rolls = sorted(((p, n) for p, n in bigrams.items()
-                    if len(p) == 2 and set(p) <= allowed and is_roll(p, fingers)), key=lambda x: -x[1])[:top]
-    weights = [n ** 0.5 for _, n in rolls]
-    total = sum(weights) or 1.0
-    return [(p, w / total) for (p, _), w in zip(rolls, weights)]
 
 
 # ----------------------------------------------------------------------
