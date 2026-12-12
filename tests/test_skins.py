@@ -192,7 +192,8 @@ def test_ours_and_rewrite_helpers(tmp_path):
     assert si.ours(_desktop(root, "ukr_layout"), root)
     assert not si.ours(_desktop(tmp_path / "ab", "ukr_layout"), root)      # префікс — не та тека
     assert not si.ours("[Desktop Entry]\nIcon=x\n", root)
-    assert si.rewrite_desktop("A=1\n", Path("/i.png")) == "A=1\nIcon=/i.png\n"
+    icon = tmp_path / "i.png"     # .desktop — лише Linux; шлях у форматі ОС (на Windows — з «\\»)
+    assert si.rewrite_desktop("A=1\n", icon) == f"A=1\nIcon={icon}\n"
 
 
 def test_windows_shortcuts_only_existing(monkeypatch, tmp_path):
@@ -318,7 +319,8 @@ def test_settings_window_saves_and_restarts(monkeypatch):
 
 
 SMOKE = r"""
-import json, os, sys, tkinter as tk
+import faulthandler, json, os, sys, tkinter as tk
+faulthandler.dump_traceback_later(240, exit=True)   # зависло (Windows CI) — стек у stderr, а не мовчазний тайм-аут
 sys.path.insert(0, os.getcwd())
 results = {}
 for skin in sys.argv[1:]:
@@ -363,7 +365,7 @@ def test_main_window_builds_under_every_skin():
     env = {**os.environ, "OPENBLAS_NUM_THREADS": "1"}
     out = subprocess.run([sys.executable, "-c", SMOKE, *ORDER], cwd=ROOT, env=env, capture_output=True,
                          text=True, timeout=300)
-    assert out.returncode == 0, out.stderr[-3000:]
+    assert out.returncode == 0, out.stderr[-6000:]
     res = json.loads(out.stdout.strip().splitlines()[-1])
     for skin in ORDER:
         r = res[skin]
