@@ -1136,7 +1136,7 @@ def test_history_file_append_load_clear(tmp_path, monkeypatch):
     path = tmp_path / T.HISTORY_FILE
     assert path.exists() and not (tmp_path / (T.HISTORY_FILE + ".tmp")).exists()
     # обрізання до HISTORY_MAX
-    monkeypatch.setattr(T, "HISTORY_MAX", 3)
+    monkeypatch.setattr(T.history, "HISTORY_MAX", 3)   # константа — у core/trainer/history.py
     for i in range(5):
         T.append_history("corne_42", {**rec, "t": i})
     assert [r["t"] for r in T.load_history("corne_42")] == [2, 3, 4]
