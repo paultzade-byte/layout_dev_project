@@ -27,7 +27,6 @@ STEP літери за частотою. Нова (остання відкрит
 геометрій, де в позиціях є `key` (звичайна клавіатура); Corne сама шле літери.
 """
 
-from __future__ import annotations
 
 import json
 import math
@@ -40,9 +39,11 @@ from pathlib import Path
 
 from config.paths import CONFIG_DIR, user_data_dir
 # частини — core/trainer/*.py; тут їх імена збираються в одне core.trainer
+from core.trainer.alphabet import (  # noqa: E402,F401
+    ALPHABET, _APOSTROPHES, PUNCT, WORD_PUNCT, _PUNCT_MAP, normalize,
+)
 
 QUOTES_FILE = CONFIG_DIR / "quotes_uk.json"
-ALPHABET = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя'"
 STEP = 2                 # скільки літер додає кожен рівень
 LINE_CHARS = 55          # довжина рядка вправи (приблизно)
 FOCUS_WEIGHT = 4.0       # у скільки разів частіше слова з новою літерою
@@ -69,11 +70,6 @@ CURVE_MAX = 60           # точок кривої «Останнього про
 LAST_RUN_EMPTY = "Допиши рядок — тут буде, як мінялась швидкість від слова до слова."
 ALL_RUNS_EMPTY = "Кожен дописаний рядок — точка тут."
 
-_APOSTROPHES = str.maketrans({"’": "'", "ʼ": "'", "‘": "'", "`": "'"})
-PUNCT = ',.!?:;-"()'      # розділові, що бувають у «Класиці» з перемикачем «Розділові»
-# розділові, що відкриваються рівнями, як літери (стоять на власних клавішах розкладки):
-# у «Словах» вони йдуть після слів, у «Класиці» з «Розділовими» — підсвічені на схемі
-WORD_PUNCT = ",."
 PUNCT_AFTER = {",": 0.10, ".": 0.07}   # імовірність знака після слова (частота в корпусі ~1:9 і ~1:11 слів)
 PUNCT_FOCUS = 0.30                     # ... якщо це нова (у фокусі) чи слабка клавіша
 # «Слова» з «Розділовими»: решта знаків PUNCT (кома й крапка — як і без них, з рівнем).
@@ -81,8 +77,6 @@ PUNCT_FOCUS = 0.30                     # ... якщо це нова (у фоку
 PUNCT_EXTRA_AFTER = {"!": 0.04, "?": 0.04, ":": 0.03, ";": 0.03}   # після слова
 PUNCT_DASH = 0.04                      # « - » після слова
 PUNCT_WRAP = {'"': 0.04, "(": 0.03}    # слово в лапках / дужках
-_PUNCT_MAP = str.maketrans({"—": "-", "–": "-", "‑": "-", "„": '"', "“": '"', "”": '"', "«": '"',
-                            "»": '"', "…": "..."})
 SHIFT_MASK = 0x01         # біт Shift у event.state (X11 і Windows)
 LOCK_MASK = 0x02          # біт Caps Lock у event.state (X11 і Windows)
 
@@ -113,13 +107,6 @@ def quote_source(quote: dict) -> str:
     """Підпис цитати для тултіпа: «автор — «твір»» (без порожніх частин)."""
     author, work = quote.get("author", ""), quote.get("work", "")
     return " — ".join(part for part in (author, f"«{work}»" if work else "") if part)
-
-
-def normalize(text: str) -> str:
-    """Малі літери, апострофи -> ', усе, крім літер і ', -> пробіл."""
-    text = text.lower().translate(_APOSTROPHES)
-    text = "".join(ch if ch in ALPHABET else " " for ch in text)
-    return re.sub(r"\s+", " ", text).strip()
 
 
 def quote_text(quote: dict, caps: bool = False, punct: bool = False) -> str:
