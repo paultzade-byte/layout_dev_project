@@ -74,6 +74,14 @@ test("board key radius scales with key size (small phone keys stay keys, not cir
   }
 });
 
+test("pressed mode button keeps the accent border in every skin (ink sets its own border)", () => {
+  for (const id of CONFIG.order.filter((s) => s !== CONFIG.default)) {
+    const group = CSS.indexOf(`:root[data-skin="${id}"] button[data-group] {`);
+    const pressed = CSS.indexOf(`:root[data-skin="${id}"] .modes button[aria-pressed="true"] { border-color: var(--accent); }`);
+    assert.ok(group >= 0 && pressed > group, id);   // більша специфічність і нижче за стиль групи
+  }
+});
+
 test("every skin's text/background contrast ≥ 4.5:1", () => {
   for (const id of CONFIG.order.filter((s) => s !== CONFIG.default)) {
     const v = vars(id);

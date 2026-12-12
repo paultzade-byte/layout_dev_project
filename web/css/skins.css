@@ -63,6 +63,7 @@
 :root[data-skin="paper"] button:hover:not(:disabled) { --btn: var(--btn-hover); }
 :root[data-skin="paper"] .board .key:not(.mod) { border-radius: min(var(--radius), calc(var(--k) * .2)); background: var(--key-face); color: var(--key-fg); border: 1px solid var(--key-line); box-shadow: inset 0 -4px 0 var(--kb); }
 :root[data-skin="paper"] button[data-group] { box-shadow: inset 0 -3px 0 var(--g); }
+:root[data-skin="paper"] .modes button[aria-pressed="true"] { border-color: var(--accent); }
 :root[data-skin="paper"] .board .key.next { background: var(--focus); color: var(--focus-fg); border-color: var(--focus); }
 :root[data-skin="paper"] .board .next.shift { box-shadow: 0 0 0 2px var(--fg); }
 :root[data-skin="paper"] .emblem { display: block; }
@@ -117,6 +118,7 @@
 :root[data-skin="instrument"] button:hover:not(:disabled) { --btn: var(--btn-hover); }
 :root[data-skin="instrument"] .board .key:not(.mod) { border-radius: min(var(--radius), calc(var(--k) * .2)); background: var(--key-face); color: var(--key-fg); border: 1px solid transparent; box-shadow: inset 0 -3px 0 var(--key-line), inset 3px 0 0 var(--kb); }
 :root[data-skin="instrument"] button[data-group] { box-shadow: inset 3px 0 0 var(--g); }
+:root[data-skin="instrument"] .modes button[aria-pressed="true"] { border-color: var(--accent); }
 :root[data-skin="instrument"] .board .key.next { background: var(--focus); color: var(--focus-fg); border-color: var(--focus); }
 :root[data-skin="instrument"] .board .next.shift { box-shadow: 0 0 0 2px var(--fg); }
 :root[data-skin="instrument"] .emblem { display: block; }
@@ -171,6 +173,7 @@
 :root[data-skin="editorial"] button:hover:not(:disabled) { --btn: var(--btn-hover); }
 :root[data-skin="editorial"] .board .key:not(.mod) { border-radius: min(var(--radius), calc(var(--k) * .2)); background: var(--kf); color: var(--key-fg); border: 1px solid transparent; }
 :root[data-skin="editorial"] button[data-group] { --btn: var(--g); border-color: transparent; }
+:root[data-skin="editorial"] .modes button[aria-pressed="true"] { border-color: var(--accent); }
 :root[data-skin="editorial"] .board .key.next { background: var(--focus); color: var(--focus-fg); border-color: var(--focus); }
 :root[data-skin="editorial"] .board .next.shift { box-shadow: 0 0 0 2px var(--fg); }
 :root[data-skin="editorial"] .emblem { display: block; }
@@ -225,6 +228,7 @@
 :root[data-skin="riso"] button:hover:not(:disabled) { --btn: var(--btn-hover); }
 :root[data-skin="riso"] .board .key:not(.mod) { border-radius: min(var(--radius), calc(var(--k) * .2)); background: var(--kfill); color: var(--key-fg); border: 2px solid var(--key-line); box-shadow: 3px 3px 0 var(--kf); }
 :root[data-skin="riso"] button[data-group] { border: 2px solid var(--line); box-shadow: 3px 3px 0 var(--g); }
+:root[data-skin="riso"] .modes button[aria-pressed="true"] { border-color: var(--accent); }
 :root[data-skin="riso"] .board .key.next { background: var(--focus); color: var(--focus-fg); border-color: var(--focus); }
 :root[data-skin="riso"] .board .next.shift { box-shadow: 0 0 0 2px var(--fg); }
 :root[data-skin="riso"] .emblem { display: block; }
@@ -279,6 +283,7 @@
 :root[data-skin="relief"] button:hover:not(:disabled) { --btn: var(--btn-hover); }
 :root[data-skin="relief"] .board .key:not(.mod) { border-radius: min(var(--radius), calc(var(--k) * .2)); background: linear-gradient(var(--key-face), var(--kf) 70%); color: var(--key-fg); border: 1px solid transparent; box-shadow: 0 3px 0 var(--key-line), 0 5px 8px rgba(0, 0, 0, .10); }
 :root[data-skin="relief"] button[data-group] { --btn: linear-gradient(var(--btn-hover), var(--g) 240%); border-color: transparent; box-shadow: 0 3px 0 var(--key-line); }
+:root[data-skin="relief"] .modes button[aria-pressed="true"] { border-color: var(--accent); }
 :root[data-skin="relief"] .board .key.next { background: var(--focus); color: var(--focus-fg); border-color: var(--focus); }
 :root[data-skin="relief"] .board .next.shift { box-shadow: 0 0 0 2px var(--fg); }
 :root[data-skin="relief"] .emblem { display: block; }

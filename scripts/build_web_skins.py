@@ -142,6 +142,7 @@ COMMON = """/* спільне для всіх нових скінів (не «Н
 SKIN_COMMON = """:root[data-skin="{id}"] button:hover:not(:disabled) {{ --btn: var(--btn-hover); }}
 :root[data-skin="{id}"] .board .key:not(.mod) {{ border-radius: min(var(--radius), calc(var(--k) * .2)); {key} }}
 :root[data-skin="{id}"] button[data-group] {{ {button} }}
+:root[data-skin="{id}"] .modes button[aria-pressed="true"] {{ border-color: var(--accent); }}
 :root[data-skin="{id}"] .board .key.next {{ background: var(--focus); color: var(--focus-fg); border-color: var(--focus); }}
 :root[data-skin="{id}"] .board .next.shift {{ box-shadow: 0 0 0 2px var(--fg); }}
 :root[data-skin="{id}"] .emblem {{ display: block; }}
