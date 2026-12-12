@@ -589,8 +589,16 @@
   ковпачок / кнопку, кеш 512. `keycap.draw` (через `_Pen`) і `RoundButton` (обидва стилі) — через нього;
   relief — справжній вертикальний градієнт; смужка led — заокруглена. Радіуси тепер точні (як `border-radius` у
   макетах; riso — пігулки). `UKR_SMOOTH=0` — старі полігони (для порівняння). Тести `tests/test_smooth.py`.
-- Не зроблено (наступні кроки): вбудувати шрифти макетів (OFL; завантаження — спитати автора); плавний hover
-  (кілька кадрів `after()` + `blend`); порожні рамки великих пальців на дошці — ще прямокутники Tk.
+- Шрифти (автор дозволив завантаження): 6 родин макетів з github.com/google/fonts (ofl/*, variable TTF + OFL.txt) —
+  Golos Text (Папір, Ризограф), Geologica (Прилад), Inter Tight (Редакція), Manrope (Рельєф), JetBrains Mono (моно
+  всіх нових), Unbounded (заголовок «Ризографа», новий ключ скіна `display`). Статичні Regular/Bold через
+  `scripts/make_fonts.py` (у Manrope / Geologica типовий екземпляр тонкий — Tk на Linux малював Manrope ExtraLight).
+  `assets/fonts` 2,3 МБ, у збірці (spec). Підключення лише для процесу (Linux fontconfig, Windows FR_PRIVATE);
+  macOS — штатні. README, THIRD_PARTY_NOTICES (таблиця, OFL), ⓘ «Подяки». Шар KAOMOJI -> EMOJI / EMOJI_TXT:
+  cherry-pick ae79621 з feat/corne-translate + FEATURES.md і макети компонентів.
+- Наступні кроки: перевірити шрифти на Windows-збірці (AddFontResourceExW до tk.Tk()); macOS — CoreText
+  `CTFontManagerRegisterFontsForURL`; плавний hover (кадри `after()` + `blend`); порожні рамки великих пальців
+  на дошці — ще прямокутники Tk; веб-тренажер — шрифти теж локально (woff2), зараз лише системні.
 
 ## Сесія 2026-12-12 (ніч) — рефакторинг: app.py і тренажер на частини (гілка refactor/app-split, worktree ../layout_dev_refactor)
 
