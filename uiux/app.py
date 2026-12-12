@@ -48,8 +48,9 @@ from uiux.theme import (  # noqa: E402  (тема спільна з uiux/render.
     ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, DROP_OK, FINGER_COLORS, FONT, FROZEN_BG, FROZEN_FG,
     GROUP_COLORS, KEY_FONT, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, blend, init_ui_scale, px, set_window_icon,
     windows_dpi_aware,
-    ui_scale,
+    ui_scale, ACCENT_TEXT, BUTTON_TEXT, DROP_TEXT, FILL_TEXT, KEY_STYLE,
 )
+from uiux import keycap  # noqa: E402
 
 
 def style_key(widget, border: str | None = None, finger: Finger | None = None) -> None:
@@ -57,6 +58,9 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
     border — рамка (DROP_OK / DROP_BLOCKED), finger — зона пальця, в яку
     клавіша потрапить (попередній перегляд кольору)."""
     key = widget.key
+    # cap — палець, у кольорі якого ковпачок у стилі скіна малює layout_key (uiux/keycap.py);
+    # None — клавішу заливає сам віджет (старий вигляд, теплова мапа, заморожена)
+    cap = None
     # теплова мапа (core/heat.py): {position_id: {fill, ink, text}} — спільна для всіх клавіш
     heat_map = getattr(widget, "heat_map", None)
     cell = heat_map.get(key.position_id) if heat_map is not None else None
@@ -66,8 +70,11 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
         bg, fg = SLOT, TEXT_DIM            # літера без даних — сіра
     elif widget.is_frozen:
         bg, fg = FROZEN_BG, FROZEN_FG
-    else:
-        bg, fg = FINGER_COLORS.get(finger or key.finger, TEXT_DIM), KEY_TEXT
+    elif KEY_STYLE == "fill":
+        bg, fg = FINGER_COLORS.get(finger or key.finger, TEXT_DIM), FILL_TEXT
+    else:   # ковпачок у стилі скіна; рамка підсвітки (перетягування) — колір дошки
+        bg, fg, cap = PANEL, KEY_TEXT, finger or key.finger
+    widget.cap = cap
     border = border or (FROZEN_FG if widget.is_frozen else bg)
     # службові клавіші (Shft, SPA...) — підписи як на картинці (render.MOD_LABELS)
     text = getattr(widget, "labels", {}).get(key.char, key.char)
@@ -103,15 +110,21 @@ def layout_key(widget, width: int | None = None, height: int | None = None) -> N
     widget.size = (w, h)
     edge = px(2)                                 # рамка (highlightthickness)
     widget.coords(widget.altgr_id, w - px(5), px(2))
+    cap = getattr(widget, "cap", None)
+    lift = px(keycap.BOTTOM.get(KEY_STYLE, 0)) if cap is not None else 0   # нижній борт / смужка ковпачка
     widget.coords(widget.note_id, w / 2, h - px(2))
     # з тепловою мапою — літера (дрібніша, HEAT_KEY_FONT) посередині між верхом і відсотком:
     # за справжніми розмірами шрифту, тож хвостики у, р, ф не налазять на цифри (Windows, 175%)
     note_box = widget.bbox(widget.note_id) if getattr(widget, "heat_cell", False) else None
     top = note_box[1] if note_box else h
     widget.coords(widget.text_id, w / 2, (edge + top) / 2 if note_box else h / 2)
-    bottom = h - px(render.HOMING_BOTTOM + (11 if getattr(widget, "heat_cell", False) else 0))
+    bottom = h - px(render.HOMING_BOTTOM + (11 if getattr(widget, "heat_cell", False) else 0)) - lift
     half = px(render.HOMING_W) / 2
     widget.coords(widget.homing_id, w / 2 - half, bottom - px(render.HOMING_H), w / 2 + half, bottom)
+    if cap is not None:
+        keycap.draw(widget, edge, edge, w - edge, h - edge, cap, tag="cap")
+    elif KEY_STYLE != "fill":
+        widget.delete("cap")
 
 
 # Нижній ряд кнопок на Linux: шрифт Ubuntu ширший за Segoe UI, і ряд Corne (9 кнопок)
@@ -463,7 +476,7 @@ class LayoutBuilderApp():
         self.board = tk.Frame(self.root, bg=PANEL, bd=0)
         self.board.pack(fill="both", expand=True, padx=px(20), pady=px(10))
         self.layer_view = layer_view.LayerView(self.root, on_change=self._layers_changed, colors=dict(
-            PANEL=PANEL, SLOT=SLOT, TEXT_DIM=TEXT_DIM, KEY_TEXT=KEY_TEXT, FONT=FONT,
+            PANEL=PANEL, SLOT=SLOT, TEXT_DIM=TEXT_DIM, KEY_TEXT=FILL_TEXT, FONT=FONT,
             FINGER={"pinky": FINGER_COLORS[Finger.PINKY], "ring": FINGER_COLORS[Finger.RING],
                     "middle": FINGER_COLORS[Finger.MIDDLE], "index": FINGER_COLORS[Finger.INDEX],
                     "thumb": FINGER_COLORS[Finger.THUMB]}))
@@ -1096,7 +1109,7 @@ class LayoutBuilderApp():
             pad = px(2)
             widget.coords(widget.altgr_bg_id, box[0] - pad, box[1], box[2] + pad, box[3])
             widget.itemconfig(widget.altgr_bg_id, fill=DROP_OK, state="normal")
-            widget.itemconfig(widget.altgr_id, fill=KEY_TEXT)
+            widget.itemconfig(widget.altgr_id, fill=DROP_TEXT)
             widget.config(cursor="fleur")
         else:
             widget.itemconfig(widget.altgr_bg_id, state="hidden")
@@ -1109,7 +1122,7 @@ class LayoutBuilderApp():
             return self.on_drag_start(event)
         # тінь символу — окремий віджет поверх дошки (сусід клавіш, не їхній нащадок)
         ghost = tk.Label(self.board, text=widget.altgr[widget.key.char], font=(FONT, 14, "bold"),
-                         bg=DROP_OK, fg=KEY_TEXT, bd=0, padx=px(4), pady=0)
+                         bg=DROP_OK, fg=DROP_TEXT, bd=0, padx=px(4), pady=0)
         self._altgr_drag = {"source": widget, "ghost": ghost, "target": None}
         # символ «піднято» з клавіші; захоплення миші лишається на самій клавіші
         widget.itemconfig(widget.altgr_id, state="hidden")

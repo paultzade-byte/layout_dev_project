@@ -27,7 +27,8 @@ from uiux import render
 from uiux.render import key_cells
 from uiux.toast import Toasts
 from uiux.theme import (ACCENT, BG, BUTTON, BUTTON_HOVER, DROP_BLOCKED, FINGER_COLORS, FONT, KEY_TEXT,
-                        PANEL, SLOT, TEXT, TEXT_DIM, px, ui_scale)
+                        PANEL, SLOT, TEXT, TEXT_DIM, px, ui_scale, ACCENT_TEXT, FILL_TEXT, KEY_STYLE)
+from uiux import keycap
 from uiux import keynav
 from uiux.widgets import RoundButton, keep_on_screen, place_over, screen_room
 
@@ -373,6 +374,9 @@ class TrainerWindow:
         height = max(y for _, _, y, _ in cells) * s + kh * s
         b.config(width=width + 4, height=height + 4)
         self.board_keys = {}
+        self.board_boxes = {}      # pid -> (x0, y0, x1, y1, [написи]) — ковпачки скіна (uiux/keycap.py)
+        ink = FILL_TEXT if KEY_STYLE == "fill" else KEY_TEXT
+        lift = keycap.BOTTOM.get(KEY_STYLE, 0) * s if KEY_STYLE != "fill" else 0
         big, small = max(8, round(17 * fs)), max(6, round(11 * fs))
         for pos, x, y, cw in cells:
             ch = self.chars.get(pos["id"], "")
@@ -380,15 +384,18 @@ class TrainerWindow:
             x1, y1 = x0 + cw * s, y0 + kh * s
             rect = b.create_rectangle(x0, y0, x1, y1, outline="", width=0)
             label = ch if len(ch) == 1 else ""
-            b.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=label, fill=KEY_TEXT, font=(FONT, big, "bold"))
+            texts = [b.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=label, fill=ink, font=(FONT, big, "bold"))]
             alt = self.altgr.get(ch, "")
             if alt:
-                b.create_text(x1 - px(small), y0 + px(small + 1), text=alt, fill=KEY_TEXT, font=(FONT, small))
+                texts.append(b.create_text(x1 - px(small), y0 + px(small + 1), text=alt, fill=ink,
+                                           font=(FONT, small)))
             if pos.get("homing"):  # риска під вказівний (F/J), як на справжній клавіатурі
-                hw, hh, hb = render.HOMING_W * s / 2, max(2, render.HOMING_H * s), render.HOMING_BOTTOM * s
+                hw, hh = render.HOMING_W * s / 2, max(2, render.HOMING_H * s)
+                hb = render.HOMING_BOTTOM * s + lift
                 b.create_rectangle((x0 + x1) / 2 - hw, y1 - hb - hh, (x0 + x1) / 2 + hw, y1 - hb,
-                                   fill=KEY_TEXT, outline="", width=0)
+                                   fill=ink, outline="", width=0)
             self.board_keys[pos["id"]] = (rect, ch, pos.get("finger", ""))
+            self.board_boxes[pos["id"]] = (x0, y0, x1, y1, texts)
         # ширина тексту — як схема (але не вужча за MIN_TEXT_PX)
         self.text_px = max(width, px(MIN_TEXT_PX))
 
@@ -814,6 +821,9 @@ class TrainerWindow:
         nxt = self.session.text[self.session.pos] if not self.session.done else ""
         altgr = self.altgr
         for pid, (rect, ch, finger) in self.board_keys.items():
+            if KEY_STYLE != "fill":
+                self._paint_cap(pid, ch, finger, nxt)
+                continue
             if ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT:
                 on = ch in self.allowed
                 base = FINGER_COLORS.get(_finger(finger), SLOT) if on else SLOT
@@ -825,6 +835,23 @@ class TrainerWindow:
                 self.board.itemconfigure(rect, fill=base, outline="", width=0)
             else:
                 self.board.itemconfigure(rect, fill=PANEL, outline="", width=0)
+
+    def _paint_cap(self, pid, ch, finger, nxt):
+        """Клавіша схеми в стилі скіна (не fill): ковпачок uiux/keycap.py; наступна літера — ACCENT,
+        закрита — SLOT без мітки пальця, фокус — рамка ACCENT."""
+        x0, y0, x1, y1, texts = self.board_boxes[pid]
+        tag = f"cap{pid}"
+        if not (ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT):
+            self.board.delete(tag)
+            return
+        on = ch in self.allowed
+        is_next = bool(nxt and nxt != " " and nxt.lower() in trainer.key_outputs(ch, self.altgr))
+        face = ACCENT if is_next else None if on else SLOT
+        outline = ACCENT if self.focus and ch == self.focus and ch != nxt else None
+        keycap.draw(self.board, x0, y0, x1, y1, _finger(finger) if on else None, tag=tag,
+                    face=face, outline=outline)
+        for t in texts:
+            self.board.itemconfigure(t, fill=ACCENT_TEXT if is_next else KEY_TEXT if on else TEXT_DIM)
 
     def _render(self):
         s = self.session

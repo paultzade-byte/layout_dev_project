@@ -149,6 +149,9 @@ _finger_avg = blend(blend(FINGER_COLORS[Finger.PINKY], FINGER_COLORS[Finger.RING
                     blend(FINGER_COLORS[Finger.MIDDLE], FINGER_COLORS[Finger.INDEX], 0.5), 0.5)
 FILL_TEXT = KEY_TEXT if contrast(KEY_TEXT, _finger_avg) >= 4.5 else ink_on(_finger_avg, KEY_TEXT, BG, TEXT)
 
+# текст на DROP_OK (тінь AltGr-символу, підсвічена мітка) — найконтрастніший
+DROP_TEXT = ink_on(DROP_OK, KEY_TEXT, BG, TEXT)
+
 # шрифт інтерфейсу: на кожній ОС — штатний (Ubuntu на Windows/macOS немає,
 # і Tk підставив би випадковий)
 FONT = _S["font"].get(_PLATFORM, NOSTALGIA["font"][_PLATFORM])
