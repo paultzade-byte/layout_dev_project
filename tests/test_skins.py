@@ -165,33 +165,50 @@ def test_ours_and_rewrite_helpers(tmp_path):
 
 
 def test_windows_shortcuts_only_existing(monkeypatch, tmp_path):
+    import base64
     from uiux import shortcut_icons as si
-    exe_dir = tmp_path / "ukr-layout"
+    # лапки, які PowerShell вважає лапками рядка, і кирилиця — у теці exe
+    exe_dir = tmp_path / "Завантаження ’ ‘ ‚ ‛ ' ukr-layout"
     exe_dir.mkdir()
-    desk = tmp_path / "Desktop"
+    desk = tmp_path / "Робочий стіл ’'"
     desk.mkdir()
     lnk = desk / "Оптимізатор розкладки.lnk"
     lnk.write_bytes(b"lnk")
     missing = desk / "Живий друк.lnk"
     monkeypatch.setattr(si, "lnk_paths", lambda: [("ukr-layout", lnk), ("ukr-live", missing)])
     monkeypatch.setattr(sys, "executable", str(exe_dir / "ukr-layout.exe"))
-    scripts = []
-    assert si.update_windows("paper", True, run=scripts.append) is None     # не exe — нічого
+    calls = []
+    run = lambda script, env: calls.append((script, env))
+    assert si.update_windows("paper", True, run=run) is None                # не exe — нічого
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    script = si.update_windows("paper", True, run=scripts.append)
-    assert scripts == [script]
+    script, env = si.update_windows("paper", True, run=run)
+    assert calls == [(script, env)]
     assert "IShellLinkW" in script and "WScript" not in script
-    call = [line for line in script.splitlines() if line.startswith("[UkrLayoutIcons.Lnk]::SetIcon")]
-    assert len(call) == 1                                                    # лише наявний ярлик
-    assert str(lnk) in call[0] and str(exe_dir / "ukr-layout.exe") in call[0]
-    assert str(ROOT / "packaging" / "icons" / "skins" / "paper" / "ukr-layout.ico") in call[0]
-    script = si.update_windows("paper", False, run=scripts.append)          # назад — іконка з exe
-    call = [line for line in script.splitlines() if line.startswith("[UkrLayoutIcons.Lnk]::SetIcon")][0]
-    assert call.count(str(exe_dir / "ukr-layout.exe")) == 2
-    # апостроф у шляху — екранований для PowerShell
-    assert si._ps_quote("a'b") == "'a''b'"
+    # у тексті скрипта — жодного шляху й жодної з цих лапок; шляхи — у змінних середовища, без змін
+    for bad in (str(tmp_path), "Завантаження", "Оптимізатор", "’", "‘", "‚", "‛", "'"):
+        assert bad not in script, bad
+    assert env == {"UKR_SHORTCUT_LNK_0": str(lnk), "UKR_SHORTCUT_EXE_0": str(exe_dir / "ukr-layout.exe"),
+                   "UKR_SHORTCUT_ICO_0": str(ROOT / "packaging" / "icons" / "skins" / "paper" / "ukr-layout.ico")}
+    assert "-lt 1;" in script                                              # лише наявний ярлик
+    # -EncodedCommand: UTF-16LE base64, назад — той самий текст
+    assert base64.b64decode(si.encoded(script)).decode("utf-16-le") == script
+    script, env = si.update_windows("paper", False, run=run)               # назад — іконка з exe
+    assert env["UKR_SHORTCUT_ICO_0"] == env["UKR_SHORTCUT_EXE_0"]
+    assert not hasattr(si, "_ps_quote")
     lnk.unlink()
-    assert si.update_windows("paper", True, run=scripts.append) is None     # немає ярликів — нічого
+    assert si.update_windows("paper", True, run=run) is None               # немає ярликів — нічого
+
+
+def test_run_powershell_uses_encoded_command_and_env(monkeypatch):
+    from uiux import shortcut_icons as si
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"], seen["env"] = cmd, kw["env"]
+    monkeypatch.setattr(si.subprocess, "run", fake_run)
+    si._run_powershell("Write-Host 1", {"UKR_SHORTCUT_LNK_0": "C:\\Тека ’'\\a.lnk"})
+    assert "-EncodedCommand" in seen["cmd"] and "-Command" not in seen["cmd"]
+    assert seen["env"]["UKR_SHORTCUT_LNK_0"] == "C:\\Тека ’'\\a.lnk" and "PATH" in seen["env"]
 
 
 def test_restart_command(monkeypatch):

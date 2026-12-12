@@ -89,10 +89,6 @@ def update_linux(skin: str, on: bool, dirs: list[Path] | None = None, root: Path
 
 
 # ------------------------------------------------------------------ Windows
-def _ps_quote(value: str) -> str:
-    return "'" + str(value).replace("'", "''") + "'"
-
-
 def lnk_paths() -> list[tuple[str, Path]]:
     """[(програма, .lnk)] — де їх кладе shortcuts.ps1 (робочий стіл і «Пуск»\\ukr-layout)."""
     home = Path.home()
@@ -157,17 +153,41 @@ namespace UkrLayoutIcons {
 """
 
 
-def windows_script(items: list[tuple[Path, Path, Path]]) -> str:
-    """PowerShell: для кожного (lnk, exe, icon) — якщо ярлик є і веде на exe, іконка = icon."""
+ENV_PREFIX = "UKR_SHORTCUT_"
+
+
+def windows_script(count: int) -> str:
+    """PowerShell без жодного шляху в тексті: шляхи — у змінних середовища (windows_env), бо
+    лапки ’ ‘ ‚ ‛ ' у назві теки PowerShell вважає лапками рядка (ін'єкція / зламаний скрипт)."""
     lines = ['Add-Type -TypeDefinition @"', _CS.strip(), '"@']
-    for lnk, exe, icon in items:
-        lines.append(f"[UkrLayoutIcons.Lnk]::SetIcon({_ps_quote(lnk)}, {_ps_quote(exe)}, {_ps_quote(icon)})")
+    lines.append(f"for ($i = 0; $i -lt {int(count)}; $i++) {{")
+    lines.append(f"  $l = [Environment]::GetEnvironmentVariable(\"{ENV_PREFIX}LNK_$i\")")
+    lines.append(f"  $t = [Environment]::GetEnvironmentVariable(\"{ENV_PREFIX}EXE_$i\")")
+    lines.append(f"  $c = [Environment]::GetEnvironmentVariable(\"{ENV_PREFIX}ICO_$i\")")
+    lines.append("  if ($l -and $t -and $c) { [UkrLayoutIcons.Lnk]::SetIcon($l, $t, $c) }")
+    lines.append("}")
     return "\n".join(lines)
 
 
-def update_windows(skin: str, on: bool, run=None) -> str | None:
-    """Оновити наші .lnk (лише наявні, лише ті, що ведуть на exe цієї теки). -> скрипт або None.
-    run(script) — виконати (тести підміняють; типово — powershell без вікна)."""
+def windows_env(items: list[tuple[Path, Path, Path]]) -> dict[str, str]:
+    """Змінні середовища для windows_script: UKR_SHORTCUT_{LNK,EXE,ICO}_<i>."""
+    env = {}
+    for i, (lnk, exe, icon) in enumerate(items):
+        env[f"{ENV_PREFIX}LNK_{i}"] = str(lnk)
+        env[f"{ENV_PREFIX}EXE_{i}"] = str(exe)
+        env[f"{ENV_PREFIX}ICO_{i}"] = str(icon)
+    return env
+
+
+def encoded(script: str) -> str:
+    """-EncodedCommand: base64 від UTF-16LE (кирилиця й лапки — без перекодувань консолі)."""
+    import base64
+    return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+
+
+def update_windows(skin: str, on: bool, run=None) -> tuple[str, dict] | None:
+    """Оновити наші .lnk (лише наявні, лише ті, що ведуть на exe цієї теки). -> (скрипт, env) або None.
+    run(script, env) — виконати (тести підміняють; типово — powershell без вікна)."""
     if not getattr(sys, "frozen", False):
         return None                    # ярлики ставить лише zip з exe
     exe_dir = Path(sys.executable).parent
@@ -177,19 +197,19 @@ def update_windows(skin: str, on: bool, run=None) -> str | None:
             continue
         exe = exe_dir / f"{app}.exe"
         ico = icon_file(app, skin, on, "ico") if on else None
-        items.append((lnk, exe, ico if ico is not None and on else exe))
+        items.append((lnk, exe, ico if ico is not None else exe))
     if not items:
         return None
-    script = windows_script(items)
-    (run or _run_powershell)(script)
-    return script
+    script, env = windows_script(len(items)), windows_env(items)
+    (run or _run_powershell)(script, env)
+    return script, env
 
 
-def _run_powershell(script: str) -> None:
+def _run_powershell(script: str, env: dict) -> None:
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                        "-Command", script], capture_output=True, timeout=20,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                        "-EncodedCommand", encoded(script)], capture_output=True, timeout=20,
+                       env={**os.environ, **env}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
         pass
 
