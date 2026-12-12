@@ -3,13 +3,16 @@
 Підтримує те, чим апка користується з tk.Button: command, text, font, bg, fg,
 activebackground, disabledforeground, padx, pady, state; config()/cget()/["state"].
 outline — колір рамки (2 px; None — без рамки), вимкнена кнопка — рамка disabledforeground.
+style — вигляд за скіном (theme.BUTTON_STYLE): outline — як було (nostalgia); bar / led / ink / relief —
+outline стає кольоровою міткою групи (смужка знизу / лінія зверху / зсунута тінь / нижній борт), рамка — line;
+tint — заливка bg без рамки (колір групи make_button кладе в bg).
 Клавіатура — uiux.keynav (Tab / стрілки / Enter); у фокусі — світла рамка FOCUS.
 """
 
 import tkinter as tk
 
 from uiux.keynav import KeyNav
-from uiux.theme import TEXT, px
+from uiux.theme import BUTTON, BUTTON_DISABLED, BUTTON_STYLE, BUTTON_TEXT, KEY_LINE, LINE, TEXT, blend, px
 
 FOCUS = TEXT                # рамка кнопки у фокусі клавіатури
 
@@ -77,6 +80,9 @@ def keep_on_screen(win) -> None:
 _OWN = ("text", "command", "font", "bg", "fg", "activebackground", "disabledforeground",
         "padx", "pady", "state", "radius", "outline")
 
+# скільки px (до масштабу) стиль додає до висоти / ширини кнопки (смужка, борт, тінь)
+STYLE_EXTRA = {"bar": (2, 0), "relief": (3, 0), "ink": (3, 3)}
+
 
 class ScrollBody(tk.Frame):
     """Вміст вікна, що прокручується, лише якщо не влазить в екран за висотою (довгий текст
@@ -127,11 +133,14 @@ def _rounded(x1, y1, x2, y2, r):
 
 
 class RoundButton(KeyNav, tk.Canvas):
-    def __init__(self, parent, text="", command=None, font=("TkDefaultFont", 10), bg="#2c313c",
-                 fg="#ffffff", activebackground=None, disabledforeground="#888888",
-                 padx=16, pady=6, radius=8, parent_bg=None, outline=None):
+    def __init__(self, parent, text="", command=None, font=("TkDefaultFont", 10), bg=BUTTON,
+                 fg=None, activebackground=None, disabledforeground=BUTTON_DISABLED,
+                 padx=16, pady=6, radius=8, parent_bg=None, outline=None, style=None, line=None):
         super().__init__(parent, highlightthickness=0, bd=0, cursor="hand2",
                          bg=parent_bg or parent.cget("bg"))
+        fg = fg or ("#ffffff" if BUTTON_STYLE == "outline" else BUTTON_TEXT)
+        self._style = style or BUTTON_STYLE
+        self._line = line or LINE
         self._o = dict(text=text, command=command, font=font, bg=bg, fg=fg,
                        activebackground=activebackground or bg, disabledforeground=disabledforeground,
                        padx=padx, pady=pady, state="normal", radius=radius, outline=outline)
@@ -163,6 +172,8 @@ class RoundButton(KeyNav, tk.Canvas):
         # прибираються вже після знищення інтерпретатора і валять процес (segfault)
         w = int(self.tk.call("font", "measure", o["font"], o["text"])) + 2 * px(o["padx"])
         h = int(self.tk.call("font", "metrics", o["font"], "-linespace")) + 2 * px(o["pady"])
+        if self._style != "outline":
+            return self._draw_styled(w, h)
         super().configure(width=w, height=h)
         self.delete("all")
         normal = o["state"] == "normal"
@@ -175,8 +186,58 @@ class RoundButton(KeyNav, tk.Canvas):
                                 smooth=True, fill=fill, outline=line, width=b)
         else:
             self.create_polygon(_rounded(0, 0, w, h, min(px(o["radius"]), h // 2)), smooth=True, fill=fill, outline="")
-        self.create_text(w / 2, h / 2, text=o["text"], font=o["font"],
+        self.create_text(w / 2, h / 2, text=o["text"], font=o["font"], tags=("label",),
                          fill=o["fg"] if normal else o["disabledforeground"])
+        super().configure(cursor="hand2" if normal else "")
+
+    def _draw_styled(self, w, h):
+        """Кнопка в стилі скіна (не outline): bar / led / tint / ink / relief."""
+        o, style = self._o, self._style
+        ex_h, ex_w = (px(n) for n in STYLE_EXTRA.get(style, (0, 0)))
+        W, H = w + ex_w, h + ex_h
+        super().configure(width=W, height=H)
+        self.delete("all")
+        normal = o["state"] == "normal"
+        focused = getattr(self, "_focused", False) and normal
+        fill = o["activebackground"] if ((self._hover or focused) and normal) else o["bg"]
+        mark = (o["outline"] if normal else o["disabledforeground"]) if o["outline"] else None
+        line = self._line if normal else o["disabledforeground"]
+        r = min(px(o["radius"]), H // 2)
+
+        def poly(box, **kw):
+            if kw.get("outline"):   # контур — всередині box (інакше нижній / правий край обрізано)
+                d = int(kw.get("width", 1)) // 2      # Tk малює лінію по цілих пікселях
+                box = (box[0] + d, box[1] + d, box[2] - d - 1, box[3] - d - 1)
+            self.create_polygon(_rounded(*box, min(r, (box[3] - box[1]) // 2)), smooth=True, **kw)
+        one = 1
+        if style == "bar":
+            bar = px(4)
+            poly((0, 0, W, H), fill=mark or fill, outline="")
+            if mark:      # обличчя над смужкою; низ обличчя — прямий
+                poly((0, 0, W, H - bar), fill=fill, outline="")
+                self.create_rectangle(0, H / 2, W, H - bar, fill=fill, outline="", width=0)
+            poly((0, 0, W, H), fill="", outline=line, width=one)      # рамка — поверх усього
+        elif style == "led":
+            poly((0, 0, W, H), fill=fill, outline="" if mark else line, width=one)
+            if mark:
+                self.create_rectangle(r, px(3), W - r, px(5), fill=mark, outline="", width=0)
+        elif style == "tint":
+            poly((0, 0, W, H), fill=fill, outline="" if mark is not None or o["bg"] != BUTTON else line,
+                 width=one)
+        elif style == "ink":
+            off = ex_h
+            poly((off, off, W, H), fill=mark or line, outline="")
+            poly((one, one, W - off, H - off), fill=fill, outline=line, width=px(2))
+        else:   # relief
+            edge = ex_h
+            poly((0, 0, W, H), fill=mark or blend(KEY_LINE, fill, 0.8), outline="")
+            poly((0, 0, W, H - edge), fill=fill, outline="" if mark else line, width=one)
+        if focused:
+            b = px(2)
+            poly((0, 0, W - ex_w, H - ex_h), fill="", outline=FOCUS, width=b)
+        self.create_text((W - ex_w) / 2, (H - ex_h) / 2 + (px(1) if style == "led" and mark else 0),
+                         text=o["text"], font=o["font"], fill=o["fg"] if normal else o["disabledforeground"],
+                         tags=("label",))
         super().configure(cursor="hand2" if normal else "")
 
     def configure(self, cnf=None, **kw):
@@ -194,3 +255,68 @@ class RoundButton(KeyNav, tk.Canvas):
         return self._o[key] if key in self._o else super().cget(key)
 
     __getitem__ = cget
+
+
+class IconButton(RoundButton):
+    """Кнопка-піктограма (icon: "gear" — налаштування, "files" — меню файлів): та сама RoundButton
+    (стиль скіна, hover, клавіатура), лише замість тексту — малюнок кольору тексту кнопки."""
+
+    def __init__(self, parent, icon: str, command=None, **kw):
+        self._icon = icon
+        kw.setdefault("text", "\u2003\u2003")      # місце під малюнок — ширина ~2 літери
+        super().__init__(parent, command=command, **kw)
+
+    def _draw(self):
+        super()._draw()
+        if not hasattr(self, "_icon"):
+            return
+        box = self.bbox("label")
+        if not box:
+            return
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        size = (box[3] - box[1]) * 0.95
+        color = self._o["fg"] if self._o["state"] == "normal" else self._o["disabledforeground"]
+        draw_icon(self, self._icon, cx, cy, size, color)
+
+
+def draw_icon(canvas, icon: str, cx: float, cy: float, size: float, color: str, tag: str = "icon") -> None:
+    """Піктограма розміром size з центром (cx, cy): gear — шестерня, files — тека."""
+    import math
+    canvas.delete(tag)
+    r = size / 2
+    w = max(1.5, size / 8)
+    if icon == "gear":
+        ring = r * 0.52
+        canvas.create_oval(cx - ring, cy - ring, cx + ring, cy + ring, outline=color, width=w * 1.25,
+                           tags=(tag,))
+        for i in range(8):            # зубці
+            a = math.pi * i / 4
+            c, s_ = math.cos(a), math.sin(a)
+            canvas.create_line(cx + c * ring, cy + s_ * ring, cx + c * r, cy + s_ * r, fill=color,
+                               width=w * 1.6, capstyle="butt", tags=(tag,))
+    else:   # files: тека з вушком
+        x0, x1 = cx - r * 1.1, cx + r * 1.1
+        y0, y1 = cy - r * 0.8, cy + r * 0.8
+        canvas.create_polygon([x0, y0, x0 + r * 0.8, y0, x0 + r * 1.05, y0 + r * 0.3, x1, y0 + r * 0.3, x1, y1, x0, y1],
+                              fill="", outline=color, width=w, joinstyle="round", tags=(tag,))
+        canvas.create_line(x0, y0 + r * 0.62, x1, y0 + r * 0.62, fill=color, width=w, tags=(tag,))
+
+
+def emblem(parent, size: int = 30, bg: str | None = None):
+    """Емблема «Ї» (верхня смуга нових скінів): ковпачок клавіші в стилі скіна, стовбур літери —
+    колір тексту клавіші, дві крапки — ACCENT (дві половинки спліт-клавіатури)."""
+    from core.models import Finger
+    from uiux import keycap, theme
+    s = px(size)
+    c = tk.Canvas(parent, width=s, height=s, bg=bg or parent.cget("bg"), highlightthickness=0, bd=0)
+    keycap.draw(c, 1, 1, s - 1, s - 1, Finger.INDEX, tag="cap",
+                style=theme.KEY_STYLE if theme.KEY_STYLE != "fill" else "tint")
+    lift = px(keycap.BOTTOM.get(theme.KEY_STYLE, 0))
+    mid = s / 2 - (px(1) if theme.KEY_STYLE == "ink" else 0)
+    stem_w, top, bottom = max(2, s * 0.15), s * 0.44, s - px(6) - lift
+    c.create_rectangle(mid - stem_w / 2, top, mid + stem_w / 2, bottom, fill=theme.KEY_TEXT, outline="",
+                       width=0)
+    d, gap, dot_y = max(3, s * 0.18), s * 0.16, s * 0.28
+    for x in (mid - gap, mid + gap):
+        c.create_oval(x - d / 2, dot_y - d / 2, x + d / 2, dot_y + d / 2, fill=theme.ACCENT, outline="")
+    return c
