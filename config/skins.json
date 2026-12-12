@@ -100,7 +100,7 @@
       "dark": false,
       "bg": "#e7e4de", "panel": "#d9d5cd", "slot": "#cfcac1",
       "text": "#23211e", "text_dim": "#4f4b45",
-      "accent": "#1f8c85", "accent_text": "#ffffff",
+      "accent": "#1d847d", "accent_text": "#ffffff",
       "button": "#f7f5f1", "button_hover": "#ffffff", "button_text": "#23211e",
       "line": "#cfcac1",
       "key_face": "#ffffff", "key_text": "#23211e", "key_line": "#ada79c",
