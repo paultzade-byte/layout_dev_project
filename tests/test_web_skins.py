@@ -7,6 +7,7 @@ def test_web_skins_are_fresh():
     data = build.load()
     assert build.CSS_OUT.read_text(encoding="utf-8") == build.build_css(data), "запусти scripts/build_web_skins.py"
     assert build.JS_OUT.read_text(encoding="utf-8") == build.build_js(data), "запусти scripts/build_web_skins.py"
+    assert build.BOOT_OUT.read_text(encoding="utf-8") == build.build_boot(data), "запусти scripts/build_web_skins.py"
 
 
 def test_every_skin_has_web_styles():

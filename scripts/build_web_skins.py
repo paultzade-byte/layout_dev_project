@@ -1,4 +1,4 @@
-"""Скіни веб-тренажера з config/skins.json: web/css/skins.css і web/js/skins-data.js.
+"""Скіни веб-тренажера з config/skins.json: web/css/skins.css, web/js/skins-data.js і web/js/skin-boot.js.
 
     python scripts/build_web_skins.py            # перезаписує обидва файли
     python scripts/build_web_skins.py --check    # код 1, якщо файли застарілі
@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SKINS_JSON = ROOT / "config" / "skins.json"
 CSS_OUT = ROOT / "web" / "css" / "skins.css"
 JS_OUT = ROOT / "web" / "js" / "skins-data.js"
+BOOT_OUT = ROOT / "web" / "js" / "skin-boot.js"
 
 FINGERS = ("pinky", "ring", "middle", "index", "thumb")
 GROUPS = ("open", "save", "run", "keyboard", "picture", "train")
@@ -181,13 +182,37 @@ def build_js(data: dict) -> str:
             f"export const SKINS = [\n{body},\n];\n")
 
 
+BOOT = """// {header}
+// Скін до першого малювання (звичайний скрипт у <head>, без import): data-skin на <html>.
+// Решту (іконки, колір смуги) робить js/skins.js з main.js. Сховище недовірене: лише назва
+// зі списку нових скінів, інакше — нічого («Ностальгія»).
+(function () {{
+  "use strict";
+  var SKINS = {ids};
+  try {{
+    var raw = window.localStorage.getItem("ukr-trainer.v1.settings");
+    if (!raw || raw.length > 200000) return;
+    var s = JSON.parse(raw);
+    var skin = s && s.skin;
+    if (typeof skin !== "string" || SKINS.indexOf(skin) < 0) return;
+    document.documentElement.setAttribute("data-skin", skin);
+  }} catch (e) {{ /* нема сховища чи зіпсоване — «Ностальгія» */ }}
+}}());
+"""
+
+
+def build_boot(data: dict) -> str:
+    ids = [s for s in data["order"] if s != data["default"]]
+    return BOOT.format(header=HEADER, ids=json.dumps(ids))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true", help="лише перевірити, що файли свіжі")
     args = ap.parse_args(argv)
     data = load()
     stale = []
-    for path, text in ((CSS_OUT, build_css(data)), (JS_OUT, build_js(data))):
+    for path, text in ((CSS_OUT, build_css(data)), (JS_OUT, build_js(data)), (BOOT_OUT, build_boot(data))):
         old = path.read_text(encoding="utf-8") if path.exists() else None
         if old == text:
             continue

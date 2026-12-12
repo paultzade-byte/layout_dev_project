@@ -170,6 +170,9 @@ test("settings persist: saved skin is applied by skin-boot.js before first paint
   assert.equal(boot(JSON.stringify({ skin: '"]<script>' })), null);
   assert.equal(boot(JSON.stringify({ skin: 5 })), null);
   assert.equal(boot("null"), null);
+  assert.equal(boot(JSON.stringify({ skin: "unknown" })), null, "схоже на назву, але не скін — нічого");
+  assert.equal(boot(JSON.stringify({ skin: "constructor" })), null);
+  for (const id of SKIN_IDS) assert.equal(boot(JSON.stringify({ skin: id })), id === DEFAULT_SKIN ? null : id, id);
 });
 
 test("index.html: boot script in head, skins.css, gear, skin list, icon toggle, emblem", () => {
