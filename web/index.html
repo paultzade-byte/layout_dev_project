@@ -13,6 +13,7 @@
 <link rel="icon" href="./icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="stylesheet" href="./css/style.css">
+<link rel="stylesheet" href="./css/skins.css">
 <script type="module" src="./js/main.js"></script>
 </head>
 <body>
@@ -47,11 +48,11 @@
 </section>
 
 <nav class="modes" aria-label="Режим">
-  <button type="button" data-mode="words" aria-pressed="true">Слова</button>
-  <button type="button" data-mode="classic" aria-pressed="false">Класика</button>
-  <button type="button" data-mode="own" aria-pressed="false">Свій текст</button>
-  <button type="button" data-mode="alternation" aria-pressed="false" title="Слова, де руки чергуються: ліва-права-ліва…">Чергування</button>
-  <button type="button" data-mode="rolls" aria-pressed="false" title="Найчастіші пари сусідніми пальцями однієї руки">Перекати</button>
+  <button type="button" data-mode="words" data-group="keyboard" aria-pressed="true">Слова</button>
+  <button type="button" data-mode="classic" data-group="open" aria-pressed="false">Класика</button>
+  <button type="button" data-mode="own" data-group="save" aria-pressed="false">Свій текст</button>
+  <button type="button" data-mode="alternation" data-group="run" aria-pressed="false" title="Слова, де руки чергуються: ліва-права-ліва…">Чергування</button>
+  <button type="button" data-mode="rolls" data-group="picture" aria-pressed="false" title="Найчастіші пари сусідніми пальцями однієї руки">Перекати</button>
 </nav>
 
 <section id="levelRow" class="row-ctl">
@@ -101,9 +102,9 @@
 </main>
 
 <div class="nav">
-  <button id="prev" type="button" aria-label="Попередній" title="Попередній">←</button>
-  <button id="restart" type="button" aria-label="Спочатку" title="Спочатку (Esc)">↻</button>
-  <button id="next" type="button" aria-label="Наступний" title="Наступний">→</button>
+  <button id="prev" type="button" data-group="train" aria-label="Попередній" title="Попередній">←</button>
+  <button id="restart" type="button" data-group="train" aria-label="Спочатку" title="Спочатку (Esc)">↻</button>
+  <button id="next" type="button" data-group="train" aria-label="Наступний" title="Наступний">→</button>
 </div>
 
 <div class="metrics" title="Поки новий рядок не почато — тут результат попереднього.">

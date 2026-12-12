@@ -4,7 +4,7 @@
 
 import {
   parseHash, parsePasted, decode, decodeStats, encode, encodeStats, statsPayload, statsRecords, keymap, layoutId, KEYS,
-  isCorne, CORNE_GRID, CORNE_THUMBS, CORNE_SPACE,
+  isCorne, CORNE_GRID, CORNE_THUMBS, CORNE_SPACE, fingerOf,
 } from "./codec.js";
 import { Translator, asIs, fit, readKey } from "./input.js";
 import * as store from "./storage.js";
@@ -687,11 +687,15 @@ const BOARD_ROWS = [
   KEYS.filter((k) => k.startsWith("AB")),
 ];
 const HOMING = new Set(["AC04", "AC07"]);
+// палець клавіші для скінів (css/skins.css: колір зони пальця); fingerOf: 1 мізинець … 4 вказівний
+const FINGER_NAMES = ["thumb", "pinky", "ring", "middle", "index"];
+const fingerName = (key) => FINGER_NAMES[fingerOf(key)?.[1] ?? 0] || "thumb";
 
 function boardKey(key, base, alt) {
   const el = document.createElement("div");
   el.className = "key";
   el.dataset.key = key;
+  el.dataset.finger = fingerName(key);   // SPACE і великі пальці Corne — thumb
   const main = document.createElement("span");
   main.textContent = base;
   el.appendChild(main);
@@ -749,6 +753,7 @@ function renderBoard() {
   const bar = document.createElement("div");
   bar.className = "key space";
   bar.dataset.key = "SPACE";
+  bar.dataset.finger = "thumb";
   space.appendChild(bar);
   frag.appendChild(space);
   board.replaceChildren(frag);
