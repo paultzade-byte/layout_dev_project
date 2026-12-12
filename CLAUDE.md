@@ -78,7 +78,8 @@
   старі назви констант + `KEY_STYLE` / `BUTTON_STYLE` / `ACCENT_TEXT` / `BUTTON_TEXT` / `FINGER_BARS` / `FINGER_FILLS` / `INK`…
   Текст на ACCENT — `ACCENT_TEXT`, не `KEY_TEXT`; нові кольори — лише з теми (тест контрасту в `tests/test_skins.py`).
   Клавіші в стилі скіна — `uiux/keycap.py` (fill / bar / led / tint / ink / relief; дошка й схема тренажера), кнопки —
-  `RoundButton(style=…)`. Картинки `uiux/render.py` — завжди палітра «Ностальгії». Нові скіни: емблема «Ї», меню «Файли»
+  `RoundButton(style=…)`; обидва малюються згладжено через `uiux/smooth.py` (PIL, ×4 + LANCZOS, кеш;
+  фон кутів — `tk.Canvas.cget(canvas, "bg")`, бо `RoundButton.cget("bg")` = колір кнопки; `UKR_SMOOTH=0` — старі полігони Tk). Картинки `uiux/render.py` — завжди палітра «Ностальгії». Нові скіни: емблема «Ї», меню «Файли»
   (піктограма; файлові кнопки — невидимі атрибути), «Тренування» по центру (`NEW_LOOK` в app.py).
   `uiux/settings_window.py` — вікно «Налаштування» (шестерня; оптимізатор і «Статистика текстів»): скін, «Іконки програм у
   стилі скіна» (`skin_icons`), «Перезапустити зараз». Іконки скінів — `packaging/icons/skins/<скін>/`, `theme.skin_icon_path`;
