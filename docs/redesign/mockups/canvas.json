@@ -73,6 +73,46 @@
    "h": 1220,
    "expand": "fill",
    "title": "Іконки й емблема «Ї»"
+  },
+  "C1-Papir.dc.html": {
+   "x": 0,
+   "y": 3480,
+   "w": 1280,
+   "h": 1500,
+   "expand": "fill",
+   "title": "Компоненти · Папір"
+  },
+  "C2-Prylad.dc.html": {
+   "x": 1360,
+   "y": 3480,
+   "w": 1280,
+   "h": 1500,
+   "expand": "fill",
+   "title": "Компоненти · Прилад"
+  },
+  "C3-Redaktsiia.dc.html": {
+   "x": 2720,
+   "y": 3480,
+   "w": 1280,
+   "h": 1500,
+   "expand": "fill",
+   "title": "Компоненти · Редакція"
+  },
+  "C4-Ryzohraf.dc.html": {
+   "x": 4080,
+   "y": 3480,
+   "w": 1280,
+   "h": 1500,
+   "expand": "fill",
+   "title": "Компоненти · Ризограф"
+  },
+  "C5-Reliief.dc.html": {
+   "x": 5440,
+   "y": 3480,
+   "w": 1280,
+   "h": 1500,
+   "expand": "fill",
+   "title": "Компоненти · Рельєф"
   }
  },
  "order": [
@@ -83,8 +123,21 @@
   "V4-Ryzohraf.dc.html",
   "V5-Reliief.dc.html",
   "Settings.dc.html",
-  "Icons.dc.html"
+  "Icons.dc.html",
+  "C1-Papir.dc.html",
+  "C2-Prylad.dc.html",
+  "C3-Redaktsiia.dc.html",
+  "C4-Ryzohraf.dc.html",
+  "C5-Reliief.dc.html"
  ],
- "notes": {},
+ "notes": {
+  "components": {
+   "x": 0,
+   "y": 3220,
+   "text": "Затверджено в розробку: меню, налаштування, панелі, що розгортаються",
+   "kind": "title1",
+   "maxW": 6720
+  }
+ },
  "designSystems": []
 }
