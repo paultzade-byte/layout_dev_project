@@ -58,129 +58,13 @@ from core.trainer.history import (  # noqa: E402,F401
     all_runs_caption, _history_path, _read_history_file, _write_history_file, run_by_index, load_history,
     append_history, clear_history,
 )
+from core.trainer.translate import (  # noqa: E402,F401
+    SHIFT_MASK, LOCK_MASK, _ROWS, X11_KEYCODES, WIN_VK, BY_CHAR, ALTGR_MASK, SPACE_KEYCODE, key_outputs,
+    can_translate, Translator, _caps_applies, as_is, fit,
+)
 
 MIN_ELAPSED_S = 1.0      # раніше швидкість не показуємо (з двох натискань — сміття)
 PAUSE_S = 3.0            # довша пауза між натисканнями — не рахуємо в час літери
-
-SHIFT_MASK = 0x01         # біт Shift у event.state (X11 і Windows)
-LOCK_MASK = 0x02          # біт Caps Lock у event.state (X11 і Windows)
-
-
-# ----------------------------------------------------------------------
-# Перекладач фізичних клавіш
-# ----------------------------------------------------------------------
-_ROWS = {  # XKB-назва -> (X11 keycode, Windows VK, QWERTY, ЙЦУКЕН)
-    "TLDE": (49, 0xC0, "`", "'"),
-    "BKSL": (51, 0xDC, "\\", "ґ"),
-}
-for i, (q, y) in enumerate(zip("qwertyuiop[]", "йцукенгшщзхї")):
-    vk = ord(q.upper()) if q.isalpha() else {"[": 0xDB, "]": 0xDD}[q]
-    _ROWS[f"AD{i + 1:02d}"] = (24 + i, vk, q, y)
-for i, (q, y) in enumerate(zip("asdfghjkl;'", "фівапролджє")):
-    vk = ord(q.upper()) if q.isalpha() else {";": 0xBA, "'": 0xDE}[q]
-    _ROWS[f"AC{i + 1:02d}"] = (38 + i, vk, q, y)
-for i, (q, y) in enumerate(zip("zxcvbnm,./", "ячсмитьбю.")):
-    vk = ord(q.upper()) if q.isalpha() else {",": 0xBC, ".": 0xBE, "/": 0xBF}[q]
-    _ROWS[f"AB{i + 1:02d}"] = (52 + i, vk, q, y)
-
-for i, q in enumerate("1234567890-="):
-    vk = ord(q) if q.isdigit() else {"-": 0xBD, "=": 0xBB}[q]
-    _ROWS[f"AE{i + 1:02d}"] = (10 + i, vk, q, q)
-
-X11_KEYCODES = {v[0]: k for k, v in _ROWS.items()}
-WIN_VK = {v[1]: k for k, v in _ROWS.items()}
-BY_CHAR = {**{v[2]: k for k, v in _ROWS.items() if not k.startswith("AE")},
-           **{v[3]: k for k, v in _ROWS.items() if not k.startswith("AE")},
-           **{v[2]: k for k, v in _ROWS.items() if k.startswith("AE")}}
-BY_CHAR.update({ch.upper(): k for ch, k in list(BY_CHAR.items()) if ch.isalpha()})
-
-# біти event.state, що означають AltGr / Alt (Tk): X11 — Mod1 (Alt) і Mod5 (ISO_Level3);
-# Windows — Alt (0x20000; AltGr приходить як Ctrl+Alt)
-ALTGR_MASK = {"x11": 0x08 | 0x80, "win32": 0x20000}
-SPACE_KEYCODE = {"x11": 65, "win32": 0x20}
-
-
-def key_outputs(ch: str, altgr: dict) -> set[str]:
-    """Що дає клавіша з символом ch (без Shift, з Shift, AltGr) — для підсвітки на схемі
-    наступного знака (: — це Shift на клавіші з ., ґ — AltGr на г). Малими: схема без регістру."""
-    from core import export
-    out = {ch, export._shifted(ch)} if ch else set()
-    if altgr.get(ch):
-        out.add(altgr[ch])
-    return {c.lower() for c in out if c}
-
-
-def can_translate(geometry: dict) -> bool:
-    return any(p.get("key") for p in geometry["positions"])
-
-
-@dataclass
-class Translator:
-    chars: dict[int, str]            # {position_id: літера} з дошки
-    geometry: dict
-    windowing: str = "x11"           # root.tk.call("tk", "windowingsystem"): x11 / win32 / aqua
-
-    def __post_init__(self):
-        from core import export
-        try:   # {клавіша: [без модифікатора, Shift, AltGr, Shift+AltGr]} — як в експорті
-            self.levels = export.keymap(self.chars, self.geometry)
-        except ValueError:   # розкладка неповна — лише літерні клавіші
-            altgr = self.geometry.get("altgr", {})
-            self.levels = {}
-            for p in self.geometry["positions"]:
-                ch = self.chars.get(p["id"], "")
-                if p.get("key") and ch:
-                    third = altgr.get(ch)
-                    self.levels[p["key"]] = [ch, ch.upper(), third, third.upper() if third else None]
-
-    def physical_key(self, keycode: int, char: str) -> str | None:
-        table = X11_KEYCODES if self.windowing == "x11" else WIN_VK if self.windowing == "win32" else {}
-        return table.get(keycode) or BY_CHAR.get(char)
-
-    def translate(self, keycode: int, char: str, state: int) -> str | None:
-        """Символ нової розкладки для натискання (з урахуванням Shift, Caps Lock і AltGr)
-        або None (клавіша без символу: Shift, Ctrl…)."""
-        if char == " " or keycode == SPACE_KEYCODE.get(self.windowing):
-            return " "
-        key = self.physical_key(keycode, char)
-        levels = self.levels.get(key) if key else None
-        if not levels:
-            return None
-        shift = bool(state & SHIFT_MASK)
-        altgr = bool(state & ALTGR_MASK.get(self.windowing, 0))
-        if state & LOCK_MASK and _caps_applies(levels, altgr):
-            if self.windowing == "aqua":      # macOS (і наш .keylayout): Shift+Caps — теж велика
-                shift = shift or not altgr    # на Option-рівнях Caps не діє
-            else:
-                shift = not shift             # Caps — як Shift для літер (Shift+Caps — мала)
-        level = (1 if shift else 0) + (2 if altgr else 0)
-        ch = levels[level] or (levels[level - 1] if level == 3 else None)
-        return ch or None
-
-
-def _caps_applies(levels: list, altgr: bool) -> bool:
-    """Чи діє Caps Lock на клавішу — як в експорті (.klc: прапорці 1 / 4, xkb: *_ALPHABETIC):
-    на літерну клавішу; на рівні AltGr — лише якщо й там літера (ї -> Ї)."""
-    base = levels[0] or ""
-    if not base.isalpha():
-        return False
-    return not altgr or bool(levels[2] and levels[2].isalpha())
-
-
-def as_is(char: str) -> str | None:
-    """Без перекладу: символ, який дала система (нормалізовані апострофи)."""
-    if not char:
-        return None
-    ch = char.translate(_APOSTROPHES).translate(_PUNCT_MAP)
-    return ch if ch.lower() in ALPHABET or ch == " " or ch in PUNCT else None
-
-
-def fit(ch: str | None, caps: bool) -> str | None:
-    """Натиснутий символ під налаштування вправи: без «Великих» велика = мала
-    (зайвий Shift не карається). Розділовий лишається як є — у тексті без них це помилка."""
-    if ch is None:
-        return None
-    return ch if caps else ch.lower()
 
 
 # ----------------------------------------------------------------------
