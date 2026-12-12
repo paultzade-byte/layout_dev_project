@@ -127,3 +127,8 @@ class ButtonPanel:
              kb.grid(row=0, column=2, sticky="e")
          else:
              kb.grid_forget()
+
+         # drop-down with a list of keyboard matrices
+         # combo = ttk.Combobox(self.button_frame, values=options, state="readonly")
+         # combo.set("Select your layout")
+         # combo.pack(pady=20)

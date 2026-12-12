@@ -1,64 +1,69 @@
+"""Головне вікно оптимізатора: LayoutBuilderApp збирається з частин uiux/app_parts/ (кожна —
+одна відповідальність, mixin з методами того ж self) і main() — запуск програми.
 
-import tkinter as tk
-from tkinter import ttk, messagebox, filedialog, simpledialog
-from datetime import datetime
-import sys
+    tips.py    підказки й теплова карта        modes.py   режими, «Руки», стартові файли
+    window.py  розмір і положення вікна        search.py  Start / Stop пошуку, черга воркера
+    board.py   дошка, drag&drop, AltGr, замороз. menus.py   меню CPU і «Статистика»
+    knobs.py   повзунки, пресети, ваги          files.py   Відкрити / Зберегти, меню «Файли»
+    zmk.py     шари Corne, «На клаву» / «З клави»
+    consts.py, keys.py (KeyLabel, Slot), buttons.py (ButtonPanel), layout_data.py — без класу вікна.
+
+Тут лишились __init__ (побудова вікна), «Скрін», «Тренування», «Експорт» і запуск.
+"""
+
 import copy
 import queue
+import sys
+import tkinter as tk
+from datetime import datetime
+from pathlib import Path
+from tkinter import messagebox, filedialog
 
-from config.main_config import (MOVES_CONFIG, STATISTIC, ACTIVE, GEOMETRIES, GEOMETRY_TITLES, geometry_config,
-                                load_moves, start_layout)
 from config import settings
 from config import stats_files
-from core.models import Finger, Layout
-from uiux.processors import OptimizationProcessor
-from uiux import layer_view
-from uiux import render
-from uiux.toast import Toasts
-from uiux.about import AboutWindow
+from config.main_config import ACTIVE, GEOMETRIES, GEOMETRY_TITLES, STATISTIC, load_moves
+from core import export, features, heat, personal
 from core.about import VERSION
-from uiux import tooltip
-from core import knobs
-from core import heat
-from core import throttle
-from core import export
-from core import personal
-from core import features
-from pathlib import Path
+from core.models import Finger, Layout
+from uiux import layer_view, render, settings_window
+from uiux.about import AboutWindow
+from uiux.processors import OptimizationProcessor
+from uiux.theme import (
+    BG, BUTTON, BUTTON_HOVER, BUTTON_TEXT, FILL_TEXT, FINGER_COLORS, FONT, PANEL, RADIUS, SLOT, TEXT, TEXT_DIM,
+    init_ui_scale, px, set_window_icon, text_on, windows_dpi_aware,
+)
+from uiux.toast import Toasts
+from uiux.widgets import IconButton, emblem
+from uiux.app_parts.board import BoardMixin
+from uiux.app_parts.buttons import ButtonPanel, make_button
+from uiux.app_parts.consts import GEOMETRIES_ORDER, HEAT_TITLES, NEW_LOOK, geometry_enabled
+from uiux.app_parts.files import FilesMixin
+from uiux.app_parts.knobs import KnobsMixin
+from uiux.app_parts.menus import MenusMixin
+from uiux.app_parts.modes import ModesMixin
+from uiux.app_parts.search import SearchMixin
+from uiux.app_parts.tips import TipsMixin
+from uiux.app_parts.window import WindowMixin
+from uiux.app_parts.zmk import ZmkMixin
 # keeping this dead import for possible bedugging process
 #from log.loggers.state_hasher import StateHasher
 
-
-from uiux.theme import (  # noqa: E402  (тема спільна з uiux/render.py)
-    BG, BUTTON, BUTTON_HOVER, FINGER_COLORS, FONT, KEY_FONT, PANEL, SLOT, TEXT, TEXT_DIM, init_ui_scale, px,
-    set_window_icon, windows_dpi_aware, BUTTON_TEXT, FILL_TEXT, RADIUS, text_on,
-)
-from uiux import settings_window  # noqa: E402
-from uiux.widgets import IconButton, emblem  # noqa: E402
-# частини вікна — uiux/app_parts/ (тут — лише збирання LayoutBuilderApp і запуск)
-from uiux.app_parts.consts import ZMK_SCRIPTS, GEOMETRIES_ORDER, geometry_enabled, NEW_LOOK, HEAT_TITLES  # noqa: E402,F401
+# Імена, які тести й скрипти беруть з uiux.app (A.messagebox, A.tooltip, …: модулі — ті самі
+# об'єкти, тож monkeypatch на них діє й у частинах uiux/app_parts/). Тут не використовуються.
+from tkinter import ttk, simpledialog  # noqa: E402,F401
+from config.main_config import MOVES_CONFIG, geometry_config, start_layout  # noqa: E402,F401
+from core import knobs, throttle  # noqa: E402,F401
+from uiux import tooltip  # noqa: E402,F401
+from uiux.theme import KEY_FONT  # noqa: E402,F401
+from uiux.app_parts.consts import ZMK_SCRIPTS  # noqa: E402,F401
 from uiux.app_parts.keys import HEAT_KEY_FONT  # noqa: E402,F401
-from uiux.app_parts.buttons import make_button, ButtonPanel  # noqa: E402,F401
 from uiux.app_parts.layout_data import (  # noqa: E402,F401
     OTHER_KEYBOARD, adapt_layout_data, altgr_from_data, layout_data_problem, make_score_display,
 )
-from uiux.app_parts.tips import TipsMixin  # noqa: E402
-from uiux.app_parts.modes import ModesMixin  # noqa: E402
-from uiux.app_parts.window import WindowMixin  # noqa: E402
-from uiux.app_parts.search import SearchMixin  # noqa: E402
-from uiux.app_parts.board import BoardMixin  # noqa: E402
-from uiux.app_parts.menus import MenusMixin  # noqa: E402
-from uiux.app_parts.knobs import KnobsMixin  # noqa: E402
-from uiux.app_parts.files import FilesMixin  # noqa: E402
-from uiux.app_parts.zmk import ZmkMixin  # noqa: E402
 
 
-         # drop-down with a list of keyboard matrices
-         # combo = ttk.Combobox(self.button_frame, values=options, state="readonly")
-         # combo.set("Select your layout")
-         # combo.pack(pady=20)
-
-class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMixin, MenusMixin, KnobsMixin, FilesMixin, ZmkMixin):
+class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMixin, MenusMixin, KnobsMixin,
+                       FilesMixin, ZmkMixin):
     def __init__(
         self,
         root,
