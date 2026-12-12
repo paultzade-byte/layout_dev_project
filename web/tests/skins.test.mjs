@@ -14,7 +14,6 @@ const web = join(here, "..");
 const CONFIG = JSON.parse(readFileSync(join(web, "..", "config", "skins.json"), "utf8"));
 const CSS = readFileSync(join(web, "css", "skins.css"), "utf8");
 const INDEX = readFileSync(join(web, "index.html"), "utf8");
-const BOOT = readFileSync(join(web, "js", "skin-boot.js"), "utf8");
 
 // змінні блоку :root[data-skin="id"] { … }
 function vars(id) {
@@ -144,15 +143,40 @@ test("applySkin: data-skin, icons and theme-color, and back to nostalgia", () =>
 });
 
 // skin-boot.js — звичайний скрипт: запускаємо у vm з підробленими window / document
-function boot(raw) {
+function boot(raw, links = null) {
   const attrs = {};
   const ctx = {
     window: { localStorage: { getItem: (k) => (k === "ukr-trainer.v1.settings" ? raw : null) } },
-    document: { documentElement: { setAttribute: (k, v) => { attrs[k] = v; } } },
+    document: {
+      documentElement: { setAttribute: (k, v) => { attrs[k] = v; } },
+      querySelector: (q) => (links && links[q]) || null,
+    },
   };
-  vm.runInNewContext(BOOT, ctx);
+  vm.runInNewContext(readFileSync(join(web, "js", "skin-boot.js"), "utf8"), ctx);
   return attrs["data-skin"] ?? null;
 }
+
+function link(href) {
+  return { href, setAttribute(k, v) { if (k === "href") this.href = v; } };
+}
+
+test("skin-boot.js swaps icons only when «Іконка в стилі скіна» is on (keytest.html has no main.js)", () => {
+  const mk = () => ({ 'link[rel="icon"]': link("./icons/icon-192.png"), 'link[rel="apple-touch-icon"]': link("./icons/apple-touch-icon.png") });
+  let l = mk();
+  assert.equal(boot(JSON.stringify({ skin: "riso", skinIcon: true }), l), "riso");
+  assert.equal(l['link[rel="icon"]'].href, "./icons/skins/riso/icon-192.png");
+  assert.equal(l['link[rel="apple-touch-icon"]'].href, "./icons/skins/riso/apple-touch-icon.png");
+  assert.ok(existsSync(join(web, l['link[rel="icon"]'].href)));
+  for (const s of [{ skin: "riso", skinIcon: false }, { skin: "riso", skinIcon: "true" }, { skin: "nostalgia", skinIcon: true }, { skin: "x/../", skinIcon: true }]) {
+    l = mk();
+    boot(JSON.stringify(s), l);
+    assert.equal(l['link[rel="icon"]'].href, "./icons/icon-192.png", JSON.stringify(s));
+    assert.equal(l['link[rel="apple-touch-icon"]'].href, "./icons/apple-touch-icon.png", JSON.stringify(s));
+  }
+  const kt = { 'link[rel="icon"]': link("./icons/icon-192.png") };          // keytest.html: лише icon
+  assert.equal(boot(JSON.stringify({ skin: "paper", skinIcon: true }), kt), "paper");
+  assert.equal(kt['link[rel="icon"]'].href, "./icons/skins/paper/icon-192.png");
+});
 
 test("settings persist: saved skin is applied by skin-boot.js before first paint", () => {
   const mem = new Map();
