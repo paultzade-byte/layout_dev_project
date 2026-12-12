@@ -57,6 +57,22 @@
    "h": 920,
    "expand": "fill",
    "title": "5 · Рельєф"
+  },
+  "Settings.dc.html": {
+   "x": 2720,
+   "y": 2060,
+   "w": 1280,
+   "h": 1020,
+   "expand": "fill",
+   "title": "Налаштування і меню «Файли»"
+  },
+  "Icons.dc.html": {
+   "x": 0,
+   "y": 1840,
+   "w": 1280,
+   "h": 1220,
+   "expand": "fill",
+   "title": "Іконки й емблема «Ї»"
   }
  },
  "order": [
@@ -65,7 +81,9 @@
   "V2-Prylad.dc.html",
   "V3-Redaktsiia.dc.html",
   "V4-Ryzohraf.dc.html",
-  "V5-Reliief.dc.html"
+  "V5-Reliief.dc.html",
+  "Settings.dc.html",
+  "Icons.dc.html"
  ],
  "notes": {},
  "designSystems": []

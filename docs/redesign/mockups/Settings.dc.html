@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Налаштування і меню файлів</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6F6B}a:hover{color:#0A4F4C}
+button{font:inherit;cursor:pointer;min-height:44px}
+</style>
+</helmet>
+<div style="background: #F1EEE7; color: #1B1C1E; font-family: 'Golos Text', system-ui, sans-serif; box-sizing: border-box; padding: 48px 64px 56px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 10px; max-width: 900px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; color: #5E5B55">ШЕСТЕРНЯ І ПАПКА · ВЕРХНІЙ РЯД, ПРАВОРУЧ</span>
+<h1 style="margin: 0; font-size: 44px; line-height: 1.05; letter-spacing: -0.02em">Менше кнопок на виду</h1>
+<p style="margin: 0; font-size: 17px; line-height: 1.5">Файлові дії переїхали в меню під піктограмою папки. Внизу лишились три зони: ліворуч оптимізація, по центру «Тренування», праворуч клавіатура. Налаштування — під шестернею. Вона є в кожному скіні, зокрема в «Ностальгії», інакше не було б як повернутися назад.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start">
+<div style="flex: 1 1 620px; min-width: 0; max-width: 720px; background: #FBFAF6; border: 1px solid #1B1C1E; border-radius: 14px; overflow: hidden">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid #1B1C1E"><b style="font-size: 17px">Налаштування</b><span style="font-size: 13px; color: #5E5B55">вікно не модальне, як «Про програму»</span></div>
+<div style="padding: 20px; display: flex; flex-direction: column; gap: 22px">
+<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px">
+<legend style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; color: #5E5B55; padding: 0; margin-bottom: 10px">СКІН</legend>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px">
+<label style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #CFCAC0; border-radius: 10px; background: #FFFFFF; cursor: pointer">
+<input type="radio" name="skin" value="nostalgia" style="accent-color: #0E7C78; width: 18px; height: 18px; margin: 0">
+<span style="width: 54px; height: 38px; border-radius: 6px; background: #16181d; border: 1px solid #CFCAC0; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; box-sizing: border-box"><span style="width: 18px; height: 6px; border-radius: 3px; background: #7aa2f7"></span><span style="display: flex; gap: 2px"><span style="width: 9px; height: 9px; border-radius: 3px; background: #c4a7e7"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #9ccfd8"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #f6c177"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #a6da95"></span></span></span>
+<span style="display: flex; flex-direction: column"><b style="font-size: 15px">Ностальгія</b><span style="font-size: 12px; color: #5E5B55">старий дизайн</span></span>
+</label><label style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 2px solid #0E7C78; border-radius: 10px; background: #FFFFFF; cursor: pointer">
+<input type="radio" name="skin" value="paper" checked style="accent-color: #0E7C78; width: 18px; height: 18px; margin: 0">
+<span style="width: 54px; height: 38px; border-radius: 6px; background: #f1eee7; border: 1px solid #CFCAC0; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; box-sizing: border-box"><span style="width: 18px; height: 6px; border-radius: 3px; background: #0e7c78"></span><span style="display: flex; gap: 2px"><span style="width: 9px; height: 9px; border-radius: 3px; background: #7b5ea7"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #2e8c9e"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #c27c1e"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #4c8a3a"></span></span></span>
+<span style="display: flex; flex-direction: column"><b style="font-size: 15px">Папір</b><span style="font-size: 12px; color: #5E5B55">світлий</span></span>
+</label><label style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #CFCAC0; border-radius: 10px; background: #FFFFFF; cursor: pointer">
+<input type="radio" name="skin" value="instrument" style="accent-color: #0E7C78; width: 18px; height: 18px; margin: 0">
+<span style="width: 54px; height: 38px; border-radius: 6px; background: #141516; border: 1px solid #CFCAC0; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; box-sizing: border-box"><span style="width: 18px; height: 6px; border-radius: 3px; background: #5fd3c9"></span><span style="display: flex; gap: 2px"><span style="width: 9px; height: 9px; border-radius: 3px; background: #b39ddb"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #5fc9d3"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #f2b866"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #8fd18a"></span></span></span>
+<span style="display: flex; flex-direction: column"><b style="font-size: 15px">Прилад</b><span style="font-size: 12px; color: #5E5B55">темний</span></span>
+</label><label style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #CFCAC0; border-radius: 10px; background: #FFFFFF; cursor: pointer">
+<input type="radio" name="skin" value="editorial" style="accent-color: #0E7C78; width: 18px; height: 18px; margin: 0">
+<span style="width: 54px; height: 38px; border-radius: 6px; background: #ecedef; border: 1px solid #CFCAC0; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; box-sizing: border-box"><span style="width: 18px; height: 6px; border-radius: 3px; background: #2d5bff"></span><span style="display: flex; gap: 2px"><span style="width: 9px; height: 9px; border-radius: 3px; background: #d9d2ec"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #cfe6ea"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #f3e2c4"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #d5eacd"></span></span></span>
+<span style="display: flex; flex-direction: column"><b style="font-size: 15px">Редакція</b><span style="font-size: 12px; color: #5E5B55">світлий</span></span>
+</label><label style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #CFCAC0; border-radius: 10px; background: #FFFFFF; cursor: pointer">
+<input type="radio" name="skin" value="riso" style="accent-color: #0E7C78; width: 18px; height: 18px; margin: 0">
+<span style="width: 54px; height: 38px; border-radius: 6px; background: #f4efe3; border: 1px solid #CFCAC0; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; box-sizing: border-box"><span style="width: 18px; height: 6px; border-radius: 3px; background: #00857d"></span><span style="display: flex; gap: 2px"><span style="width: 9px; height: 9px; border-radius: 3px; background: #ff5a8a"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #00a39a"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #ff5a8a"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #00a39a"></span></span></span>
+<span style="display: flex; flex-direction: column"><b style="font-size: 15px">Ризограф</b><span style="font-size: 12px; color: #5E5B55">світлий</span></span>
+</label><label style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #CFCAC0; border-radius: 10px; background: #FFFFFF; cursor: pointer">
+<input type="radio" name="skin" value="relief" style="accent-color: #0E7C78; width: 18px; height: 18px; margin: 0">
+<span style="width: 54px; height: 38px; border-radius: 6px; background: #e7e4de; border: 1px solid #CFCAC0; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; box-sizing: border-box"><span style="width: 18px; height: 6px; border-radius: 3px; background: #1f8c85"></span><span style="display: flex; gap: 2px"><span style="width: 9px; height: 9px; border-radius: 3px; background: #e4ddf0"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #d8ecee"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #f4e7cf"></span><span style="width: 9px; height: 9px; border-radius: 3px; background: #ddeed7"></span></span></span>
+<span style="display: flex; flex-direction: column"><b style="font-size: 15px">Рельєф</b><span style="font-size: 12px; color: #5E5B55">світлий</span></span>
+</label>
+</div>
+</fieldset>
+<div style="display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid #D9D4CA">
+<label style="display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600"><input type="checkbox" checked style="accent-color: #0E7C78; width: 18px; height: 18px; margin: 0">Іконки програм у стилі скіна</label>
+<div style="display: flex; align-items: center; gap: 10px; padding-left: 28px"><img src="/_blob/9c0d369ff2bfc6aa82fa886b14bd32c8" alt="" style="width: 40px; height: 40px; opacity: 0.55"><img src="/_blob/15005294fea2064a0b03072b92a9829c" alt="" style="width: 40px; height: 40px; opacity: 0.55"><img src="/_blob/2b010d42f5b8c7dd5fc1fc407ee27b2d" alt="" style="width: 40px; height: 40px; opacity: 0.55"><span style="font-size: 18px; color: #5E5B55; padding: 0 6px">→</span><img src="/_blob/54dc2b6531ab1bee288fc8d3ee704d70" alt="" style="width: 40px; height: 40px"><img src="/_blob/43f0442ddbfa1e665452f5e94d30e0d4" alt="" style="width: 40px; height: 40px"><img src="/_blob/e3b8e37e5f4ffccb048f3574a65789df" alt="" style="width: 40px; height: 40px"></div>
+<span style="font-size: 13px; color: #5E5B55; padding-left: 28px">Іконки вікон і ярликів (Linux, Windows). На телефоні вже встановлений застосунок лишає стару іконку, поки його не перевстановиш.</span>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 16px; border-top: 1px solid #D9D4CA">
+<span style="font-size: 14px; color: #5E5B55">Скін застосується після перезапуску.</span>
+<button type="button" style="padding: 0 18px; border-radius: 10px; border: 1px solid #0E7C78; background: #0E7C78; color: #FFFFFF; font-size: 14px; font-weight: 600; box-shadow: inset 0 -4px 0 #0A5A57">Перезапустити зараз</button>
+</div>
+</div>
+</div>
+<div style="flex: 0 1 340px; display: flex; flex-direction: column; gap: 12px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; color: #5E5B55">МЕНЮ «ФАЙЛИ»</span>
+<div style="display: flex; gap: 6px; justify-content: flex-end">
+<button type="button" aria-label="Файли" style="width: 44px; border: 1px solid #1B1C1E; border-radius: 10px; background: #1B1C1E; color: #F1EEE7; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2.5 5.5v10h15v-8h-7l-2-2z"></path></svg></button>
+<button type="button" aria-label="Налаштування" style="width: 44px; border: 1px solid #1B1C1E; border-radius: 10px; background: transparent; color: #1B1C1E; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="2.6"></circle><path d="M10 2.2v2.3M10 15.5v2.3M2.2 10h2.3M15.5 10h2.3M4.5 4.5l1.6 1.6M13.9 13.9l1.6 1.6M4.5 15.5l1.6-1.6M13.9 6.1l1.6-1.6"></path><circle cx="10" cy="10" r="5.4"></circle></svg></button>
+</div>
+<div role="menu" style="background: #FFFFFF; border: 1px solid #1B1C1E; border-radius: 12px; padding: 6px 0; display: flex; flex-direction: column; box-shadow: 4px 4px 0 #E4DFD5">
+<button type="button" style="display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 0 14px; border: 0; background: transparent; color: #1B1C1E; font-size: 15px; text-align: left; align-items: center"><span>Відкрити…</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E5B55">Ctrl+O</span></button><button type="button" style="display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 0 14px; border: 0; background: transparent; color: #1B1C1E; font-size: 15px; text-align: left; align-items: center"><span>Зберегти</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E5B55">Ctrl+S</span></button><button type="button" style="display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 0 14px; border: 0; background: transparent; color: #1B1C1E; font-size: 15px; text-align: left; align-items: center"><span>Зберегти як…</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E5B55">Ctrl+Shift+S</span></button>
+<div style="height: 1px; background: #D9D4CA; margin: 6px 0"></div>
+<button type="button" style="display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 0 14px; border: 0; background: transparent; color: #1B1C1E; font-size: 15px; text-align: left; align-items: center"><span>Скрін</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E5B55"></span></button><button type="button" style="display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 0 14px; border: 0; background: transparent; color: #8A8780; font-size: 15px; text-align: left; align-items: center"><span>Експорт…</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E5B55">лише «Звичайна»</span></button>
+</div>
+<span style="font-size: 13px; color: #5E5B55">Скорочення клавіш — пропозиція. Зараз їх у застосунку немає.</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1020}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -85,10 +85,12 @@ def page(v):
 <input id="{p['id']}-{kid}" type="range" min="0" max="100" value="{val}" style="width: 100%; accent-color: {{{{accent}}}}; margin: 6px 0">
 <div style="display: flex; justify-content: space-between; font-size: 12px; {p['dim_css']}"><span>{lo}</span><span>{hi}</span></div>
 </div>""" for kid, title, lo, hi, val in KNOBS)
-    buttons = "\n".join(
-        f"""<div style="display: flex; gap: 6px">""" + "".join(
-            f"""<button type="button" style="{p['button'](g, label)}">{label}</button>""" for label in labels) + "</div>"
-        for g, labels in GROUPS)
+    btn = lambda g, label, extra="": f"""<button type="button" style="{p['button'](g, label)}{extra}">{label}</button>"""
+    buttons = (f"""<div style="display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px">
+<div style="display: flex; gap: 6px; justify-content: flex-start">{btn('run', 'Start')}{btn('run', 'Reheat')}</div>
+<div style="display: flex">{btn('train', 'Тренування', '; padding: 0 30px; font-size: 15px')}</div>
+<div style="display: flex; gap: 6px; justify-content: flex-end">{btn('keyboard', 'На клаву')}{btn('keyboard', 'З клави')}</div>
+</div>""")
     modes = "".join(
         f"""<button type="button" style="{p['mode'](m == 'Corne')}">{m}</button>""" for m in ("Звичайна", "Corne", "Dactyl"))
 
@@ -113,6 +115,8 @@ button{{font:inherit;cursor:pointer;min-height:44px}}
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
 {p['brand']}
 <div role="group" aria-label="Клавіатура" style="display: flex; gap: 4px; {p['modebar_css']}">{modes}</div>
+<button type="button" aria-label="Файли" title="Файли: відкрити, зберегти, скрін, експорт" style="{p['info_css']}">{FILES_SVG}</button>
+<button type="button" aria-label="Налаштування" title="Налаштування: скін, іконки" style="{p['info_css']}">{GEAR_SVG}</button>
 <button type="button" aria-label="Про програму" style="{p['info_css']}"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"></circle><path d="M10 9v5M10 6.2v.1"></path></svg></button>
 </div>
 <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: stretch">
@@ -141,9 +145,7 @@ button{{font:inherit;cursor:pointer;min-height:44px}}
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px 28px; {p['knobs_css']}">
 {knobs}
 </div>
-<div style="display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center">
 {buttons}
-</div>
 <div style="font-family: {mono}; font-size: 12px; {p['status_css']}">{p['status']}</div>
 </div>
 </x-dc>
@@ -154,6 +156,29 @@ button{{font:inherit;cursor:pointer;min-height:44px}}
 </html>
 """
     (OUT / f"{p['id']}.dc.html").write_text(body, encoding="utf-8")
+
+
+def emblem_svg(cap, stroke, sw, stem, dots, square=False, shadow=None, rx=9, edge=None):
+    """Емблема «Ї» на клавіші: дві крапки — дві половини спліта (колір акценту)."""
+    parts = ['<svg width="40" height="40" viewBox="0 0 40 40" role="img" aria-label="Емблема Ї" style="flex: none">']
+    if shadow:
+        parts.append(f'<rect x="5" y="5" width="33" height="33" rx="{rx}" fill="{shadow}"></rect>')
+    if edge:
+        parts.append(f'<rect x="2" y="5" width="36" height="34" rx="{rx}" fill="{edge}"></rect>')
+    if cap:
+        parts.append(f'<rect x="{2 + sw / 2}" y="{2 + sw / 2}" width="{36 - sw}" height="{34 - sw}" rx="{rx}" fill="{cap}" stroke="{stroke}" stroke-width="{sw}"></rect>')
+    if square:
+        parts.append(f'<rect x="12" y="4" width="6" height="6" fill="{dots}"></rect><rect x="22" y="4" width="6" height="6" fill="{dots}"></rect>')
+        parts.append(f'<rect x="16.5" y="13" width="7" height="23" fill="{stem}"></rect>')
+    else:
+        parts.append(f'<circle cx="15.5" cy="10" r="2.8" fill="{dots}"></circle><circle cx="24.5" cy="10" r="2.8" fill="{dots}"></circle>')
+        parts.append(f'<rect x="17.5" y="15" width="5" height="15" rx="2" fill="{stem}"></rect>')
+    parts.append('</svg>')
+    return "".join(parts)
+
+
+FILES_SVG = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2.5 5.5v10h15v-8h-7l-2-2z"></path></svg>'
+GEAR_SVG = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="2.6"></circle><path d="M10 2.2v2.3M10 15.5v2.3M2.2 10h2.3M15.5 10h2.3M4.5 4.5l1.6 1.6M13.9 13.9l1.6 1.6M4.5 15.5l1.6-1.6M13.9 6.1l1.6-1.6"></path><circle cx="10" cy="10" r="5.4"></circle></svg>'
 
 
 def js_fingers(d):
@@ -169,7 +194,7 @@ V1 = dict(
     fonts="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap",
     font="'Golos Text', system-ui, sans-serif", mono="'JetBrains Mono', ui-monospace, monospace",
     root_css="background-color: #F1EEE7; background-image: radial-gradient(rgba(27,28,30,0.05) 1px, transparent 1px); background-size: 4px 4px; color: #1B1C1E",
-    brand="""<div style="display: flex; align-items: baseline; gap: 10px; flex: 1"><span style="font-size: 22px; font-weight: 700; letter-spacing: -0.01em">Розкладка</span><span style="font-size: 14px; color: #5E5B55">оптимізатор української розкладки</span></div>""",
+    brand=f"""<div style="display: flex; align-items: center; gap: 10px; flex: 1">{emblem_svg("#FFFFFF", "#1B1C1E", 2, "#1B1C1E", "#0E7C78")}<span style="font-size: 22px; font-weight: 700; letter-spacing: -0.01em">Розкладка</span><span style="font-size: 14px; color: #5E5B55">оптимізатор української розкладки</span></div>""",
     modebar_css="padding: 3px; border: 1px solid #1B1C1E; border-radius: 10px",
     mode=lambda on: ("border: 0; border-radius: 7px; padding: 0 16px; font-size: 14px; font-weight: 600; "
                      + ("background: #1B1C1E; color: #F1EEE7" if on else "background: transparent; color: #1B1C1E")),
@@ -189,8 +214,8 @@ V1 = dict(
     bar_h=8, bar_r=4, bar_track="#E4DFD5", bar_fill_css="", fingers=F1,
     knobs_css="padding-top: 18px; border-top: 1px solid #1B1C1E",
     button=lambda g, l: ("padding: 0 16px; font-size: 14px; font-weight: 600; border-radius: 10px; "
-                         + ("background: #0E7C78; color: #FFFFFF; border: 1px solid #0E7C78" if l == "Start"
-                            else "background: #FBFAF6; color: #1B1C1E; border: 1px solid #1B1C1E")),
+                         + ("background: #0E7C78; color: #FFFFFF; border: 1px solid #0E7C78; box-shadow: inset 0 -4px 0 #0A5A57" if l == "Start"
+                            else "background: #FFFFFF; color: #1B1C1E; border: 1px solid #1B1C1E; box-shadow: inset 0 -4px 0 " + {"run": "#7B5EA7", "keyboard": "#4C8A3A", "train": "#C4456F"}[g])),
     status_css="color: #5E5B55", status=STATUS,
 )
 
@@ -201,7 +226,7 @@ V2 = dict(
     fonts="https://fonts.googleapis.com/css2?family=Geologica:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap",
     font="'Geologica', system-ui, sans-serif", mono="'JetBrains Mono', ui-monospace, monospace",
     root_css="background: #141516; color: #ECEAE4",
-    brand="""<div style="display: flex; align-items: center; gap: 12px; flex: 1"><span style="width: 10px; height: 10px; border-radius: 5px; background: #5FD3C9; box-shadow: 0 0 10px #5FD3C9"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 700; letter-spacing: 0.14em">РОЗКЛАДКА</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9C9A94">v0.1 · оптимізатор</span></div>""",
+    brand=f"""<div style="display: flex; align-items: center; gap: 12px; flex: 1">{emblem_svg("#2A2B2E", "#2A2B2E", 0, "#F2F0EA", "#5FD3C9", edge="#0C0C0D")}<span style="font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 700; letter-spacing: 0.14em">РОЗКЛАДКА</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9C9A94">v0.1 · оптимізатор</span></div>""",
     modebar_css="padding: 4px; background: #0C0C0D; border-radius: 12px",
     mode=lambda on: ("border: 0; border-radius: 8px; padding: 0 16px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; "
                      + ("background: #2A2B2E; color: #5FD3C9; box-shadow: inset 0 -2px 0 #5FD3C9" if on else "background: transparent; color: #B5B3AD")),
@@ -233,7 +258,7 @@ V3 = dict(
     fonts="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap",
     font="'Inter Tight', system-ui, sans-serif", mono="'JetBrains Mono', ui-monospace, monospace",
     root_css="background: #ECEDEF; color: #0F1012",
-    brand="""<div style="display: flex; align-items: baseline; gap: 14px; flex: 1; border-bottom: 3px solid #0F1012; padding-bottom: 8px"><span style="font-size: 30px; font-weight: 800; letter-spacing: -0.03em">Розкладка.</span><span style="font-size: 14px; color: #4A4D55">№ 172.20 — Corne 42</span></div>""",
+    brand=f"""<div style="display: flex; align-items: center; gap: 14px; flex: 1; border-bottom: 3px solid #0F1012; padding-bottom: 8px">{emblem_svg(None, None, 0, "#0F1012", "#2D5BFF", square=True)}<span style="font-size: 30px; font-weight: 800; letter-spacing: -0.03em">Розкладка.</span><span style="font-size: 14px; color: #4A4D55">№ 172.20 — Corne 42</span></div>""",
     modebar_css="",
     mode=lambda on: ("border: 0; padding: 0 14px; font-size: 15px; font-weight: 600; background: transparent; "
                      + ("color: #2D5BFF; box-shadow: inset 0 -3px 0 #2D5BFF" if on else "color: #0F1012")),
@@ -253,8 +278,8 @@ V3 = dict(
     bar_h=10, bar_r=0, bar_track="#D7D9DD", bar_fill_css="", fingers=F3BAR,
     knobs_css="padding-top: 10px; border-top: 1px solid #0F1012",
     button=lambda g, l: ("padding: 0 16px; font-size: 14px; font-weight: 600; border-radius: 0; "
-                         + ("background: #2D5BFF; color: #FFFFFF; border: 2px solid #2D5BFF" if l == "Start"
-                            else "background: transparent; color: #0F1012; border: 2px solid #0F1012")),
+                         + ("background: #2D5BFF; color: #FFFFFF; border: 0" if l == "Start"
+                            else "color: #0F1012; border: 0; background: " + {"run": "#D9D2EC", "keyboard": "#D5EACD", "train": "#F6D3DE"}[g])),
     status_css="color: #4A4D55; border-top: 1px solid #B9BCC3; padding-top: 8px", status=STATUS,
 )
 
@@ -265,7 +290,7 @@ V4 = dict(
     fonts="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap",
     font="'Golos Text', system-ui, sans-serif", mono="'JetBrains Mono', ui-monospace, monospace",
     root_css="background-color: #F4EFE3; background-image: radial-gradient(rgba(0,133,125,0.09) 1.2px, transparent 1.3px); background-size: 6px 6px; color: #17233A",
-    brand="""<div style="display: flex; align-items: baseline; gap: 14px; flex: 1"><span style="font-family: 'Unbounded', sans-serif; font-size: 28px; font-weight: 800; color: #17233A; text-shadow: 3px 2px 0 #FF5A8A">РОЗКЛАДКА</span><span style="font-size: 14px; color: #4B5468">друкуй рідною — швидше</span></div>""",
+    brand=f"""<div style="display: flex; align-items: center; gap: 14px; flex: 1">{emblem_svg("#FFE3EA", "#17233A", 2, "#17233A", "#00A39A", shadow="#00A39A", rx=10)}<span style="font-family: 'Unbounded', sans-serif; font-size: 28px; font-weight: 800; color: #17233A; text-shadow: 3px 2px 0 #FF5A8A">РОЗКЛАДКА</span><span style="font-size: 14px; color: #4B5468">друкуй рідною — швидше</span></div>""",
     modebar_css="",
     mode=lambda on: ("border: 2px solid #17233A; border-radius: 999px; padding: 0 16px; font-size: 14px; font-weight: 600; "
                      + ("background: #FF5A8A; color: #17233A; box-shadow: 2px 2px 0 #17233A" if on else "background: #F4EFE3; color: #17233A")),
@@ -298,7 +323,7 @@ V5 = dict(
     fonts="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap",
     font="'Manrope', system-ui, sans-serif", mono="'JetBrains Mono', ui-monospace, monospace",
     root_css="background: #E7E4DE; color: #23211E",
-    brand="""<div style="display: flex; align-items: center; gap: 12px; flex: 1"><span style="width: 36px; height: 36px; border-radius: 10px; background: #F7F5F1; box-shadow: 0 3px 0 #BDB8AE, 0 4px 10px rgba(0,0,0,0.08); display: grid; place-items: center; font-weight: 800; font-size: 18px">Р</span><span style="font-size: 21px; font-weight: 800">Розкладка</span></div>""",
+    brand=f"""<div style="display: flex; align-items: center; gap: 12px; flex: 1">{emblem_svg("#FFFFFF", "#FFFFFF", 0, "#23211E", "#1F8C85", edge="#ADA79C", rx=10)}<span style="font-size: 21px; font-weight: 800">Розкладка</span></div>""",
     modebar_css="padding: 4px; background: #D9D5CD; border-radius: 14px; box-shadow: inset 0 2px 3px rgba(0,0,0,0.12)",
     mode=lambda on: ("border: 0; border-radius: 10px; padding: 0 16px; font-size: 14px; font-weight: 700; "
                      + ("background: #F7F5F1; color: #23211E; box-shadow: 0 2px 0 #B5B0A6" if on else "background: transparent; color: #4F4B45")),
