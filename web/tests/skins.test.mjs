@@ -66,6 +66,14 @@ test("skins.css: generated header, one block per new skin, nostalgia untouched",
   }
 });
 
+test("board key radius scales with key size (small phone keys stay keys, not circles)", () => {
+  for (const id of CONFIG.order.filter((s) => s !== CONFIG.default)) {
+    const m = CSS.match(new RegExp(`:root\\[data-skin="${id}"\\] \\.board \\.key:not\\(\\.mod\\) \\{ border-radius: ([^;]+);`));
+    assert.ok(m, id);
+    assert.equal(m[1], "min(var(--radius), calc(var(--k) * .2))", id);
+  }
+});
+
 test("every skin's text/background contrast ≥ 4.5:1", () => {
   for (const id of CONFIG.order.filter((s) => s !== CONFIG.default)) {
     const v = vars(id);
