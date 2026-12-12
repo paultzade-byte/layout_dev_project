@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Варіант 2 — Прилад</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#444}a:hover{color:#000}
+button{font:inherit;cursor:pointer;min-height:44px}
+</style>
+</helmet>
+<div style="background: #141516; color: #ECEAE4; font-family: 'Geologica', system-ui, sans-serif; min-height: 860px; box-sizing: border-box; padding: 28px 32px 24px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<div style="display: flex; align-items: center; gap: 12px; flex: 1"><span style="width: 10px; height: 10px; border-radius: 5px; background: #5FD3C9; box-shadow: 0 0 10px #5FD3C9"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 700; letter-spacing: 0.14em">РОЗКЛАДКА</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9C9A94">v0.1 · оптимізатор</span></div>
+<div role="group" aria-label="Клавіатура" style="display: flex; gap: 4px; padding: 4px; background: #0C0C0D; border-radius: 12px"><button type="button" style="border: 0; border-radius: 8px; padding: 0 16px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; background: transparent; color: #B5B3AD">Звичайна</button><button type="button" style="border: 0; border-radius: 8px; padding: 0 16px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; background: #2A2B2E; color: #5FD3C9; box-shadow: inset 0 -2px 0 #5FD3C9">Corne</button><button type="button" style="border: 0; border-radius: 8px; padding: 0 16px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; background: transparent; color: #B5B3AD">Dactyl</button></div>
+<button type="button" aria-label="Про програму" style="width: 44px; border: 0; border-radius: 12px; background: #202124; color: #ECEAE4; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"></circle><path d="M10 9v5M10 6.2v.1"></path></svg></button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: stretch">
+<div style="flex: 999 1 640px; min-width: 0; background: #1C1D1F; border-radius: 18px; padding: 24px; box-shadow: inset 0 1px 0 #2B2C2F; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #9C9A94">Corne 42 · розкладка автора, 2026-12-05</span>
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #A3A19B">цифри на клавішах — частка літери, %</span>
+</div>
+<div style="display: flex; justify-content: center; gap: 48px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 7px">
+<div style="display: grid; grid-template-columns: repeat(6, 58px); gap: 7px">
+<sc-for list="{{left}}" as="k" hint-placeholder-count="18"><div style="{{k.style}}">
+<sc-if value="{{k.alt}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: 4px; right: 6px; font-size: 11px; font-weight: 600; color: #5FD3C9">{{k.alt}}</span></sc-if>
+<span style="font-size: 21px; line-height: 1; font-weight: 500">{{k.ch}}</span>
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; line-height: 1; color: #A8A6A0">{{k.pct}}</span>
+<sc-if value="{{k.home}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; bottom: 5px; left: 50%; width: 14px; margin-left: -7px; height: 2px; border-radius: 1px; background: #5FD3C9"></span></sc-if>
+</div></sc-for>
+</div>
+<div style="display: flex; justify-content: flex-end; gap: 7px">
+<sc-for list="{{thumbsL}}" as="t" hint-placeholder-count="3"><div style="{{t.style}}; width: 58px"><span style="font-size: 16px">{{t.label}}</span></div></sc-for>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 7px">
+<div style="display: grid; grid-template-columns: repeat(6, 58px); gap: 7px">
+<sc-for list="{{right}}" as="k" hint-placeholder-count="18"><div style="{{k.style}}">
+<sc-if value="{{k.alt}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: 4px; right: 6px; font-size: 11px; font-weight: 600; color: #5FD3C9">{{k.alt}}</span></sc-if>
+<span style="font-size: 21px; line-height: 1; font-weight: 500">{{k.ch}}</span>
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; line-height: 1; color: #A8A6A0">{{k.pct}}</span>
+<sc-if value="{{k.home}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; bottom: 5px; left: 50%; width: 14px; margin-left: -7px; height: 2px; border-radius: 1px; background: #5FD3C9"></span></sc-if>
+</div></sc-for>
+</div>
+<div style="display: flex; justify-content: flex-start; gap: 7px">
+<sc-for list="{{thumbsR}}" as="t" hint-placeholder-count="3"><div style="{{t.style}}; width: 58px"><span style="font-size: 16px">{{t.label}}</span></div></sc-for>
+</div>
+</div>
+</div>
+</div>
+<div style="flex: 1 1 300px; min-width: 280px; display: flex; flex-direction: column; gap: 18px; background: #1C1D1F; border-radius: 18px; padding: 22px">
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: #0C0C0D; border-radius: 12px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; color: #9C9A94">ШТРАФ · МЕНШЕ = КРАЩЕ</span>
+<div style="display: flex; align-items: baseline; justify-content: space-between"><span style="font-family: 'JetBrains Mono', monospace; font-size: 44px; font-weight: 700; color: #5FD3C9; letter-spacing: 0.02em">172.20</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 600; color: #ECEAE4">−20.2%</span></div>
+</div>
+<div style="display: flex; flex-direction: column">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #9C9A94; margin-bottom: 4px">Метрики</span>
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px solid #2B2C2F"><span style="font-size: 14px">Чергування рук</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 15px; font-weight: 600">51.3%</span></div>
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px solid #2B2C2F"><span style="font-size: 14px">Перекати сусідніми</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 15px; font-weight: 600">29.1%</span></div>
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px solid #2B2C2F"><span style="font-size: 14px">SFB, один палець</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 15px; font-weight: 600">2.5%</span></div>
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px solid #2B2C2F"><span style="font-size: 14px">Домашній ряд</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 15px; font-weight: 600">61.2%</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #9C9A94">Навантаження пальців, %</span>
+<div style="display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: 10px"><span style="font-size: 13px">Мізинці</span><span style="height: 6px; background: #2A2B2E; border-radius: 1px; overflow: hidden; display: block"><span style="display: block; height: 100%; width: 45%; background: #B39DDB; "></span></span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; text-align: right">15.7</span></div>
+<div style="display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: 10px"><span style="font-size: 13px">Безіменні</span><span style="height: 6px; background: #2A2B2E; border-radius: 1px; overflow: hidden; display: block"><span style="display: block; height: 100%; width: 77%; background: #5FC9D3; "></span></span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; text-align: right">26.8</span></div>
+<div style="display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: 10px"><span style="font-size: 13px">Середні</span><span style="height: 6px; background: #2A2B2E; border-radius: 1px; overflow: hidden; display: block"><span style="display: block; height: 100%; width: 75%; background: #F2B866; "></span></span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; text-align: right">26.1</span></div>
+<div style="display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: 10px"><span style="font-size: 13px">Вказівні</span><span style="height: 6px; background: #2A2B2E; border-radius: 1px; overflow: hidden; display: block"><span style="display: block; height: 100%; width: 90%; background: #8FD18A; "></span></span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; text-align: right">31.4</span></div>
+</div>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px 28px; background: #1C1D1F; border-radius: 18px; padding: 20px 24px">
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+<label for="V2-Prylad-k1" style="font-size: 14px; font-weight: 600">Домашній ряд</label>
+<input id="V2-Prylad-k1" type="range" min="0" max="100" value="70" style="width: 100%; accent-color: {{accent}}; margin: 6px 0">
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #A3A19B"><span>байдуже</span><span>якомога більше</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+<label for="V2-Prylad-k2" style="font-size: 14px; font-weight: 600">Вертикальні переходи одним пальцем</label>
+<input id="V2-Prylad-k2" type="range" min="0" max="100" value="50" style="width: 100%; accent-color: {{accent}}; margin: 6px 0">
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #A3A19B"><span>дозволити</span><span>уникати</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+<label for="V2-Prylad-k3" style="font-size: 14px; font-weight: 600">Берегти мізинці</label>
+<input id="V2-Prylad-k3" type="range" min="0" max="100" value="64" style="width: 100%; accent-color: {{accent}}; margin: 6px 0">
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #A3A19B"><span>менше</span><span>більше</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+<label for="V2-Prylad-k4" style="font-size: 14px; font-weight: 600">Перекати ↔ чергування рук</label>
+<input id="V2-Prylad-k4" type="range" min="0" max="100" value="38" style="width: 100%; accent-color: {{accent}}; margin: 6px 0">
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #A3A19B"><span>більше перекатів</span><span>більше чергування</span></div>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center">
+<div style="display: flex; gap: 6px"><button type="button" style="padding: 0 16px; font-size: 13px; font-weight: 600; border-radius: 10px; border: 0; background: #2A2B2E; color: #ECEAE4; box-shadow: inset 0 -3px 0 #1F2022, inset 0 2px 0 #F2B866">Відкрити…</button></div>
+<div style="display: flex; gap: 6px"><button type="button" style="padding: 0 16px; font-size: 13px; font-weight: 600; border-radius: 10px; border: 0; background: #2A2B2E; color: #ECEAE4; box-shadow: inset 0 -3px 0 #1F2022, inset 0 2px 0 #7FA8F5">Зберегти</button><button type="button" style="padding: 0 16px; font-size: 13px; font-weight: 600; border-radius: 10px; border: 0; background: #2A2B2E; color: #ECEAE4; box-shadow: inset 0 -3px 0 #1F2022, inset 0 2px 0 #7FA8F5">Зберегти як…</button></div>
+<div style="display: flex; gap: 6px"><button type="button" style="padding: 0 16px; font-size: 13px; font-weight: 600; border-radius: 10px; border: 0; background: #5FD3C9; color: #0C2624">Start</button><button type="button" style="padding: 0 16px; font-size: 13px; font-weight: 600; border-radius: 10px; border: 0; background: #2A2B2E; color: #ECEAE4; box-shadow: inset 0 -3px 0 #1F2022, inset 0 2px 0 #B39DDB">Reheat</button></div>
+<div style="display: flex; gap: 6px"><button type="button" style="padding: 0 16px; font-size: 13px; font-weight: 600; border-radius: 10px; border: 0; background: #2A2B2E; color: #ECEAE4; box-shadow: inset 0 -3px 0 #1F2022, inset 0 2px 0 #8FD18A">На клаву</button><button type="button" style="padding: 0 16px; font-size: 13px; font-weight: 600; border-radius: 10px; border: 0; background: #2A2B2E; color: #ECEAE4; box-shadow: inset 0 -3px 0 #1F2022, inset 0 2px 0 #8FD18A">З клави</button></div>
+<div style="display: flex; gap: 6px"><button type="button" style="padding: 0 16px; font-size: 13px; font-weight: 600; border-radius: 10px; border: 0; background: #2A2B2E; color: #ECEAE4; box-shadow: inset 0 -3px 0 #1F2022, inset 0 2px 0 #5FC9D3">Скрін</button><button type="button" style="padding: 0 16px; font-size: 13px; font-weight: 600; border-radius: 10px; border: 0; background: #2A2B2E; color: #ECEAE4; box-shadow: inset 0 -3px 0 #1F2022, inset 0 2px 0 #5FC9D3">Експорт…</button></div>
+<div style="display: flex; gap: 6px"><button type="button" style="padding: 0 16px; font-size: 13px; font-weight: 600; border-radius: 10px; border: 0; background: #2A2B2E; color: #ECEAE4; box-shadow: inset 0 -3px 0 #1F2022, inset 0 2px 0 #F08BA8">Тренування</button></div>
+</div>
+<div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #9C9A94">● Готово. Штраф 172.20 — на 20.2% менше за стартову розкладку Corne.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#5FD3C9","options":["#5FD3C9","#2D5BFF","#E0662F"]},"$preview":{"width":1280,"height":900}}'>
+
+class Component extends DCLogic {
+  keyStyle(f, p, empty) { const F = {"P": "#B39DDB", "R": "#5FC9D3", "M": "#F2B866", "I": "#8FD18A", "T": "#6E6C68"}; if (empty) return 'height: 58px; border-radius: 10px; background: #18191A'; return 'position: relative; height: 58px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: #2A2B2E; color: #F2F0EA; border-radius: 10px; box-shadow: inset 0 -3px 0 #1F2022, inset 3px 0 0 ' + F[f]; }
+  half(rows) {
+    const out = [];
+    rows.forEach((row) => row.forEach((k) => {
+      if (!k) { out.push({ ch: '', pct: '', alt: '', home: false, style: this.keyStyle(null, 0, true) }); return; }
+      out.push({ ch: k[0], pct: k[2].toFixed(1), alt: k[4] || '', home: !!k[3], style: this.keyStyle(k[1], k[2], false) });
+    }));
+    return out;
+  }
+  renderVals() {
+    
+const LEFT = [[null,['ш','P',0.6],['б','R',1.5],['у','M',3.5],['д','I',3.4],['ї','I',0.8]],
+ [['ж','P',0.7],['с','P',4.3],['н','R',7.2],['о','M',9.4],['к','I',3.8,1],['т','I',4.6,0,'ґ']],
+ [['ʼ','P',0.3],['й','P',1.1],['п','R',3.0],['ь','M',1.6],['ч','I',1.1],['ц','I',0.9]]];
+const RIGHT = [[['ю','I',0.7],['г','I',1.7],['л','M',3.3],['я','R',2.1],['х','P',0.9],null],
+ [['и','I',5.4],['і','I',5.7,1],['р','M',5.2],['а','R',8.2],['в','P',5.4],['щ','P',0.4]],
+ [['є','I',0.5],['з','I',2.2],['м','M',2.8],['е','R',4.5],[',','P',3.0],['ф','P',0.3]]];
+
+    const thumb = (label) => ({ label: label, style: this.keyStyle('T', 0, false) });
+    return {
+      accent: this.props.accent ?? '#5FD3C9',
+      left: this.half(LEFT), right: this.half(RIGHT),
+      thumbsL: [thumb(''), thumb('␣'), thumb('')], thumbsR: [thumb(''), thumb(''), thumb('')],
+    };
+  }
+}
+
+</script>
+</body>
+</html>
