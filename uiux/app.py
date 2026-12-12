@@ -51,6 +51,13 @@ from uiux.theme import (  # noqa: E402  (тема спільна з uiux/render.
     ui_scale, ACCENT_TEXT, BUTTON_TEXT, DROP_TEXT, FILL_TEXT, KEY_STYLE, BUTTON_STYLE, RADIUS, INK,
 )
 from uiux import keycap  # noqa: E402
+from uiux import settings_window  # noqa: E402
+from uiux.theme import SKIN, DEFAULT_SKIN  # noqa: E402
+from uiux.widgets import IconButton, emblem  # noqa: E402
+
+# нові скіни (не «Ностальгія»): емблема й назва зверху, файли — у меню-піктограмі, нижній ряд —
+# [Start][Reheat] … [Тренування] по центру … [На клаву][З клави]
+NEW_LOOK = SKIN != DEFAULT_SKIN
 
 
 def style_key(widget, border: str | None = None, finger: Finger | None = None) -> None:
@@ -310,8 +317,15 @@ class ButtonPanel:
          self.button_frame = tk.Frame(self.root, bg=BG)
          self.button_frame.pack(fill="x", padx=px(20), pady=(0, px(14)))
          group = lambda: tk.Frame(self.button_frame, bg=BG)
-         kb, run, train, open_, save, picture = (group() for _ in range(6))
-         self.groups = [kb, run, train, open_, save, picture]
+         if NEW_LOOK:
+             # файлові кнопки — у невидимій рамці: їх логіку (стан, підказки, тести) викликає меню
+             # «Файли» (LayoutBuilderApp.show_file_menu), у ряду їх нема
+             kb, run, train = (group() for _ in range(3))
+             open_ = save = picture = self.file_frame = group()
+             self.groups = [run, train, kb]
+         else:
+             kb, run, train, open_, save, picture = (group() for _ in range(6))
+             self.groups = [kb, run, train, open_, save, picture]
 
          # клавіатура: шари <-> розкладка на екрані (scripts/zmk/keyboard_sync.py)
          self.keyboard_frame = kb
@@ -331,6 +345,8 @@ class ButtonPanel:
          self.button_screenshot = make_button(picture, "Скрін", self.logic.on_screenshot, color=GROUP_COLORS["picture"], row=True)
          # експорт в ОС (.klc / xkb / .keylayout) — лише «Звичайна» (core/export.py)
          self.button_export = make_button(picture, "Експорт…", self.logic.on_export, color=GROUP_COLORS["picture"], row=True)
+         if NEW_LOOK:   # тренування — по центру і трохи помітніше
+             self.button_train.config(font=(FONT, ROW_FONT_SIZE + 1, "bold"), padx=ROW_PADX + 10)
          for g in self.groups:
              buttons = g.winfo_children()
              for b in buttons:
@@ -340,6 +356,8 @@ class ButtonPanel:
      def arrange(self, keyboard: bool, export: bool) -> None:
          """Групи в ряд з пружинами між ними; keyboard / export — чи видно «На клаву / З клави»
          і «Експорт…». Викликається на старті й при кожному перемиканні режиму."""
+         if NEW_LOOK:
+             return self._arrange_new(keyboard)
          if export and not self.button_export.winfo_manager():
              self.button_screenshot.pack_configure(padx=(0, px(INNER_GAP)))
              self.button_export.pack(side="left")
@@ -356,6 +374,21 @@ class ButtonPanel:
              g.grid(row=0, column=2 * i)
              if i:
                  frame.columnconfigure(2 * i - 1, weight=1, minsize=px(GROUP_GAP))
+
+     def _arrange_new(self, keyboard: bool) -> None:
+         """Нові скіни: ліворуч Start / Reheat, по центру Тренування (справді по центру: бокові
+         колонки однакової ширини), праворуч На клаву / З клави (лише Corne). Експорт — у меню «Файли»."""
+         frame = self.button_frame
+         run, train, kb = self.groups
+         frame.columnconfigure(0, weight=1, uniform="side")
+         frame.columnconfigure(1, weight=0)
+         frame.columnconfigure(2, weight=1, uniform="side")
+         run.grid(row=0, column=0, sticky="w")
+         train.grid(row=0, column=1, padx=px(GROUP_GAP))
+         if keyboard:
+             kb.grid(row=0, column=2, sticky="e")
+         else:
+             kb.grid_forget()
 
          # drop-down with a list of keyboard matrices
          # combo = ttk.Combobox(self.button_frame, values=options, state="readonly")
@@ -419,7 +452,14 @@ class LayoutBuilderApp():
         self.mode_bar.pack(fill="x", padx=px(20), pady=(px(12), 0))
         self.mode_label = tk.Label(self.mode_bar, text="Клавіатура:", bg=BG, fg=TEXT_DIM,
                                    font=(FONT, 11, "bold"))
-        self.mode_label.pack(side="left", padx=(px(2), px(8)))
+        if NEW_LOOK:
+            # емблема «Ї» (дві крапки — дві половинки спліта) і назва замість «Клавіатура:»
+            self.emblem = emblem(self.mode_bar, 30)
+            self.emblem.pack(side="left", padx=(0, px(8)))
+            self.title_label = tk.Label(self.mode_bar, text="Розкладка", bg=BG, fg=TEXT, font=(FONT, 14, "bold"))
+            self.title_label.pack(side="left", padx=(0, px(14)))
+        else:
+            self.mode_label.pack(side="left", padx=(px(2), px(8)))
         self.mode_buttons = {}
         for name in GEOMETRIES_ORDER:
             b = make_button(self.mode_bar, GEOMETRY_TITLES.get(name, name), lambda n=name: self.on_mode(n))
@@ -434,6 +474,17 @@ class LayoutBuilderApp():
         self.button_about = make_button(self.mode_bar, "ⓘ", lambda: AboutWindow.show(self.root, "ukr-layout"),
                                         small=True)
         self.button_about.pack(side="right", padx=(px(6), 0))
+        # шестерня «Налаштування» (скін) — ліворуч від ⓘ, у всіх скінах (інакше скін не повернути)
+        self.button_settings = settings_window.gear_button(
+            self.mode_bar, "ukr-layout", can_restart=self._can_restart, before_restart=self._before_restart)
+        self.button_settings.pack(side="right", padx=(px(6), 0))
+        self.button_files = None
+        if NEW_LOOK:   # меню «Файли»: Відкрити… / Зберегти / Зберегти як… / Скрін / Експорт…
+            self.button_files = IconButton(self.mode_bar, "files", command=self.show_file_menu,
+                                           font=(FONT, 9, "bold"), bg=BUTTON, fg=BUTTON_TEXT,
+                                           activebackground=BUTTON_HOVER, disabledforeground=TEXT_DIM,
+                                           padx=6, pady=3, radius=RADIUS)
+            self.button_files.pack(side="right", padx=(px(6), 0))
         # зняти заморозку (ПКМ) з усіх клавіш — у будь-якому режимі, тож пакується до ↺-кнопок
         self.button_unfreeze = make_button(self.mode_bar, "Кинути локер", self.on_unfreeze_all, small=True)
         self.button_unfreeze.pack(side="right", padx=(px(6), 0))
@@ -524,6 +575,7 @@ class LayoutBuilderApp():
             self.mode_buttons.get("dactyl"): "Розділена клавіатура Dactyl (68 клавіш): літери як на Corne, "
                                              "ряд цифр і нижній ряд поки порожні.",
             self.button_about: INFO_TIP + ".",
+            self.button_files: "Файли: відкрити / зберегти розкладку, картинка (Скрін), експорт у систему.",
             self.button_unfreeze: "Розморозити всі клавіші (заморожені правою кнопкою): "
                                   "пошук знову зможе їх переставляти.",
             self.button_ycuken: "Поставити на дошку стандартну ЙЦУКЕН. "
@@ -1789,6 +1841,42 @@ class LayoutBuilderApp():
     # ------------------------------------------------------------------
     # Файли розкладки: «Відкрити…», «Зберегти», «Зберегти як…»
     # ------------------------------------------------------------------
+    def show_file_menu(self):
+        """Меню «Файли» (нові скіни): ті самі дії й той самий стан, що й у файлових кнопок."""
+        p = self.button_panel
+        menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
+                       activeforeground=ACCENT_TEXT, disabledforeground=TEXT_DIM, font=(FONT, 10), bd=0)
+        items = [("Відкрити…", p.button_open), ("Зберегти", p.button_save), ("Зберегти як…", p.button_save_as),
+                 None, ("Скрін", p.button_screenshot)]
+        if self._export_mode():         # експорт в ОС — лише «Звичайна», як і кнопка
+            items.append(("Експорт…", p.button_export))
+        for item in items:
+            if item is None:
+                menu.add_separator()
+                continue
+            label, b = item
+            menu.add_command(label=label, command=b.cget("command"), state=b.cget("state"))
+        b = self.button_files or self.button_settings
+        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+        return menu
+
+    def _can_restart(self) -> bool:
+        """Перезапуск з «Налаштувань»: не під час пошуку й перерахунку ваг."""
+        return not self.processor.is_running and not self._weights_busy
+
+    def _before_restart(self) -> bool:
+        """Перед перезапуском: якщо на дошці не те, з чого режим стартує, — спитати, чи зберегти
+        (як ↺ ЙЦУКЕН). Решта (режим, повзунки, CPU, статистика) і так уже в settings.json."""
+        start, _ = self._session_start_layout(self.geometry_name)
+        if self._board_is(start):
+            return True
+        answer = messagebox.askyesnocancel(
+            "Перезапуск", "Розкладка на дошці не збережена.\n\nЗберегти її перед перезапуском?",
+            parent=self.root)
+        if answer is None:
+            return False
+        return self.on_save() if answer else True
+
     def _set_file_buttons(self, state):
         panel = self.button_panel
         for b in (panel.button_open, panel.button_save, panel.button_save_as, panel.button_screenshot,

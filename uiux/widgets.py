@@ -263,7 +263,7 @@ class IconButton(RoundButton):
 
     def __init__(self, parent, icon: str, command=None, **kw):
         self._icon = icon
-        kw.setdefault("text", "\u2003\u2002")      # місце під малюнок — ширина ~1,5 літери
+        kw.setdefault("text", "\u2003\u2003")      # місце під малюнок — ширина ~2 літери
         super().__init__(parent, command=command, **kw)
 
     def _draw(self):
@@ -274,49 +274,32 @@ class IconButton(RoundButton):
         if not box:
             return
         cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-        size = (box[3] - box[1]) * 0.62
+        size = (box[3] - box[1]) * 0.95
         color = self._o["fg"] if self._o["state"] == "normal" else self._o["disabledforeground"]
         draw_icon(self, self._icon, cx, cy, size, color)
 
 
 def draw_icon(canvas, icon: str, cx: float, cy: float, size: float, color: str, tag: str = "icon") -> None:
-    """Піктограма розміром size з центром (cx, cy): gear — шестерня, files — тека з аркушем."""
+    """Піктограма розміром size з центром (cx, cy): gear — шестерня, files — тека."""
     import math
     canvas.delete(tag)
     r = size / 2
-    w = max(1.5, size / 9)
+    w = max(1.5, size / 8)
     if icon == "gear":
-        teeth = 8
-        pts = []
-        for i in range(teeth * 2):     # зубці — чергування зовнішнього й внутрішнього радіуса
-            a0 = math.pi * i / teeth
-            rr = r if i % 2 == 0 else r * 0.74
-            for da in (-0.22, 0.22):
-                pts += [cx + rr * math.cos(a0 + da * math.pi / teeth * 2.2),
-                        cy + rr * math.sin(a0 + da * math.pi / teeth * 2.2)]
-        canvas.create_polygon(pts, fill=color, outline="", tags=(tag,))
-        hole = r * 0.32
-        canvas.create_oval(cx - hole, cy - hole, cx + hole, cy + hole, fill=_hole_color(canvas), outline="",
+        ring = r * 0.52
+        canvas.create_oval(cx - ring, cy - ring, cx + ring, cy + ring, outline=color, width=w * 1.25,
                            tags=(tag,))
-    else:   # files: тека, з неї виглядає аркуш
-        x0, x1 = cx - r, cx + r
-        y0, y1 = cy - r * 0.78, cy + r * 0.78
-        canvas.create_rectangle(cx - r * 0.55, y0 - r * 0.12, cx + r * 0.7, cy + r * 0.2,
-                                outline=color, width=w, fill="", tags=(tag,))
-        canvas.create_polygon([x0, y0 + r * 0.2, x0 + r * 0.7, y0 + r * 0.2, x0 + r * 0.9, y0 + r * 0.42,
-                               x1, y0 + r * 0.42, x1, y1, x0, y1],
-                              fill=_hole_color(canvas), outline=color, width=w, joinstyle="round", tags=(tag,))
-        canvas.create_line(x0 + r * 0.4, cy + r * 0.3, x1 - r * 0.4, cy + r * 0.3, fill=color, width=w,
-                           capstyle="round", tags=(tag,))
-
-
-def _hole_color(canvas) -> str:
-    """Колір обличчя кнопки під піктограмою (отвір шестерні, тло теки)."""
-    o = getattr(canvas, "_o", None)
-    if o is None:
-        return canvas.cget("bg")
-    hover = (getattr(canvas, "_hover", False) or getattr(canvas, "_focused", False)) and o["state"] == "normal"
-    return o["activebackground"] if hover else o["bg"]
+        for i in range(8):            # зубці
+            a = math.pi * i / 4
+            c, s_ = math.cos(a), math.sin(a)
+            canvas.create_line(cx + c * ring, cy + s_ * ring, cx + c * r, cy + s_ * r, fill=color,
+                               width=w * 1.6, capstyle="butt", tags=(tag,))
+    else:   # files: тека з вушком
+        x0, x1 = cx - r * 1.1, cx + r * 1.1
+        y0, y1 = cy - r * 0.8, cy + r * 0.8
+        canvas.create_polygon([x0, y0, x0 + r * 0.8, y0, x0 + r * 1.05, y0 + r * 0.3, x1, y0 + r * 0.3, x1, y1, x0, y1],
+                              fill="", outline=color, width=w, joinstyle="round", tags=(tag,))
+        canvas.create_line(x0, y0 + r * 0.62, x1, y0 + r * 0.62, fill=color, width=w, tags=(tag,))
 
 
 def emblem(parent, size: int = 30, bg: str | None = None):
@@ -330,10 +313,10 @@ def emblem(parent, size: int = 30, bg: str | None = None):
                 style=theme.KEY_STYLE if theme.KEY_STYLE != "fill" else "tint")
     lift = px(keycap.BOTTOM.get(theme.KEY_STYLE, 0))
     mid = s / 2 - (px(1) if theme.KEY_STYLE == "ink" else 0)
-    stem_w, top, bottom = max(2, s * 0.12), s * 0.42, s - px(6) - lift
+    stem_w, top, bottom = max(2, s * 0.15), s * 0.44, s - px(6) - lift
     c.create_rectangle(mid - stem_w / 2, top, mid + stem_w / 2, bottom, fill=theme.KEY_TEXT, outline="",
                        width=0)
-    d, gap, dot_y = max(2.5, s * 0.13), s * 0.15, s * 0.27
+    d, gap, dot_y = max(3, s * 0.18), s * 0.16, s * 0.28
     for x in (mid - gap, mid + gap):
         c.create_oval(x - d / 2, dot_y - d / 2, x + d / 2, dot_y + d / 2, fill=theme.ACCENT, outline="")
     return c
