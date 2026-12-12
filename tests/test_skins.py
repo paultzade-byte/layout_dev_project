@@ -89,6 +89,27 @@ def test_broken_skins_file_falls_back(monkeypatch, tmp_path):
     assert t.SKIN == "nostalgia" and t.SKIN_ORDER == ["nostalgia"] and t.BG == OLD["BG"]
 
 
+def test_partial_or_broken_skin_falls_back_per_key(monkeypatch, tmp_path):
+    """Неповний скін (без частини пальців / груп / шрифтів, кривий колір чи радіус) не валить імпорт:
+    чого бракує — з «Ностальгії», finger_bars / finger_fills — з пальців самого скіна."""
+    data = {"default": "nostalgia", "order": ["nostalgia", "part"], "skins": {
+        "nostalgia": SKINS["skins"]["nostalgia"],
+        "part": {"title": "Частковий", "bg": "не колір", "text": "#101010", "radius": "x",
+                 "fingers": {"pinky": "#000001"}, "finger_bars": {"ring": "#000002"}, "groups": {"run": "#000003"},
+                 "font": {}, "key_style": "bar"}}}
+    (tmp_path / "skins.json").write_text(json.dumps(data), encoding="utf-8")
+    from config import paths
+    monkeypatch.setattr(paths, "CONFIG_DIR", tmp_path)
+    t = load_theme(monkeypatch, "part")
+    assert t.SKIN == "part" and t.SKIN_TITLE == "Частковий" and t.KEY_STYLE == "bar"
+    assert t.BG == OLD["BG"] and t.TEXT == "#101010" and t.RADIUS == 6
+    assert {f.name: c for f, c in t.FINGER_COLORS.items()} == {**OLD_FINGERS, "PINKY": "#000001"}
+    assert t.FINGER_BARS[t.Finger.RING] == "#000002" and t.FINGER_BARS[t.Finger.PINKY] == "#000001"
+    assert t.FINGER_FILLS[t.Finger.PINKY] == "#000001" and t.FINGER_FILLS[t.Finger.THUMB] == OLD_FINGERS["THUMB"]
+    assert t.GROUP_COLORS == {**OLD_GROUPS, "run": "#000003"}
+    assert t.FONT == load_theme(monkeypatch, "nostalgia").FONT and t.MONO_FONT
+
+
 def test_render_keeps_nostalgia_palette():
     from core.models import Finger
     from uiux import render

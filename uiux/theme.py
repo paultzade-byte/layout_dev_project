@@ -10,6 +10,7 @@
 
 import json
 import os
+import re
 import sys
 
 from core.models import Finger
@@ -76,9 +77,41 @@ def chosen_skin(skins: dict | None = None) -> str:
     return name if isinstance(name, str) and name in skins else DEFAULT_SKIN
 
 
+_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def _ok(value, fallback):
+    """Значення скіна того ж виду, що й у nostalgia (колір #rrggbb — саме колір), інакше — nostalgia."""
+    if isinstance(fallback, str) and _COLOR.fullmatch(fallback):
+        return value if isinstance(value, str) and _COLOR.fullmatch(value) else fallback
+    if isinstance(fallback, bool):
+        return value if isinstance(value, bool) else fallback
+    if isinstance(fallback, int):
+        return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 30 else fallback
+    return value if isinstance(value, type(fallback)) else fallback
+
+
+def merged_skin(skin: dict) -> dict:
+    """Скін поверх nostalgia ключ за ключем, і вкладені словники (fingers, groups, font, mono) теж:
+    неповний чи зіпсований скін не валить імпорт. finger_bars / finger_fills — поверх fingers скіна."""
+    skin = skin if isinstance(skin, dict) else {}
+    out = {}
+    for key, base in NOSTALGIA.items():
+        value = skin.get(key)
+        if isinstance(base, dict):
+            value = value if isinstance(value, dict) else {}
+            out[key] = {k: _ok(value.get(k), v) for k, v in base.items()}
+        else:
+            out[key] = base if value is None else _ok(value, base)
+    for key in ("finger_bars", "finger_fills"):
+        value = skin.get(key) if isinstance(skin.get(key), dict) else {}
+        out[key] = {k: _ok(value.get(k), v) for k, v in out["fingers"].items()}
+    return out
+
+
 SKIN_ORDER, SKINS = load_skins()
 SKIN = chosen_skin(SKINS)
-_S = {**NOSTALGIA, **SKINS[SKIN]}
+_S = merged_skin(SKINS[SKIN])
 _PLATFORM = "win32" if sys.platform == "win32" else "darwin" if sys.platform == "darwin" else "linux"
 
 SKIN_TITLE = _S["title"]
@@ -107,9 +140,9 @@ RADIUS = int(_S["radius"])
 # зони пальців — однакові для обох рук
 FINGER_COLORS = {f: _S["fingers"][n] for n, f in _FINGERS.items()}
 # смуги навантаження / мітки пальця (bar, led) — якщо скін не дав окремих, ті самі
-FINGER_BARS = {f: (_S.get("finger_bars") or _S["fingers"])[n] for n, f in _FINGERS.items()}
+FINGER_BARS = {f: _S["finger_bars"][n] for n, f in _FINGERS.items()}
 # заливка клавіші в стилі ink (бліда); немає — кольори пальців
-FINGER_FILLS = {f: (_S.get("finger_fills") or _S["fingers"])[n] for n, f in _FINGERS.items()}
+FINGER_FILLS = {f: _S["finger_fills"][n] for n, f in _FINGERS.items()}
 # нижні кнопки головного вікна — кольори груп (open, save, run, keyboard, picture, train)
 GROUP_COLORS = dict(_S["groups"])
 # темний текст на яскравих фіксованих кольорах (жовті сповіщення й інвітейшн — свій жовтий у
@@ -166,8 +199,8 @@ DROP_TEXT = ink_on(DROP_OK, KEY_TEXT, BG, TEXT)
 
 # шрифт інтерфейсу: на кожній ОС — штатний (Ubuntu на Windows/macOS немає,
 # і Tk підставив би випадковий)
-FONT = _S["font"].get(_PLATFORM, NOSTALGIA["font"][_PLATFORM])
-MONO_FONT = _S["mono"].get(_PLATFORM, NOSTALGIA["mono"][_PLATFORM])
+FONT = _S["font"][_PLATFORM]
+MONO_FONT = _S["mono"][_PLATFORM]
 KEY_FONT = (FONT, 17, "bold")
 
 # Масштаб інтерфейсу. Шрифти Tk задано в пунктах — їх Tk сам збільшує на екрані з
