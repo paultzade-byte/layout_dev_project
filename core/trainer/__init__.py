@@ -39,6 +39,7 @@ from itertools import accumulate
 from pathlib import Path
 
 from config.paths import CONFIG_DIR, user_data_dir
+# частини — core/trainer/*.py; тут їх імена збираються в одне core.trainer
 
 QUOTES_FILE = CONFIG_DIR / "quotes_uk.json"
 ALPHABET = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя'"
