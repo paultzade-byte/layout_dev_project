@@ -109,6 +109,7 @@ class SettingsWindow:
             self.radios[name] = r
 
         self.icons_var = tk.BooleanVar(value=theme.skin_icons_on())
+        self._icons_last = self.icons_var.get()     # з чим ярлики зараз (для _icons_sync)
         self.icons_check = tk.Checkbutton(
             body, text="Іконки програм у стилі скіна", variable=self.icons_var, command=self._icons_changed,
             bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT,
@@ -161,10 +162,15 @@ class SettingsWindow:
         self._update()
 
     def _icons_sync(self) -> None:
-        """Ярлики нашого інсталятора — на іконку вибраного скіна (або назад на звичну)."""
+        """Ярлики нашого інсталятора — на іконку вибраного скіна (або назад на звичну), у фоні.
+        Галочка вимкнена і була вимкнена — ярлики й так звичні, робити нічого."""
+        on = bool(self.icons_var.get())
+        if not on and not self._icons_last:
+            return
+        self._icons_last = on
         try:
             from uiux import shortcut_icons
-            shortcut_icons.update(self.skin_var.get(), bool(self.icons_var.get()))
+            shortcut_icons.request(self.skin_var.get(), on)
         except Exception:
             pass      # ярлики — не привід ламати вікно
 

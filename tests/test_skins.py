@@ -235,7 +235,7 @@ def test_settings_window_saves_and_restarts(monkeypatch):
     from uiux import settings_window as sw
     from uiux import shortcut_icons, theme
     synced = []
-    monkeypatch.setattr(shortcut_icons, "update", lambda skin, on: synced.append((skin, on)))
+    monkeypatch.setattr(shortcut_icons, "request", lambda skin, on: synced.append((skin, on)))
     settings.save(skin=theme.SKIN, skin_icons=False)
     state = {"can": True, "prepared": 0, "restarted": 0, "ok": True}
 
@@ -253,12 +253,16 @@ def test_settings_window_saves_and_restarts(monkeypatch):
         assert w.note.cget("text") == "" and not w.button_restart.winfo_manager()
         other = next(n for n in ORDER if n != theme.SKIN)
         w._pick(other)
-        assert settings.load()["skin"] == other and synced[-1] == (other, False)
+        assert settings.load()["skin"] == other
+        assert synced == []           # галочка вимкнена й була вимкнена — ярлики не чіпаємо
         root.update()
         assert w.note.cget("text") == sw.RESTART_NOTE and w.button_restart.winfo_manager()
         w.icons_var.set(True)
         w._icons_changed()
-        assert settings.load()["skin_icons"] is True and synced[-1] == (other, True)
+        assert settings.load()["skin_icons"] is True and synced == [(other, True)]
+        w._pick(theme.SKIN)                                          # з галочкою — скін теж міняє ярлики
+        assert synced[-1] == (theme.SKIN, True)
+        w._pick(other)
         state["can"] = False                                         # іде пошук — кнопка вимкнена
         w._update()
         assert w.button_restart.cget("state") == "disabled"
@@ -274,6 +278,7 @@ def test_settings_window_saves_and_restarts(monkeypatch):
         w._pick(theme.SKIN)
         w.icons_var.set(theme.SKIN_ICONS_AT_START)
         w._icons_changed()
+        assert synced[-1] == (theme.SKIN, False)                     # вимкнули — назад на звичні
         assert w.note.cget("text") == "" and not w.pending()         # повернули як було — перезапуск не треба
         w.close()
         assert not w.exists()
@@ -337,3 +342,25 @@ def test_main_window_builds_under_every_skin():
             assert r["labels2"][-1] == "Експорт…", skin
             assert r["train_center"] <= 2, (skin, r["train_center"])     # «Тренування» справді по центру
             assert r["caps"] > 0, skin                                     # ковпачки в стилі скіна
+
+
+def test_shortcut_request_runs_in_background_latest_wins(monkeypatch):
+    """Оновлення ярликів — у фоні, одне за раз; запити під час роботи зливаються в найсвіжіший."""
+    import threading
+    from uiux import shortcut_icons as si
+    gate, started, done = threading.Event(), threading.Event(), []
+
+    def slow(skin, on):
+        started.set()
+        gate.wait(5)
+        done.append((skin, on, threading.current_thread() is threading.main_thread()))
+    monkeypatch.setattr(si, "update", slow)
+    t = si.request("paper", True)
+    assert started.wait(5)                     # перше вже йде, головний потік не чекає
+    assert si.request("riso", True) is t       # той самий потік, не другий
+    si.request("relief", False)
+    gate.set()
+    t.join(5)
+    assert not t.is_alive()
+    assert done == [("paper", True, False), ("relief", False, False)]   # riso замінено свіжішим
+    assert si._worker is None and si._pending is None

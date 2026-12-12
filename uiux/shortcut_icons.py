@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from config.paths import PROJ_DIR
@@ -212,6 +213,38 @@ def _run_powershell(script: str, env: dict) -> None:
                        env={**os.environ, **env}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
         pass
+
+
+# Фонове оновлення (PowerShell на Windows — до кількох секунд): вікно не чекає. Одне оновлення
+# за раз; нові запити, що прийшли, поки воно йде, зливаються в один — найсвіжіший.
+_lock = threading.Lock()
+_pending: tuple[str, bool] | None = None
+_worker: threading.Thread | None = None
+
+
+def request(skin: str, on: bool) -> threading.Thread:
+    """update(skin, on) у фоновому потоці (без Tk). Уже йде — лише замінює наступний запит."""
+    global _pending, _worker
+    with _lock:
+        _pending = (skin, on)
+        if _worker is None:
+            _worker = threading.Thread(target=_drain, name="shortcut-icons", daemon=True)
+            _worker.start()
+        return _worker
+
+
+def _drain() -> None:
+    global _pending, _worker
+    while True:
+        with _lock:
+            req, _pending = _pending, None
+            if req is None:
+                _worker = None
+                return
+        try:
+            update(*req)
+        except Exception:
+            pass      # ярлики — не привід падати
 
 
 def update(skin: str, on: bool) -> None:
