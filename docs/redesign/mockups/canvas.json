@@ -1,0 +1,143 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-12T11:34:31Z"
+ },
+ "title": "Редизайн оптимізатора — прогноз і варіанти",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1720,
+   "expand": "fill",
+   "title": "Прогноз 2027 — «Інструмент»"
+  },
+  "V1-Papir.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 960,
+   "expand": "fill",
+   "title": "1 · Папір"
+  },
+  "V2-Prylad.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 960,
+   "expand": "fill",
+   "title": "2 · Прилад"
+  },
+  "V3-Redaktsiia.dc.html": {
+   "x": 1360,
+   "y": 1020,
+   "w": 1280,
+   "h": 960,
+   "expand": "fill",
+   "title": "3 · Редакція"
+  },
+  "V4-Ryzohraf.dc.html": {
+   "x": 2720,
+   "y": 1020,
+   "w": 1280,
+   "h": 960,
+   "expand": "fill",
+   "title": "4 · Ризограф"
+  },
+  "V5-Reliief.dc.html": {
+   "x": 1360,
+   "y": 2060,
+   "w": 1280,
+   "h": 960,
+   "expand": "fill",
+   "title": "5 · Рельєф"
+  },
+  "Settings.dc.html": {
+   "x": 2720,
+   "y": 2060,
+   "w": 1280,
+   "h": 1020,
+   "expand": "fill",
+   "title": "Налаштування і меню «Файли»"
+  },
+  "Icons.dc.html": {
+   "x": 0,
+   "y": 1840,
+   "w": 1280,
+   "h": 1220,
+   "expand": "fill",
+   "title": "Іконки й емблема «Ї»"
+  },
+  "C1-Papir.dc.html": {
+   "x": 0,
+   "y": 3480,
+   "w": 1280,
+   "h": 1700,
+   "expand": "fill",
+   "title": "Компоненти · Папір"
+  },
+  "C2-Prylad.dc.html": {
+   "x": 1360,
+   "y": 3480,
+   "w": 1280,
+   "h": 1700,
+   "expand": "fill",
+   "title": "Компоненти · Прилад"
+  },
+  "C3-Redaktsiia.dc.html": {
+   "x": 2720,
+   "y": 3480,
+   "w": 1280,
+   "h": 1700,
+   "expand": "fill",
+   "title": "Компоненти · Редакція"
+  },
+  "C4-Ryzohraf.dc.html": {
+   "x": 4080,
+   "y": 3480,
+   "w": 1280,
+   "h": 1700,
+   "expand": "fill",
+   "title": "Компоненти · Ризограф"
+  },
+  "C5-Reliief.dc.html": {
+   "x": 5440,
+   "y": 3480,
+   "w": 1280,
+   "h": 1700,
+   "expand": "fill",
+   "title": "Компоненти · Рельєф"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "V1-Papir.dc.html",
+  "V2-Prylad.dc.html",
+  "V3-Redaktsiia.dc.html",
+  "V4-Ryzohraf.dc.html",
+  "V5-Reliief.dc.html",
+  "Settings.dc.html",
+  "Icons.dc.html",
+  "C1-Papir.dc.html",
+  "C2-Prylad.dc.html",
+  "C3-Redaktsiia.dc.html",
+  "C4-Ryzohraf.dc.html",
+  "C5-Reliief.dc.html"
+ ],
+ "notes": {
+  "components": {
+   "x": 0,
+   "y": 3220,
+   "text": "Затверджено в розробку: меню, налаштування, панелі, що розгортаються",
+   "kind": "title1",
+   "maxW": 6720
+  }
+ },
+ "designSystems": []
+}

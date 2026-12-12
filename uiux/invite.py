@@ -13,7 +13,7 @@ from __future__ import annotations
 import tkinter as tk
 from datetime import date
 
-from uiux.theme import FONT, KEY_TEXT, px
+from uiux.theme import FONT, INK, px
 from uiux.toast import auto_close
 
 BG = "#fbe9be"            # м'який жовтий
@@ -88,7 +88,7 @@ class Invite:
         body.pack(padx=px(2), pady=px(2))
         labels = [
             tk.Label(body, text="Гасло дня", bg=BG, fg=DIM, font=(FONT, 11)),
-            tk.Label(body, text=text, bg=BG, fg=KEY_TEXT, font=(FONT, 20, "bold"), wraplength=px(560),
+            tk.Label(body, text=text, bg=BG, fg=INK, font=(FONT, 20, "bold"), wraplength=px(560),
                      justify="center"),
         ]
         pads = [(0, 6), (0, 0)]

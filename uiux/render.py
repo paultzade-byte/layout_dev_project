@@ -20,7 +20,15 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from core.models import Finger
-from uiux.theme import FINGER_COLORS, FROZEN_BG, FROZEN_FG, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM
+from uiux.theme import NOSTALGIA as _N
+
+# Картинки (кнопки «Скрін», «На клаву», CLI) — завжди в палітрі «Ностальгії», від скіна GUI не
+# залежать: однакові картинки в чаті / README незалежно від того, хто який скін вибрав.
+PANEL, SLOT, TEXT, TEXT_DIM = _N["panel"], _N["slot"], _N["text"], _N["text_dim"]
+KEY_TEXT, FROZEN_BG, FROZEN_FG = _N["key_text"], _N["frozen_bg"], _N["frozen_fg"]
+FINGER_COLORS = {Finger.PINKY: _N["fingers"]["pinky"], Finger.RING: _N["fingers"]["ring"],
+                 Finger.MIDDLE: _N["fingers"]["middle"], Finger.INDEX: _N["fingers"]["index"],
+                 Finger.THUMB: _N["fingers"]["thumb"]}
 
 GAP = 6               # відстань між клавішами (як у GUI)
 SPLIT_GAP = 400       # зсув правої половини спліта (як у GUI)

@@ -274,7 +274,8 @@ try:
     page.goto(BASE+"#L="+bad); page.wait_for_timeout(400)
     check(page.is_visible("#msg") and "не підійшло" in page.text_content("#msg"), "bad link -> message")
     check(page.text_content("#layoutName")=="Звичайна A" and not page.is_visible("#banner"), "bad link -> default layout")
-    check(page.evaluate("document.querySelectorAll('script').length")==1, "no injected scripts")
+    # свої скрипти: js/skin-boot.js (скін до першого малювання) і js/main.js — і більше нічого
+    check(page.evaluate("[...document.scripts].map(s=>s.getAttribute('src'))")==["./js/skin-boot.js","./js/main.js"], "no injected scripts")
     # вставити код
     page.click("#settingsBtn"); page.fill("#pasteCode", BASE+"#L="+code); page.click("#applyCode"); page.wait_for_timeout(200)
     check(page.text_content("#layoutName")=="Тест свап", "pasted code applied")

@@ -63,6 +63,16 @@
   Збережений файл стає стартовим для режиму наступного запуску (settings `start_files`,
   `_session_start_layout`); «↺ За замовчуванням» — завжди вбудована `start_layout`.
   Пресети повзунків — всередині панелі «Детальніше» (видалення — підменю «Видалити пресет ▸»).
+- Скіни — `config/skins.json` (6 шт., порядок `order`; `nostalgia` = старий дизайн 1:1) -> `uiux/theme.py`: активний —
+  settings `skin` (env `UKR_SKIN` перекриває), читається ОДИН раз під час імпорту (зміна — після перезапуску);
+  старі назви констант + `KEY_STYLE` / `BUTTON_STYLE` / `ACCENT_TEXT` / `BUTTON_TEXT` / `FINGER_BARS` / `FINGER_FILLS` / `INK`…
+  Текст на ACCENT — `ACCENT_TEXT`, не `KEY_TEXT`; нові кольори — лише з теми (тест контрасту в `tests/test_skins.py`).
+  Клавіші в стилі скіна — `uiux/keycap.py` (fill / bar / led / tint / ink / relief; дошка й схема тренажера), кнопки —
+  `RoundButton(style=…)`. Картинки `uiux/render.py` — завжди палітра «Ностальгії». Нові скіни: емблема «Ї», меню «Файли»
+  (піктограма; файлові кнопки — невидимі атрибути), «Тренування» по центру (`NEW_LOOK` в app.py).
+  `uiux/settings_window.py` — вікно «Налаштування» (шестерня; оптимізатор і «Статистика текстів»): скін, «Іконки програм у
+  стилі скіна» (`skin_icons`), «Перезапустити зараз». Іконки скінів — `packaging/icons/skins/<скін>/`, `theme.skin_icon_path`;
+  наші ярлики (Linux .desktop / Windows .lnk) переписує `uiux/shortcut_icons.py`.
 - `core/export.py` — експорт розкладки в ОС: `.klc` (MSKLC), xkb, `.keylayout`
   + README; кнопка «Експорт…» (лише «Звичайна»), CLI
   `python -m core.export LAYOUT.json OUT_DIR`. Фізичні клавіші — `key` у geometry.json.

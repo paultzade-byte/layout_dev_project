@@ -18,11 +18,10 @@ import webbrowser
 
 from core import about
 from uiux import tooltip
-from uiux.theme import ACCENT, BG, FONT, PANEL, TEXT, TEXT_DIM, px
+from uiux.theme import ACCENT, BG, FONT, LINK_HOVER, PANEL, TEXT, TEXT_DIM, px
 from uiux.widgets import ScrollBody, place_over
 
 WRAP = 520          # ширина тексту, px до масштабування
-LINK_HOVER = "#a9c1fb"
 LINKS_PER_ROW = 4
 
 

@@ -26,12 +26,16 @@ geometry = json.loads((CONFIG / "geometry.json").read_text(encoding="utf-8"))
 start_layouts = sorted({g["start_layout"] for g in geometry["layouts"].values() if g.get("start_layout")})
 
 resources = ["geometry.json", "moves.yaml", "moves_standard.yaml", "statistic.json",
-             "word_stats.json", "mutator_config.json", "quotes_uk.json", *start_layouts]
+             "word_stats.json", "mutator_config.json", "quotes_uk.json", "skins.json", *start_layouts]
 datas = [(str(CONFIG / name), "config") for name in resources]
 # іконки: .ico — у сам exe (Провідник, ярлики), .png — у вікно Tk (uiux.theme.set_window_icon);
 # згенеровані scripts/make_icons.py і лежать у git
 ICONS = ROOT / "packaging" / "icons"
 datas += [(str(ICONS / "ukr-layout.png"), "icons")]
+# іконки скінів (галочка «Іконки програм у стилі скіна»): .png — вікна Tk, .ico — ярлики Windows
+# (uiux/shortcut_icons.py); усі три exe в одній теці, тож досить покласти їх раз
+datas += [(str(f), f"icons/skins/{f.parent.name}") for f in sorted((ICONS / "skins").glob("*/*"))
+          if f.suffix in (".png", ".ico")]
 
 a = Analysis(
     [str(ROOT / "ukr_layout.py")],
