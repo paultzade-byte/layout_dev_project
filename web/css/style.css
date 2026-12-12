@@ -355,3 +355,15 @@ a.chip { color: var(--accent); text-decoration: none; padding: 8px 10px; border:
 .skins .radio input { margin-top: 0; }
 .swatch { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .swatch i { display: block; width: 12px; height: 22px; }
+/* Емблема «Ї» у шапці (лише нові скіни, css/skins.css вмикає): ковпачок — кольори клавіші скіна,
+   стовпчик — текст, дві крапки — акцент (дві половини спліта). На телефоні замість слова «Тренажер». */
+.emblem { display: none; flex: none; width: 26px; height: 26px; }
+.emblem .cap { fill: var(--key-face, var(--key)); stroke: var(--key-line, var(--line)); stroke-width: 1.4; }
+.emblem .stem { fill: var(--fg); }
+.emblem .dot { fill: var(--accent); }
+:root[data-skin] .bar h1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+@media (max-width: 420px) {
+  :root[data-skin] .bar h1 .title {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+}
