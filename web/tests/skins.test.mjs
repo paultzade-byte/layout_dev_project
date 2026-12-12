@@ -96,6 +96,10 @@ test("every skin's text/background contrast ≥ 4.5:1", () => {
     if (sk.key_style === "tint") pairs.push(...fingers.map((f) => ["--key-fg", `--f-${f}`]));
     if (sk.key_style === "ink") pairs.push(...fingers.map((f) => ["--key-fg", `--ff-${f}`]));
     if (sk.button_style === "tint") pairs.push(...Object.keys(sk.groups).map((g) => ["--btn-fg", `--g-${g}`]));
+    for (const bg of ["--bg", "--card"]) {      // лінія «середнє» на графіку — графіка, ≥ 3:1
+      const r = contrast(v["--ok"], v[bg]);
+      assert.ok(r >= 3, `${id}: --ok ${v["--ok"]} on ${bg} = ${r.toFixed(2)}`);
+    }
     for (const [fg, bg] of pairs) {
       const r = contrast(v[fg], v[bg]);
       assert.ok(r >= 4.5, `${id}: ${fg} ${v[fg]} on ${bg} ${v[bg]} = ${r.toFixed(2)}`);

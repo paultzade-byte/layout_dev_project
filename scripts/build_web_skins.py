@@ -85,7 +85,8 @@ def variables(sk: dict) -> list[tuple[str, str]]:
         ("--bg", sk["bg"]), ("--fg", sk["text"]), ("--muted", sk["text_dim"]),
         ("--card", sk["panel"]), ("--line", sk["line"]),
         ("--accent", accent), ("--accent-fg", sk["accent_text"]), ("--link", readable(accent, sk["panel"])),
-        ("--ok", bars["index"]), ("--bad", bad), ("--bad-bg", bad_bg),
+        # --ok — лінія графіка (не текст): WCAG 1.4.11, ≥ 3:1 і до панелі, і до сторінки
+        ("--ok", readable(readable(bars["index"], sk["panel"], 3.0), sk["bg"], 3.0)), ("--bad", bad), ("--bad-bg", bad_bg),
         ("--focus", accent), ("--focus-fg", sk["accent_text"]),
         ("--key", sk["slot"]),
         ("--key-face", sk["key_face"]), ("--key-fg", sk["key_text"]), ("--key-line", sk["key_line"]),
