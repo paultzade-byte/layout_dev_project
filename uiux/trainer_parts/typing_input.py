@@ -151,7 +151,12 @@ class InputMixin:
     def _on_key_release(self, event):
         if not self._holding_layers():
             return None
-        if self.layer_hold.is_hold(event.keysym):
+        # клавіша шару могла прийти з іншою назвою при відпусканні (Corne: Alt+Shift — Alt_L
+        # натиснули, Meta_L відпустили) — шукаємо за кодом клавіші, інакше шар «залипає»
+        keysym = self._hold_codes.get(event.keycode, event.keysym)
+        if self.layer_hold.is_hold(keysym):
+            self._hold_codes.pop(event.keycode, None)
+            event.keysym = keysym
             # X11 без «detectable autorepeat» шле відпускання + натискання на кожен автоповтор:
             # справжнє відпускання — якщо слідом не прийшло натискання тієї ж клавіші
             old = self._hold_release_pending.pop(event.keysym, None)
@@ -211,6 +216,8 @@ class InputMixin:
                 self.win.after_cancel(self._hold_release_pending.pop(event.keysym))
                 return "break"
             self._flush_hold_releases()      # клавішу шару вже відпустили — спершу її тап
+            if self.layer_hold.is_hold(event.keysym):
+                self._hold_codes[event.keycode] = event.keysym
             self._emit(self.layer_hold.press(event.keysym, event.keycode, _Press(event)))
             return "break"
         return self._type_char(self._char_for(event))
