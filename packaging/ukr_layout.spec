@@ -35,7 +35,7 @@ datas += [(str(ICONS / "ukr-layout.png"), "icons")]
 # іконки скінів (галочка «Іконки програм у стилі скіна»): .png — вікна Tk, .ico — ярлики Windows
 # (uiux/shortcut_icons.py); усі три exe в одній теці, тож досить покласти їх раз
 datas += [(str(f), f"icons/skins/{f.parent.name}") for f in sorted((ICONS / "skins").glob("*/*"))
-          if f.suffix in (".png", ".ico")]
+          if f.suffix in (".png", ".ico") and f.stem != "ukr-student"]   # «Учень» — не в exe, лише ярлик Linux
 
 a = Analysis(
     [str(ROOT / "ukr_layout.py")],
