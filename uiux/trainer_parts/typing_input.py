@@ -24,6 +24,9 @@ class _Press:
         self.keycode, self.char, self.state, self.keysym = event.keycode, event.char, event.state, event.keysym
 
 
+SAME_REPORT = 0.05   # с: клавіша шару і її Shift приходять разом (Corne шле їх одним HID-звітом)
+
+
 class InputMixin:
     """Клавіші: переклад фізичної клавіші в літеру дошки, перевірка, Esc — рядок спочатку."""
 
@@ -165,6 +168,7 @@ class InputMixin:
             self._hold_release_pending[event.keysym] = self.win.after(
                 25, lambda k=event.keysym: self._finish_hold_release(k))
             return "break"
+        self._shifts.pop(event.keycode, None)
         self._emit(self.layer_hold.release(event.keysym, event.keycode))
         return "break"
 
@@ -198,15 +202,37 @@ class InputMixin:
                 mask |= trainer.ALTGR_MASK.get(self.translator.windowing, 0)
         return mask
 
+    def _note_shift(self, event):
+        """Shift, що прийшов разом із клавішею шару hold_shift (Corne 37: Alt+RShift одним звітом,
+        у будь-якому порядку), — її; інший натиснутий Shift — людини (велика літера шару)."""
+        now = time.monotonic()
+        is_shift = event.keysym.startswith("Shift")
+        if is_shift and event.keycode not in self._shifts:
+            self._shifts[event.keycode] = [now, False]
+        holder = self.layer_hold.holds.get(event.keysym)
+        if holder in self.shift_layers or (is_shift and self._hold_shift_at is not None
+                                           and now - self._hold_shift_at < SAME_REPORT):
+            if holder in self.shift_layers:
+                self._hold_shift_at = now
+            for code, shift in self._shifts.items():
+                if now - shift[0] < SAME_REPORT:
+                    shift[1] = True
+
+    def _user_shift(self) -> bool:
+        return any(not from_holder for _, from_holder in self._shifts.values())
+
     def _char_for(self, event, layer: int = 0):
         caps = self.caps.get() and self.mode in TEXT_MODES
         shift_held = layer in self.shift_layers     # Shift від клавіші шару, не від людини
         if self.translate and self.corne:
-            char = event.char.lower() if shift_held else event.char
+            if shift_held:
+                char = event.char.upper() if self._user_shift() else event.char.lower()
+            else:
+                char = event.char
             return trainer.fit(self.corne_tr.translate(char, layer), caps)
         if self.translate:
             state = event.state & ~self._modifier_mask() if self.layer_hold.holds else event.state
-            if shift_held:
+            if shift_held and not self._user_shift():
                 state &= ~trainer.SHIFT_MASK
             return trainer.fit(self.translator.translate(event.keycode, event.char, state, layer), caps)
         return trainer.fit(trainer.as_is(event.char), caps)
@@ -222,6 +248,7 @@ class InputMixin:
             self._flush_hold_releases()      # клавішу шару вже відпустили — спершу її тап
             if self.layer_hold.is_hold(event.keysym):
                 self._hold_codes[event.keycode] = event.keysym
+            self._note_shift(event)
             self._emit(self.layer_hold.press(event.keysym, event.keycode, _Press(event)))
             return "break"
         return self._type_char(self._char_for(event))

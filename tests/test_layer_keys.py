@@ -271,3 +271,57 @@ def test_gui_drag_layer_key_save_and_reopen(tmp_path, monkeypatch):
             tw.close()
     finally:
         root.destroy()
+
+
+def test_gui_corne_hold_shift_key_and_user_shift(tmp_path, monkeypatch):
+    """Corne 37 шле Alt+RShift одним звітом (у будь-якому порядку; Alt з Shift X11 зве Meta_L):
+    її Shift — не регістр; Shift людини разом з нею — велика літера шару."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from types import SimpleNamespace as E
+    from uiux import app as A
+    from uiux.trainer_parts import typing_input
+    clock = [100.0]
+    monkeypatch.setattr(typing_input.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(typing_input.trainer, "fit", lambda ch, caps: ch)   # регістр як є («Великі»)
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves(CORNE), geometry_name=CORNE,
+                                on_layout_changed=A.make_score_display(A.STATISTIC, A.MOVES_CONFIG))
+        root.update()
+        assert ui.set_hand("left")                              # друкує права, шар тримає 37
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        try:
+            by_id = {p["id"]: p for p in tw.geometry["positions"]}
+            pid, layer_ch = next((by_id[k]["base"], c) for k, c in tw.chars.items()
+                                 if by_id.get(k, {}).get("layer") == 1 and c.isalpha())
+            base_ch = tw.chars[pid]
+            installed = {p: c for p, c in tw.chars.items() if not by_id.get(p, {}).get("layer")}
+            tw.corne, tw.translate = True, True
+            tw.corne_tr = CharTranslator(installed, tw.chars, tw.geometry)
+            assert tw.shift_layers == {1}
+            typed = []
+            monkeypatch.setattr(tw, "_type_char", lambda ch: typed.append(ch) or "break")
+
+            def play(steps):
+                typed.clear()
+                for dt, kind, keysym, code, ch in steps:
+                    clock[0] += dt
+                    (tw._on_key if kind == "D" else tw._on_key_release)(E(keysym=keysym, keycode=code, char=ch, state=0))
+                root.after(60)
+                root.update()
+                return [c for c in typed if c]
+
+            up, low = base_ch.upper(), base_ch
+            hold = [(0, "D", "Shift_R", 62, ""), (0.001, "D", "Meta_L", 64, "")]
+            free = [(0.3, "U", "Meta_L", 64, ""), (0, "U", "Shift_R", 62, "")]
+            assert play(hold + [(0.1, "D", "x", 33, up), (0.03, "U", "x", 33, "")] + free) == [layer_ch]
+            assert play([(0, "D", low, 33, low), (0.03, "U", "x", 33, "")]) == [base_ch]
+            mine = [(0, "D", "Shift_L", 50, ""), (0.15, "D", "Alt_L", 64, ""), (0, "D", "Shift_R", 62, "")]
+            assert play(mine + [(0.03, "D", "x", 33, up), (0.03, "U", "x", 33, "")] + free
+                        + [(0.05, "U", "Shift_L", 50, "")]) == [layer_ch.upper()]
+        finally:
+            tw.close()
+    finally:
+        root.destroy()

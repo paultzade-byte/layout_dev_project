@@ -124,6 +124,8 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         # однією рукою: клавіша шару (пробіл, ⌫, Caps…) — утримання; core/trainer/layer_hold.py
         self.layer_hold = layer_hold.LayerHold(layer_hold.hold_keysyms(geometry))
         self.shift_layers = layer_hold.shift_layers(geometry)   # шар, чия клавіша шле й Shift
+        self._hold_shift_at = None         # коли натиснули клавішу шару hold_shift
+        self._shifts = {}                  # keycode Shift -> [час натискання, чи це Shift клавіші шару]
         self._hold_codes = {}              # keycode -> keysym натиснутої клавіші шару
         self._hold_release_pending = {}    # keysym -> after id: відпускання, що може бути автоповтором
         self.char_layer = layer_hold.char_layers(self.chars, geometry)   # літера -> шар (підсвітка)
