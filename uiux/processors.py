@@ -86,9 +86,12 @@ class OptimizationProcessor:
     # «Зберегти» / «Зберегти як…»: розкладка у форматі, який читають і
     # scripts/ (multistart --from, layout_report, uiux.render)
     @staticmethod
-    def layout_save(layout: Layout, path, altgr: dict | None = None) -> Path:
+    def layout_save(layout: Layout, path, altgr: dict | None = None,
+                    layer_keys: dict | None = None) -> Path:
         """altgr — {літера: AltGr-символ} (звичайна клавіатура, мітку можна перетягувати):
-        пишеться полем "altgr" у записі клавіші з цією літерою. Старі версії поле ігнорують."""
+        пишеться полем "altgr" у записі клавіші з цією літерою. layer_keys — {шар: id службової
+        клавіші} (однією рукою): поле "layer_key" у її записі. Старі версії поля ігнорують."""
+        holders = {pid: layer for layer, pid in (layer_keys or {}).items()}
         data = []
         for key in layout.keys:
             # заповнювач порожнього місця на шарі (core/personal.py) — у файл не пишеться
@@ -98,6 +101,8 @@ class OptimizationProcessor:
                 entry["layer"] = key.layer
             if altgr and altgr.get(key.char):
                 entry["altgr"] = altgr[key.char]
+            if key.position_id in holders:
+                entry["layer_key"] = holders[key.position_id]
             data.append(entry)
         path = Path(path)
         with open(path, "w", encoding="utf-8") as f:

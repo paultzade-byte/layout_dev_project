@@ -106,6 +106,7 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
     # другий символ на клавіші: AltGr+літера (звичайна) і прив'язаний до позиції (Corne: ґ на CYR_S)
     from core.layout_codec import altgr_map
     altgr = altgr_map({k.position_id: k.char for k in keys}, geometry)
+    holds = {pid: layer for layer, pid in (geometry.get("layer_keys") or {}).items()}   # однією рукою
     out = []
     for pos, x, y, width in key_cells(geometry, geometry_name):
         key = by_position.get(pos["id"])
@@ -125,6 +126,7 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
             "altgr": "" if is_mod else altgr.get(char, ""),
             "color": color, "ink": ink, "note": note,
             "homing": bool(pos.get("homing")),
+            "layer_key": f"шар {holds[pos['id']] + 1}" if pos["id"] in holds else "",
         })
     return out
 
@@ -181,6 +183,8 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
             else:  # «⇧ Shift», «Enter ⏎»: стрілки є лише в символьному шрифті
                 font = small_font if label.isascii() else small_symbol_font
             draw.text(center, label, font=font, fill=FROZEN_FG, anchor="mm")
+            if c["layer_key"]:  # однією рукою: ця клавіша тримає шар — дрібно в лівому верхньому куті
+                draw.text((x0 + 5 * s, y0 + 3 * s), c["layer_key"], font=altgr_font, fill=FROZEN_FG, anchor="la")
         else:
             draw.rounded_rectangle(box, radius=3 * s, fill=c["color"])
             draw.text(center, c["label"], font=key_font, fill=c["ink"], anchor="mm")
@@ -228,6 +232,9 @@ def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtit
                          f'fill="{FROZEN_BG}" stroke="{FROZEN_FG}"/>')
             size = 20 if len(c["label"]) == 1 else 12
             fill = FROZEN_FG
+            if c["layer_key"]:
+                parts.append(f'<text x="{x + 5}" y="{y + 12}" font-family="{SVG_FONT}" font-weight="bold" '
+                             f'font-size="10" fill="{FROZEN_FG}">{escape(c["layer_key"])}</text>')
         else:
             parts.append(f'<rect x="{x}" y="{y}" width="{c["w"]}" height="{c["h"]}" rx="3" fill="{c["color"]}"/>')
             size, fill = 22, c["ink"]

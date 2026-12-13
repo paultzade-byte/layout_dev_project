@@ -77,6 +77,7 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self.root = root
         self.root.title(f"Оптимізатор розкладки {VERSION}")
         self._altgr_drag = None      # перетягування AltGr-символу (_key_press)
+        self._layer_drag = None      # перетягування мітки «шар N» (однією рукою, _key_press)
         set_window_icon(self.root, "ukr-layout")
         self.width = 900
         self.heigh = 470

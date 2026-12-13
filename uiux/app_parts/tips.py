@@ -165,11 +165,33 @@ class TipsMixin:
         if self._altgr_draggable(widget) and self._altgr_under_pointer(widget):
             return self._altgr_tip(widget)      # курсор на AltGr-символі в куті
         key = widget.key
+        holds = getattr(widget, "layer_holds", {})
         label = widget.labels.get(key.char)
-        if label is not None:
-            return f"{label or 'Пробіл'} — службова клавіша, стоїть на своєму місці."
+        if label is not None or key.position_id in getattr(widget, "mod_ids", ()):
+            position = self.positions_by_id.get(key.position_id, {})
+            name = self._mod_title(position).strip("«»") if position else (label or "Пробіл")
+            name = name[:1].upper() + name[1:]
+            if key.position_id in holds:
+                layer = holds[key.position_id]
+                text = (f"{name} — тримає шар {layer + 1}: утримуй її й тисни клавішу — буде літера "
+                        f"з шару {layer + 1}.")
+                if key.finger != Finger.THUMB:
+                    text += " Цей палець тримає шар, тож його клавіш на шарі нема."
+                if position.get("types_space"):
+                    text += " Тап (натиснути й відпустити без іншої клавіші) — пробіл, як і раніше."
+                if not position.get("keysym"):
+                    text += (" Тренажер цю клавішу не бачить (її утримання — шар прошивки), тож літери "
+                             "цього шару в ньому не надрукувати.")
+                return text + ("\nТягни її на іншу службову клавішу (пробіл, великий палець, Caps, Tab, "
+                               "Shift…) — шар триматиме вона; літери з клавіш зайнятого пальця переїдуть.")
+            if self.hand_off and getattr(widget, "can_hold", False) and holds:
+                return (f"{name} — службова клавіша. Сюди можна перетягнути клавішу шару "
+                        "(мітку «шар N»), і шар триматиме ця.")
+            return f"{name} — службова клавіша, стоїть на своєму місці."
+        holder = {layer: pid for pid, layer in holds.items()}.get(key.layer)
         layer_note = (f"\nШар {key.layer + 1}: та сама клавіша, що й ліворуч, з утриманою клавішею "
-                      "шару (великий палець)." if key.layer else "")
+                      f"шару ({self._mod_title(self.positions_by_id[holder]) if holder in self.positions_by_id else 'великий палець'})."
+                      if key.layer else "")
         if personal.is_filler(key.char):
             return "Вільне місце на шарі: сюди можна перетягнути літеру." + layer_note
         if not key.char.strip():
