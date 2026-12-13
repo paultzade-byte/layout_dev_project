@@ -206,11 +206,17 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
     клавіші цього шару — їх у шарі немає."""
     blocked = set(hand.blocked_positions.get(geometry_name, ()))
     active = _active_hand(hand)
+    # one_hand_rows (Dactyl): ряди для літер однією рукою — лише літерний блок, як на Corne; ряд цифр і
+    # нижній ряд (на двох руках порожні, не оцінюються) зникають, інакше літери лягають туди, а шар —
+    # майже порожня половина на 28 клавіш
+    rows = geometry.get("one_hand_rows")
     positions = []
     for source in geometry["positions"]:
         position = dict(source)
         hand_name = _hand_of(position)
         if position["id"] in blocked:
+            continue
+        if rows is not None and is_letter_slot(position) and position["row"] not in rows:
             continue
         if hand_name == hand.disabled:
             if not (position.get("shared") and _finger_of(position) == "thumb"):

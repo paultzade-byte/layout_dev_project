@@ -199,6 +199,17 @@ def test_dactyl_layer_keys_are_thumbs_space_for_right():
     assert by_id[64]["types_space"] and by_id[64]["keysym"] == "space"
 
 
+def test_dactyl_one_hand_letters_only_in_letter_block_like_corne():
+    # ряд цифр (-1) і нижній ряд (3) на двох руках порожні — однією рукою їх нема, літери — у 3x6
+    for off in ("left", "right"):
+        d, layout, _ = setup("dactyl", off)
+        letters = [p for p in d["positions"] if personal.is_letter_slot(p)]
+        assert {p["row"] for p in letters} == {0, 1, 2}
+        assert d["layers"] == 2 and len(letters) == 36             # 18 на шар, як і Corne
+        chars = [k.char for k in layout.keys if len(k.char) == 1 and not personal.is_filler(k.char)]
+        assert sorted(chars) == sorted(personal.movable_chars(start_layout("dactyl")))
+
+
 def test_layer_panels_separate_layers_with_captions():
     from uiux import render
     assert render.layer_panels(geometry_config("dactyl"), "dactyl") == []       # обидві руки — без підкладок
