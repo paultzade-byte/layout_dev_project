@@ -157,8 +157,8 @@ class ModesMixin:
         self._rebuild_mode(self.geometry_name, source, cached[1] if cached else None,
                            cached[2] if cached else None)
         what = {None: "обидві руки", "left": "лише права рука", "right": "лише ліва рука"}[hand_off]
-        self.toasts.show(f"Руки: {what}." + (" Літери, що не влізли, — на шарі праворуч "
-                                             "(та сама клавіша з утриманою клавішею шару)." if hand_off else ""))
+        self.toasts.show(f"Руки: {what}." + (" Літери, що не влізли, — на шарі " + ("ліворуч" if hand_off == "left" else "праворуч")
+                                             + " (та сама клавіша з утриманою клавішею шару)." if hand_off else ""))
         return True
 
     def set_geometry(self, name: str, layout: Layout | None = None) -> bool:

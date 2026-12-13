@@ -189,7 +189,7 @@ class TipsMixin:
                         "(мітку «шар N»), і шар триматиме ця.")
             return f"{name} — службова клавіша, стоїть на своєму місці."
         holder = {layer: pid for pid, layer in holds.items()}.get(key.layer)
-        layer_note = (f"\nШар {key.layer + 1}: та сама клавіша, що й ліворуч, з утриманою клавішею "
+        layer_note = (f"\nШар {key.layer + 1}: та сама клавіша, що й на основному шарі, з утриманою клавішею "
                       f"шару ({self._mod_title(self.positions_by_id[holder]) if holder in self.positions_by_id else 'великий палець'})."
                       if key.layer else "")
         if personal.is_filler(key.char):

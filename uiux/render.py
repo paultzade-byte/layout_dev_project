@@ -56,6 +56,30 @@ SVG_FONT = "Ubuntu, 'DejaVu Sans', 'Segoe UI', Arial, sans-serif"
 LAYER_GAP = 60   # px між шарами на дошці / картинці (однією рукою)
 
 
+def layer_side(geometry: dict) -> int:
+    """Куди від основного шару малювати шари однієї руки: +1 праворуч (ліва рука), -1 ліворуч (права)."""
+    hands = {p.get("hand") for p in geometry["positions"] if not p.get("layer") and p.get("role") != "mod"}
+    return -1 if hands == {"R"} else 1
+
+
+def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[str, int, int]]:
+    """[(підпис, x центру, y верху шару)] — «шар N · утримуй <клавішу>» над кожним шаром однієї руки."""
+    by_id = {p["id"]: p for p in geometry["positions"]}
+    held = {int(layer): by_id.get(pid, {}) for layer, pid in (geometry.get("layer_keys") or {}).items()}
+    groups: dict[int, list] = {}
+    for pos, x, y, width in key_cells(geometry, geometry_name, scale):
+        if pos.get("layer"):
+            groups.setdefault(pos["layer"], []).append((x, y, width))
+    out = []
+    for layer, cells in sorted(groups.items()):
+        holder = held.get(layer, {})
+        name = "пробіл" if holder.get("types_space") else MOD_LABELS.get(geometry_name, {}).get(
+            holder.get("default", ""), holder.get("default", "")) or "великий палець"
+        x0, x1 = min(x for x, _, _ in cells), max(x + w for x, _, w in cells)
+        out.append((f"шар {layer + 1} · утримуй {name}", (x0 + x1) // 2, min(y for _, y, _ in cells)))
+    return out
+
+
 def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[dict, int, int, int]]:
     """[(position, x, y, width)] — верхній лівий кут і ширина клавіші в px,
     від (0, 0) дошки. Та сама сітка, що й у GUI (LayoutBuilderApp.build_grid).
@@ -82,11 +106,12 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tu
         if pos.get("hand") == "R":
             x += split_gap
         raw.append((pos, x, pos["row"] * pitch_y + pos.get("offset_y", 0), width))
-    # шари (персональний профіль, core/personal.py): копія половини праворуч від основної, з
-    # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша)
+    # шари (персональний профіль, core/personal.py): копія половини збоку від основної, з
+    # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша). Основний шар
+    # лишається на боці своєї руки: права — шари ліворуч, ліва — праворуч
     base = [(x, width) for pos, x, _, width in raw if not pos.get("layer")]
     if len(base) < len(raw):
-        span = max(x + wd for x, wd in base) - min(x for x, _ in base) + LAYER_GAP
+        span = (max(x + wd for x, wd in base) - min(x for x, _ in base) + LAYER_GAP) * layer_side(geometry)
         raw = [(pos, x + pos.get("layer", 0) * span, y, width) for pos, x, y, width in raw]
     min_x = min(x for _, x, _, _ in raw)
     min_y = min(y for _, _, y, _ in raw)
