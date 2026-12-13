@@ -208,6 +208,8 @@ systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 .venv/bin/python -m PyI
 systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 \
   xvfb-run -a env OPENBLAS_NUM_THREADS=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 ```
+Навіть без xvfb-run вікна тестів на Linux — на власному невидимому Xvfb (`tests/conftest.py`
+`_hidden_display`, 2026-12-13: тести не блимають на екрані автора); `UKR_TEST_DISPLAY=real` — на екрані.
 
 Покриття (dev, `coverage` лише в .venv, не в requirements.txt; налаштування — `.coveragerc`; ~10 хв):
 ```bash
