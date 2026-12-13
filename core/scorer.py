@@ -347,6 +347,7 @@ class MovementScoringEngine:
         self._unigram_weight: Optional[np.ndarray] = None
         self._word_total = 0.0
         self._hand_run_const = 0.0
+        self._edge_weight: Optional[np.ndarray] = None
         self._statistics_prepared = False
 
         # Delta-стан (load / try_layout / accept): внесок кожної n-грами для
@@ -398,6 +399,7 @@ class MovementScoringEngine:
         self._load_cap = np.tile(self._load_cap_by_value, 2) * self._unigram_weight.sum()
 
         self._prepare_word_ngrams(statistics.get("words", {}))
+        self._edge_weight = self._word_edges(statistics.get("words", {}))
 
         self._loaded_position = None
         self._statistics_prepared = True
@@ -598,6 +600,7 @@ class MovementScoringEngine:
         metrics = ScoreMetrics()
         metrics.base_effort, metrics.finger_load_penalty, metrics.closeness_penalty = self._unigram_terms()
         metrics.hand_run_penalty = self._hand_run_constant()
+        metrics.layer_penalty = self._layer_edge()
         for fam in self._families.values():
             code = fam.code(fam.keys)
             for field, table in fam.tables.items():
@@ -636,6 +639,8 @@ class MovementScoringEngine:
             np.add.at(out, idx, share[slot] * weight)
             if self._closeness_cost is not None:
                 np.add.at(out, idx, self._closeness_weight * self._closeness_cost[idx, pos] * weight)
+        if self._edge_weight is not None:   # межі слів з літерою шару — цілком цій літері
+            out += self._edge_cost()
         for fam in self._families.values():
             contrib = fam.total[fam.code(fam.keys)] * fam.weight
             per_letter = contrib / np.maximum(np.bitwise_count(fam.masks), 1)
@@ -682,7 +687,7 @@ class MovementScoringEngine:
         self._loaded_hand = self.hand.copy()
         self._ngram_total = sum(float(c.sum()) for c in self._cost.values())
         self._pending = None
-        return sum(self._unigram_terms()) + self._hand_run_constant() + self._ngram_total
+        return sum(self._unigram_terms()) + self._layer_edge() + self._hand_run_constant() + self._ngram_total
 
     def try_layout(self, layout_keys: List[Key]) -> float:
         """total_penalty кандидата, рахуючи заново лише n-грами з літерами,
@@ -720,7 +725,7 @@ class MovementScoringEngine:
             ngram_total += float(new.sum()) - float(self._cost[name][sub].sum())
             changes.append((name, sub, new))
         self._pending = (self.position.copy(), self.hand.copy(), changes, ngram_total)
-        return sum(self._unigram_terms()) + self._hand_run_constant() + ngram_total
+        return sum(self._unigram_terms()) + self._layer_edge() + self._hand_run_constant() + ngram_total
 
     def _try_kernels(self, moved_chars: np.ndarray, moved_hand_chars: np.ndarray) -> float:
         """try_layout через скомпільовані ядра (core/kernels.py)."""
@@ -744,7 +749,7 @@ class MovementScoringEngine:
             # застосовує саме останній
             changes.append((name, fam.sub_buf[:m], fam.new_buf[:m]))
         self._pending = (self.position.copy(), self.hand.copy(), changes, ngram_total)
-        return sum(self._unigram_terms()) + self._hand_run_constant() + ngram_total
+        return sum(self._unigram_terms()) + self._layer_edge() + self._hand_run_constant() + ngram_total
 
     def accept(self) -> None:
         """Робить останній try_layout базою для наступних."""
@@ -786,6 +791,44 @@ class MovementScoringEngine:
             cost[i, (pos.finger == pos.finger[ref]) & (pos.hand == pos.hand[ref])] = same_finger
             cost[i, ref] = 0.0
         return weight, cost
+
+    def _word_edges(self, words: Dict[str, float]) -> Optional[np.ndarray]:
+        """Шари: [літера] -> частота, з якою вона стоїть на межі слова (першою + останньою;
+        однолітерне слово — обидва рази), у масштабі уніграм. Пробіл — на базовому шарі,
+        тож літера шару на межі = перемикання шару (_layer_edge). Без шарів — None."""
+        if not self._layered or self._unigram_weight is None or not len(self._unigram_weight):
+            return None
+        edges = np.zeros(len(self.chars), dtype=np.float64)
+        letters = 0.0
+        for word, freq in words.items():
+            if not word or not UNSCORED_CHARS.isdisjoint(word):
+                continue
+            first, last = self.char_to_idx.get(word[0]), self.char_to_idx.get(word[-1])
+            if first is None or last is None:
+                continue
+            edges[first] += freq
+            edges[last] += freq
+            letters += len(word) * freq
+        if not letters:
+            return None
+        return edges * (self._unigram_weight.sum() / letters)
+
+    def _layer_edge(self) -> float:
+        """Межі слів з літерою шару: switch за кожну (+ space_hold, якщо цей шар тримає
+        сам пробіл, moves layers.space_hold_layer). Частина layer_penalty."""
+        if self._edge_weight is None:
+            return 0.0
+        return float(self._edge_cost().sum())
+
+    def _edge_cost(self) -> np.ndarray:
+        """[літера] -> її внесок у _layer_edge."""
+        cfg = self.moves["layers"]
+        layer = self._pos.layer[self.position]
+        cost = np.where(layer > 0, cfg["switch"], 0.0)
+        space_layer = int(cfg.get("space_hold_layer", 0) or 0)
+        if space_layer:
+            cost = cost + np.where(layer == space_layer, cfg.get("space_hold", 0.0), 0.0)
+        return cost * self._edge_weight
 
     def _unigram_terms(self) -> Tuple[float, float, float]:
         """(base_effort, finger_load_penalty, closeness_penalty) — по ~36

@@ -196,16 +196,28 @@ def is_letter_slot(position: Dict[str, Any]) -> bool:
 
 
 def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: str,
-                    n_chars: int) -> Dict[str, Any]:
+                    n_chars: int, layer_keys: Optional[Dict[int, int]] = None) -> Dict[str, Any]:
     """Геометрія під руку: див. докстрінг модуля. n_chars — скільки літер (рухомих
-    символів) треба розмістити; від нього залежить кількість шарів."""
+    символів) треба розмістити; від нього залежить кількість шарів.
+
+    layer_keys — {шар: id службової клавіші, що його тримає} (перетягнута мітка «шар» на
+    дошці / поле "layer_key" у файлі); чого нема або не підходить — типові
+    (``layer_key_defaults`` геометрії). Палець, що тримає шар (не великий), не натискає
+    клавіші цього шару — їх у шарі немає."""
     blocked = set(hand.blocked_positions.get(geometry_name, ()))
+    active = _active_hand(hand)
     positions = []
     for source in geometry["positions"]:
         position = dict(source)
         hand_name = _hand_of(position)
-        if hand_name == hand.disabled or position["id"] in blocked:
+        if position["id"] in blocked:
             continue
+        if hand_name == hand.disabled:
+            if not (position.get("shared") and _finger_of(position) == "thumb"):
+                continue
+            # пробіл звичайної клавіатури — під обома великими: лишається руці, що друкує
+            position["hand"] = _HAND_PREFIX[active]
+            position["finger"] = f"{_HAND_PREFIX[active]}_thumb"
         finger = _finger_of(position)
         if finger != "thumb":
             spec = hand.finger(hand_name, finger)
@@ -223,14 +235,27 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
     slots = [p for p in positions if is_letter_slot(p)]
     if not slots:
         raise ValueError("профіль не лишає жодної клавіші для літер")
-    layers = max(1, math.ceil(n_chars / len(slots)))
-    if layers > hand.max_layers:
-        raise ValueError(f"{n_chars} літер на {len(slots)} клавішах потребують {layers} шарів, "
-                         f"а профіль дозволяє {hand.max_layers} (hand.max_layers)")
-    for layer in range(1, layers):
+    holders = _layer_holders(geometry, positions, layer_keys or {}, active)
+    chosen: Dict[int, Dict[str, Any]] = {}
+    capacity, layers = len(slots), 1
+    while capacity < n_chars:
+        if layers >= hand.max_layers:
+            raise ValueError(f"{n_chars} літер на {len(slots)} клавішах потребують більше шарів, "
+                             f"ніж дозволяє профіль ({hand.max_layers}, hand.max_layers)")
+        holder = holders(layers, chosen)
+        if holder is None:
+            raise ValueError(f"немає службової клавіші, щоб тримати шар {layers}")
+        chosen[layers] = holder
+        capacity += sum(1 for s in slots if not _busy(s, holder))
+        layers += 1
+    for layer, holder in chosen.items():
+        holder["layer_key"] = layer
         for slot in slots:
-            virtual = dict(slot, id=layer * LAYER_ID_STEP + slot["id"], layer=layer, default="")
-            # фізичної клавіші (export / перекладач тренажера) і риски F/J у копії шару нема
+            if _busy(slot, holder):
+                continue                          # цей палець тримає шар — його клавіш на шарі нема
+            virtual = dict(slot, id=layer * LAYER_ID_STEP + slot["id"], layer=layer, default="",
+                           base=slot["id"])
+            # фізичної клавіші (export) і риски F/J у копії шару нема; base — id фізичної клавіші
             virtual.pop("key", None)
             virtual.pop("homing", None)
             positions.append(virtual)
@@ -241,7 +266,78 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
         derived["altgr_positions"] = {k: v for k, v in derived["altgr_positions"].items() if int(k) in kept_ids}
     derived["positions"] = positions
     derived["layers"] = layers
+    derived["layer_keys"] = {layer: holder["id"] for layer, holder in chosen.items()}
     return derived
+
+
+def _active_hand(hand: HandProfile) -> str:
+    """Рука, що друкує: "left" / "right", обидві — "both"."""
+    if hand.disabled is None:
+        return "both"
+    return "right" if hand.disabled == "left" else "left"
+
+
+def _busy(slot: Dict[str, Any], holder: Dict[str, Any]) -> bool:
+    """Палець тримає клавішу шару (не великий: Caps, Tab, Shift…) — тією ж клавішею шару
+    він не натисне свою клавішу."""
+    return (_finger_of(holder) != "thumb" and slot["hand"] == holder["hand"]
+            and slot["finger"] == holder["finger"])
+
+
+def can_hold_layer(position: Dict[str, Any]) -> bool:
+    """Чи може клавіша тримати шар: службова (role mod) фізична клавіша, не копія шару."""
+    return position.get("role") == "mod" and not position.get("layer")
+
+
+def _layer_holders(geometry, positions, wanted: Dict[int, int], active: str):
+    """-> функція (шар, вже вибрані) -> позиція-утримувач: бажана (layer_keys), якщо вона є
+    й вільна; інакше перша вільна з layer_key_defaults[активна рука]; інакше — великі пальці,
+    потім решта службових."""
+    by_id = {p["id"]: p for p in positions if can_hold_layer(p)}
+    defaults = (geometry.get("layer_key_defaults") or {}).get(active, [])
+    fallback = sorted(by_id.values(), key=lambda p: (_finger_of(p) != "thumb", p["id"]))
+
+    def pick(layer: int, chosen: Dict[int, Dict[str, Any]]):
+        taken = {h["id"] for h in chosen.values()}
+        # бажані інших шарів не займаємо типовими
+        reserved = {int(v) for k, v in wanted.items() if int(k) != layer}
+        want = wanted.get(layer, wanted.get(str(layer)))
+        if want is not None and int(want) in by_id and int(want) not in taken:
+            return by_id[int(want)]
+        for p in [by_id.get(i) for i in defaults] + fallback:
+            if p is not None and p["id"] not in taken and p["id"] not in reserved:
+                return p
+        return None
+    return pick
+
+
+def layer_keys_from_data(data: Any) -> Dict[int, int]:
+    """{шар: id} з файлу розкладки (поле "layer_key" запису службової клавіші); біте — пропускається."""
+    out: Dict[int, int] = {}
+    if not isinstance(data, list):
+        return out
+    for entry in data:
+        if not isinstance(entry, dict):
+            continue
+        layer, pid = entry.get("layer_key"), entry.get("position_id")
+        if (isinstance(layer, int) and not isinstance(layer, bool) and layer > 0
+                and isinstance(pid, int) and not isinstance(pid, bool)):
+            out[layer] = pid
+    return out
+
+
+def layer_moves(moves: Dict[str, Any], geometry: Dict[str, Any]) -> Dict[str, Any]:
+    """moves під клавіші шару геометрії: ``layers.space_hold_layer`` — шар, який тримає пробіл
+    (Half-QWERTY: тап — пробіл, утримання — шар), 0 — жоден. Скорер тоді додає space_hold
+    за кожну межу слова з літерою цього шару."""
+    if "layers" not in moves or not geometry.get("layer_keys"):
+        return moves
+    out = copy.deepcopy(moves)
+    by_id = {p["id"]: p for p in geometry["positions"]}
+    space = [layer for layer, pid in (geometry.get("layer_keys") or {}).items()
+             if by_id.get(pid, {}).get("types_space")]
+    out["layers"]["space_hold_layer"] = float(space[0]) if space else 0.0
+    return out
 
 
 def movable_chars(layout: Layout) -> List[str]:
@@ -257,16 +353,15 @@ def fit_chars(layout: Layout, source: Layout) -> Layout:
     for key in layout.keys:
         if not key.is_frozen or key.layer > 0:
             key.char, key.is_frozen = "", False
-    placed = set()
     homeless = []
     for key in source.keys:
-        if not key.char:
+        if not key.char or is_filler(key.char):
             continue
         target = by_id.get(key.position_id)
-        if len(key.char) == 1 and not key.is_frozen:
+        if len(key.char) == 1:
             if target is not None and not target.char and _slot_key(target):
-                target.char, target.is_frozen = key.char, False
-                placed.add(key.char)
+                # заморожена літера лишається замороженою, якщо її місце є й тут
+                target.char, target.is_frozen = key.char, key.is_frozen
             else:
                 homeless.append(key.char)
     free = sorted((k for k in layout.keys if not k.char and _slot_key(k)),
@@ -314,5 +409,5 @@ def personal_setup(geometry_name: str, personal: Personal):
     derived = derive_geometry(geometry_config(geometry_name), personal.hand, geometry_name,
                               len(movable_chars(source)))
     layout = fit_chars(build_layout(derived), source)
-    moves = personal_moves(load_moves(geometry_name), personal, geometry_name)
+    moves = layer_moves(personal_moves(load_moves(geometry_name), personal, geometry_name), derived)
     return layout, moves, derived

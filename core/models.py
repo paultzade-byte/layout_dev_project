@@ -94,6 +94,9 @@ class Layout:
     keys: List[Key]
     iteration_number: int = 0
     score: Optional[ScoreMetrics] = None
+    # однією рукою: {шар: id службової клавіші, що його тримає} (core/personal.derive_geometry);
+    # порожньо — типові клавіші геометрії
+    layer_keys: dict = field(default_factory=dict)
 
     def get_key_by_char(self, char: str) -> Optional[Key]:
         """Єдиний дозволений тип логіки в моделях — це read-only хелпери."""
