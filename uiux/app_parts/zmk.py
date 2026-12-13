@@ -59,10 +59,10 @@ class ZmkMixin:
             self.layer_view.pack_forget()
             # над «Детальніше ▸» (knob_bar), а не просто над кнопками —
             # інакше після зміни вкладки панель повзунків стрибала вгору
-            self.board.pack(fill="both", expand=True, padx=px(20), pady=px(10),
-                            before=self.knob_bar)
+            self.board_area.pack(fill="both", expand=True, padx=px(20), pady=px(10),
+                                 before=self.knob_bar)
         else:
-            self.board.pack_forget()
+            self.board_area.pack_forget()
             self.layer_view.pack(fill="both", expand=True, padx=px(20), pady=px(10),
                                  before=self.knob_bar)
             self.layer_view.show(name)

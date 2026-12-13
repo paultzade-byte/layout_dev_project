@@ -360,6 +360,28 @@ def test_board_fits_after_knobs_then_mode_switch():
         root.destroy()
 
 
+def test_board_centered_when_window_wider():
+    """Вікно ширше за дошку (верхній ряд кнопок у нових скінах, «Детальніше» на Corne) —
+    клавіші по центру панелі, а не притиснуті вліво з порожньою смугою справа."""
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.MOVES_CONFIG,
+                                on_layout_changed=A.make_score_display(A.STATISTIC, A.MOVES_CONFIG),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        ui._resize(root.winfo_width() + 300, root.winfo_height())
+        for _ in range(5):
+            root.update()
+        area, board = ui.board_area, ui.board
+        assert area.winfo_width() >= board.winfo_width() + 250
+        left = board.winfo_x()
+        right = area.winfo_width() - board.winfo_x() - board.winfo_width()
+        assert abs(left - right) <= 2, (left, right)
+    finally:
+        root.destroy()
+
+
 def test_ycuken_button_resets_board(monkeypatch, tmp_path):
     from uiux import app as A
     root = tk.Tk()

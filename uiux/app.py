@@ -208,8 +208,13 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self.button_reset_layer.pack(side="right", padx=(0, px(4)))
 
         # frame main
-        self.board = tk.Frame(self.root, bg=PANEL, bd=0)
-        self.board.pack(fill="both", expand=True, padx=px(20), pady=px(10))
+        # board_area тягнеться на всю ширину вікна (вікно буває ширше за дошку — верхній ряд кнопок
+        # у нових скінах), а self.board — рівно під клавіші, по центру: інакше праворуч від клавіш
+        # лишалась порожня смуга. Клавіші стоять через place() у self.board.
+        self.board_area = tk.Frame(self.root, bg=PANEL, bd=0)
+        self.board_area.pack(fill="both", expand=True, padx=px(20), pady=px(10))
+        self.board = tk.Frame(self.board_area, bg=PANEL, bd=0)
+        self.board.pack(expand=True)
         fingers = {"pinky": FINGER_COLORS[Finger.PINKY], "ring": FINGER_COLORS[Finger.RING],
                    "middle": FINGER_COLORS[Finger.MIDDLE], "index": FINGER_COLORS[Finger.INDEX],
                    "thumb": FINGER_COLORS[Finger.THUMB]}
