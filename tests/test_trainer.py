@@ -10,6 +10,15 @@ from config.main_config import STATISTIC, geometry_config
 from core import trainer as T
 
 
+@pytest.fixture(autouse=True)
+def _own_dialog_picks_file(monkeypatch):
+    """«Свій текст…» тепер спершу питає вікном (вставити / з файлу); у старих тестах — «З файлу…»,
+    далі askopenfilename, як і раніше. Вікно «Літери…» в тестах не відкривається."""
+    from uiux.trainer_parts import sources
+    monkeypatch.setattr(sources, "ask_own_text", lambda parent, initial="": ("file", None))
+    monkeypatch.setattr(sources, "ask_letters", lambda parent, letters, chosen=(): None)
+
+
 def _chars(geometry_name):
     from uiux.app import start_layout
     return {k.position_id: k.char for k in start_layout(geometry_name).keys}
@@ -1325,5 +1334,134 @@ def test_punct_checkbox_in_words_mode(tmp_path, monkeypatch):
             tw._new_line()
         assert seen & set('!?:;-"(')
         tw.close()
+    finally:
+        root.destroy()
+
+
+def test_letter_drill_line_one_chosen_letter_per_gram():
+    """«Літери»: бі/триграми, у кожній рівно одна вибрана літера; кожна вибрана трапляється;
+    решта — з allowed; літери йдуть блоками (кожна окремо)."""
+    allowed = list(T.ALPHABET)
+    src = T.WordSource(T.quote_words(T.load_quotes()), STATISTIC["bigrams"], random.Random(3))
+    for chosen in (["ж"], ["ж", "ф", "щ"]):
+        for _ in range(30):
+            line = src.letter_drill_line(chosen, allowed)
+            grams = line.split(" ")
+            assert len(line) >= T.LINE_CHARS - 1 and all(len(g) in (2, 3) for g in grams)
+            assert all(sum(ch in chosen for ch in g) == 1 for g in grams)
+            assert set(line) <= set(allowed) | {" "} and "'" not in line
+        assert all(c in line for c in chosen) or len(chosen) > 1
+    # усі літери вибрано — заповнювачі все одно є (з усіх)
+    line = src.letter_drill_line(list(T.ALPHABET), allowed)
+    assert line and all(len(g) in (2, 3) for g in line.split(" "))
+    assert src.letter_drill_line([], allowed) == "" and src.letter_drill_line(["'"], allowed) == ""
+    # позиція літери випадкова: і на початку, і в кінці
+    grams = " ".join(src.letter_drill_line(["ж"], allowed) for _ in range(30)).split(" ")
+    assert any(g[0] == "ж" for g in grams) and any(g[-1] == "ж" for g in grams)
+
+
+@needs_display
+def test_paste_own_text_and_letters_mode(tmp_path, monkeypatch):
+    """«Свій текст…» — вставлений у поле текст одразу тренується (файл у теці налаштувань, місце
+    запам'ятовується, новий текст — з початку); «Літери…» — вибрані літери, схема з рамками,
+    повзунок вимкнено, вибір живе між запусками."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from config import settings
+    from uiux import app as A
+    from uiux.trainer_parts import sources
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        seen = []
+        text1 = "Вставлений текст для тренування просто з буфера. " * 20
+        monkeypatch.setattr(sources, "ask_own_text", lambda parent, initial="": seen.append(initial) or ("text", text1))
+        tw._set_mode("own")
+        assert tw.mode == "own" and tw.session.text == tw.own_chunks[0] and "вставлений текст" in tw._text_tip()
+        assert "вставлений текст: 1 з" in tw.letters_label.cget("text")
+        tw._go(+1); tw._go(+1)
+        assert tw.own_idx == 2 and settings.load()["trainer_own_pos"][tw.own_file] == 2
+        tw._set_mode("own")                                   # той самий текст ще раз — місце те саме
+        assert seen[-1] == text1 and tw.own_idx == 2
+        text2 = "Зовсім інший текст. " * 30
+        monkeypatch.setattr(sources, "ask_own_text", lambda parent, initial="": ("text", text2))
+        tw._set_mode("own")
+        assert tw.own_idx == 0 and tw.session.text.startswith("зовсім інший текст")
+        monkeypatch.setattr(sources, "ask_own_text", lambda parent, initial="": ("text", "123 456"))
+        monkeypatch.setattr("tkinter.messagebox.showerror", lambda *a, **kw: None)
+        tw._set_mode("own")                                   # нема що набрати — лишається попередній
+        assert tw.session.text.startswith("зовсім інший текст")
+        monkeypatch.setattr(sources, "ask_own_text", lambda parent, initial="": None)
+        tw._set_mode("words"); tw._set_mode("own")             # скасовано, але текст є — просто вмикає
+        assert tw.mode == "own"
+
+        tw._set_mode("letters")                               # не вибрано нічого — режим не міняється
+        assert tw.mode == "own"
+        monkeypatch.setattr(sources, "ask_letters", lambda parent, letters, chosen=(): ["ж", "ф"])
+        tw._set_mode("letters")
+        assert tw.mode == "letters" and tw.drill == ["ж", "ф"] and tw.marked == {"ж", "ф"}
+        assert tw.scale.cget("state") == "disabled" and "літери: ж ф" in tw.letters_label.cget("text")
+        assert all(sum(c in "жф" for c in g) == 1 for g in tw.session.text.split(" "))
+        for ch in tw.session.text[:10]:
+            tw.session.type(ch, 0.0)
+        tw._go(0)
+        assert tw.session.pos == 0
+        tw.close(); root.update()
+        assert settings.load()["trainer_drill_letters"] == "жф" and settings.load()["trainer_mode"] == "letters"
+        tw = ui.on_train(); root.update()
+        assert tw.mode == "letters" and tw.drill == ["ж", "ф"]
+        tw.close()
+        settings.save(trainer_drill_letters=5)                # зіпсоване — «Слова»
+        tw = ui.on_train(); root.update()
+        assert tw.mode == "words" and tw.drill == []
+        tw.close()
+    finally:
+        root.destroy()
+
+
+@needs_display
+def test_own_text_and_letters_dialogs_real():
+    """Справжні вікна: вставка + «Тренувати» / «З файлу…» / Esc; «Літери…» — клік, клавіша, «Тренувати»."""
+    from uiux.trainer_parts import dialogs
+    root = tk.Tk()
+    try:
+        def top():
+            return [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+
+        def widgets(w, cls):
+            out = []
+            for c in w.winfo_children():
+                out += ([c] if isinstance(c, cls) else []) + widgets(c, cls)
+            return out
+
+        def paste_and_train():
+            win = top()
+            field = widgets(win, tk.Text)[0]
+            assert field.get("1.0", "end-1c") == "старий"          # попередній текст — у полі
+            field.delete("1.0", "end"); field.insert("1.0", "новий текст")
+            field.event_generate("<Control-Return>")
+        root.after(200, paste_and_train)
+        assert dialogs.ask_own_text(root, "старий") == ("text", "новий текст")
+
+        def from_file():
+            b = [b for b in widgets(top(), tk.Canvas) if getattr(b, "_o", {}).get("text", "") == "З файлу…"]
+            (b[0]._invoke() if b else top().destroy())
+        root.after(200, from_file)
+        assert dialogs.ask_own_text(root) == ("file", None)
+
+        root.after(200, lambda: top().event_generate("<Escape>"))
+        assert dialogs.ask_own_text(root) is None
+
+        def pick():
+            win = top()
+            win.event_generate("<KeyPress>", keysym="x", when="now")   # не літера — нічого
+            dialogs_buttons = [b for b in widgets(win, tk.Canvas) if getattr(b, "_o", {}).get("text", "").strip() == "ф"]
+            dialogs_buttons[0]._invoke()
+            win.event_generate("<Return>")
+        root.after(200, pick)
+        assert dialogs.ask_letters(root, ["ж", "ф", "щ"], ["щ"]) == ["ф", "щ"]
     finally:
         root.destroy()

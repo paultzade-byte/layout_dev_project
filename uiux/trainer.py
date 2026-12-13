@@ -80,6 +80,12 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         self.own_chunks, self.own_idx = [], 0
         if self.mode == "own" and not self._load_own(self.own_file):
             self.mode = "words"
+        drill = saved.get("trainer_drill_letters")    # «Літери…»: вибрані літери (рядок)
+        self.drill = [c for c in dict.fromkeys(drill) if c in trainer.ALPHABET and c != "'" and c in self.order] \
+            if isinstance(drill, str) else []
+        if self.mode == "letters" and not self.drill:
+            self.mode = "words"
+        self.marked: set[str] = set()     # літери з рамкою на схемі (нова літера / вибрані в «Літерах»)
         size = saved.get("trainer_text_size", TEXT_SIZE)
         self.text_size = size if size in TEXT_SIZES else TEXT_SIZE
         scale = saved.get("trainer_board_scale", BOARD_SCALE)

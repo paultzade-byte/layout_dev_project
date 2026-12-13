@@ -3,7 +3,6 @@
 import random
 from config import settings
 from core import trainer
-from pathlib import Path
 from uiux import keycap, render
 from uiux.render import key_cells
 from uiux.theme import (
@@ -156,7 +155,8 @@ class ViewMixin:
     def _layout_key(self):
         own = self.own_file if self.mode == "own" else None
         words = self.words if self.mode == "words" else None
-        return (self.mode, self.text_size, self.text_px, self.caps.get(), self.punct.get(), own, words)
+        drill = tuple(self.drill) if self.mode == "letters" else None
+        return (self.mode, self.text_size, self.text_px, self.caps.get(), self.punct.get(), own, words, drill)
 
     def _reserved_lines(self) -> int:
         """Найбільша висота (у рядках) серед текстів режиму; рахується раз на вигляд."""
@@ -186,6 +186,8 @@ class ViewMixin:
         allowed = trainer.letters_at(self.order, self.level)
         focus = allowed[-1] if self.level > 0 else None
         probe = trainer.WordSource(self.source.words, self.source.bigrams, random.Random(self.level))
+        if self.mode == "letters" and self.drill:
+            return [probe.letter_drill_line(self.drill, self.order) for _ in range(PROBE_LINES)]
         if self.mode == "ngrams":
             targets = trainer.hard_targets(self.hard_ngrams, allowed)
         elif self.mode == "rolls":
@@ -207,7 +209,7 @@ class ViewMixin:
         if self.mode == "quotes" and self.quote and trainer.quote_source(self.quote):
             return trainer.quote_source(self.quote)
         if self.mode == "own" and self.own_chunks:
-            return f"{Path(self.own_file).name} — уривок {self.own_idx + 1} з {len(self.own_chunks)}"
+            return f"{self._own_name()} — уривок {self.own_idx + 1} з {len(self.own_chunks)}"
         return ("Друкуй підсвічену літеру. Помилка — літера червоніє, курсор чекає "
                 "правильну. Рядок закінчився — одразу наступний.")
 
@@ -223,7 +225,7 @@ class ViewMixin:
                 base = FINGER_COLORS.get(_finger(finger), SLOT) if on else SLOT
                 if nxt and nxt != " " and nxt.lower() in trainer.key_outputs(ch, altgr):
                     base = ACCENT
-                if self.focus and ch == self.focus and ch != nxt:
+                if ch in self.marked and ch != nxt:
                     self.board.itemconfigure(rect, fill=base, outline=ACCENT, width=px(2))
                     continue
                 self.board.itemconfigure(rect, fill=base, outline="", width=0)
@@ -241,7 +243,7 @@ class ViewMixin:
         on = ch in self.allowed
         is_next = bool(nxt and nxt != " " and nxt.lower() in trainer.key_outputs(ch, self.altgr))
         face = ACCENT if is_next else None if on else SLOT
-        outline = ACCENT if self.focus and ch == self.focus and ch != nxt else None
+        outline = ACCENT if ch in self.marked and ch != nxt else None
         keycap.draw(self.board, x0, y0, x1, y1, _finger(finger) if on else None, tag=tag,
                     face=face, outline=outline)
         for t in texts:
