@@ -164,9 +164,9 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
                                            activebackground=BUTTON_HOVER, disabledforeground=TEXT_DIM,
                                            padx=6, pady=3, radius=RADIUS)
             self.button_files.pack(side="right", padx=(px(6), 0))
-        # зняти заморозку (ПКМ) з усіх клавіш — у будь-якому режимі, тож пакується до ↺-кнопок
+        # зняти заморозку (ПКМ) з усіх клавіш — у будь-якому режимі, але лише коли є заморожені
+        # (FEATURES.md §4); місце — одразу лівіше від ⓘ / ⚙ / «Файли» (_sync_unfreeze_button)
         self.button_unfreeze = make_button(self.mode_bar, "Кинути локер", self.on_unfreeze_all, small=True)
-        self.button_unfreeze.pack(side="right", padx=(px(6), 0))
 
         # tkinter / buttons
         self.status_var = tk.StringVar(value="Штраф: -")

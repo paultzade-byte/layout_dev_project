@@ -872,18 +872,29 @@ def test_unfreeze_all_button(monkeypatch):
                                 on_layout_changed=A.make_score_display(A.STATISTIC, A.MOVES_CONFIG),
                                 geometry_name="corne_42")
         root.update()
-        assert ui.button_unfreeze.winfo_manager()
+        assert not ui.button_unfreeze.winfo_manager()      # заморожених нема — кнопки нема
         widgets = [s.current_key for s in ui.slots if s.current_key is not None][:3]
         for w in widgets:
             ui.toggle_freeze(type("E", (), {"widget": w})())
         assert all(w.is_frozen for w in widgets)
+        assert ui.button_unfreeze.winfo_manager()
         before = [k.char for k in ui.layout.keys]
         ui.on_unfreeze_all()
-        assert not any(k.is_frozen for k in ui.layout.keys)
+        assert not ui._user_frozen()
         assert not any(w.is_frozen for w in widgets)
         assert [k.char for k in ui.layout.keys] == before
+        assert not ui.button_unfreeze.winfo_manager()
+        # службові (Shift, пробіл…) заморожені програмою — локер і ПКМ їх не чіпають
+        mods = [k for k in ui.layout.keys if k.position_id in ui._fixed_ids()]
+        assert mods and all(k.is_frozen for k in mods)
+        mod_widget = next(s.current_key for s in ui.slots if s.current_key.key in mods)
+        ui.toggle_freeze(type("E", (), {"widget": mod_widget})())
+        assert mod_widget.is_frozen and mod_widget.key.is_frozen
         ui.on_unfreeze_all()                       # нема чого — нічого не падає
+        assert all(k.is_frozen for k in mods)
         ui.on_mode("generic_105_alpha")
+        root.update()
+        ui.toggle_freeze(type("E", (), {"widget": ui.slots[5].current_key})())
         root.update()
         assert ui.button_unfreeze.winfo_manager()
         # ⓘ найправіша, локер — одразу лівіше, далі ↺-кнопки
