@@ -37,7 +37,9 @@
   `docs/PERSONAL_FORMAT.md`, план — `docs/PLAN_personal.md`): похідна геометрія (вимкнена рука,
   палець-замінник, заблоковані клавіші, **шари** — віртуальні позиції `шар*1000+id`, `Key.layer`;
   скорер: moves `layers.press_mult/switch`, `layer_penalty`), `fit_chars` (заповнювачі з PUA для
-  порожніх місць шару — `is_filler`, у файл не пишуться). GUI «Руки ▾» (settings `hand_off`, start_files
+  порожніх місць шару — `is_filler`, у файл не пишуться). Клавіша шару — службова позиція (`layer_keys`, `layer_key_defaults`
+  у geometry.json; `keysym` — що бачить ОС при утриманні, `types_space`, `shared`), перетягується міткою «шар N»
+  (`set_layer_key`), у файлі — поле `layer_key`; скорер: межі слів (`_layer_edge`, `space_hold`); тренажер — `core/trainer/layer_hold.py`. GUI «Руки ▾» (settings `hand_off`, start_files
   `режим:рука`), тренажер `hand_off` + заглушка «Учень». `scripts/calib_patterns.py` — калібрувальний
   набір для «Учня» (`core/calibration.py`), `scripts/personal_check.py` — профіль: ваги було→стало +
   рейтинг розкладок. CLI: `main.py --hand left|right --profile P.json`.
