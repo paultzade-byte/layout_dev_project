@@ -200,10 +200,14 @@ class InputMixin:
 
     def _char_for(self, event, layer: int = 0):
         caps = self.caps.get() and self.mode in TEXT_MODES
+        shift_held = layer in self.shift_layers     # Shift від клавіші шару, не від людини
         if self.translate and self.corne:
-            return trainer.fit(self.corne_tr.translate(event.char, layer), caps)
+            char = event.char.lower() if shift_held else event.char
+            return trainer.fit(self.corne_tr.translate(char, layer), caps)
         if self.translate:
             state = event.state & ~self._modifier_mask() if self.layer_hold.holds else event.state
+            if shift_held:
+                state &= ~trainer.SHIFT_MASK
             return trainer.fit(self.translator.translate(event.keycode, event.char, state, layer), caps)
         return trainer.fit(trainer.as_is(event.char), caps)
 

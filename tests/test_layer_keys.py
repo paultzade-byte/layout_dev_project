@@ -155,7 +155,10 @@ def test_hold_without_tap_is_layer_at_once():
 
 def test_hold_keysyms_from_geometry():
     assert layer_hold.hold_keysyms(derive(ANSI, "right")) == {"space": 1, "Caps_Lock": 2}
-    assert layer_hold.hold_keysyms(derive(CORNE, "right")) == {"Alt_L": 1}
+    # Alt з Shift X11 називає Meta_L — та сама клавіша; 33 (⌫) шле лише Alt
+    assert layer_hold.hold_keysyms(derive(CORNE, "right")) == {"Alt_L": 1, "Meta_L": 1}
+    assert layer_hold.shift_layers(derive(CORNE, "right")) == set()
+    assert layer_hold.shift_layers(derive(CORNE, "left")) == {1}   # 37: Alt+RShift
     d = derive(CORNE, "left", {1: 36})                          # пробіл Corne тримає DIGITS прошивки
     assert layer_hold.hold_keysyms(d) == {} and layer_hold.unseen_layers(d) == [1]
 

@@ -21,7 +21,9 @@ from typing import Any, Hashable
 # ⌫ тренажер не обробляє (помилки не стираються), тож тап ⌫ — нічого.
 TAPS = {"space": " "}
 # ті самі клавіші під іншими іменами: AltGr на Windows — Alt_R (з фантомним Control_L)
-ALIASES = {"ISO_Level3_Shift": ("ISO_Level3_Shift", "Alt_R")}
+# Alt з Shift X11 називає Meta (Corne 37 шле Alt+RShift: натиснули Alt_L або Meta_L — як ляже порядок)
+ALIASES = {"ISO_Level3_Shift": ("ISO_Level3_Shift", "Alt_R"),
+           "Alt_L": ("Alt_L", "Meta_L"), "Alt_R": ("Alt_R", "Meta_R")}
 
 
 def hold_keysyms(geometry: dict) -> dict[str, int]:
@@ -34,6 +36,13 @@ def hold_keysyms(geometry: dict) -> dict[str, int]:
         for name in ALIASES.get(keysym, (keysym,)) if keysym else ():
             out[name] = int(layer)
     return out
+
+
+def shift_layers(geometry: dict) -> set[int]:
+    """Шари, чия клавіша при утриманні шле ще й Shift ("hold_shift"): Shift тут — не регістр."""
+    by_id = {p["id"]: p for p in geometry.get("positions", [])}
+    return {int(layer) for layer, pid in (geometry.get("layer_keys") or {}).items()
+            if by_id.get(pid, {}).get("hold_shift")}
 
 
 def unseen_layers(geometry: dict) -> list[int]:

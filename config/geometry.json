@@ -61,7 +61,7 @@
       "start_layout": "layout_paul_corne_2026-12-05.json",
       "altgr_positions": {"10": "ґ"},
       "layer_key_defaults": { "left": [33, 32], "right": [37, 36], "both": [33, 37] },
-      "_comment_layer_keys": "keysym — що бачить ОС, поки великий ТРИМАЄ клавішу (прошивка CYR: 32 &mt LCTRL, 33 &mt LALT BSPC, 34 &mt LGUI TAB, 37 &mt LA(RSHFT)); 35 (&sl CYR_S) і 36 (&lt DIGITS SPACE) тримають шари прошивки — тренажер їх не бачить. types_space — тап друкує пробіл (скорер: space_hold)",
+      "_comment_layer_keys": "keysym — що бачить ОС, поки великий ТРИМАЄ клавішу (прошивка CYR: 32 &mt LCTRL, 33 &mt LALT BSPC, 34 &mt LGUI TAB, 37 &mt LA(RSHFT)); 35 (&sl CYR_S) і 36 (&lt DIGITS SPACE) тримають шари прошивки — тренажер їх не бачить. types_space — тап друкує пробіл (скорер: space_hold); hold_shift — утримання шле ще й Shift (37: Alt+RShift), тренажер його не рахує",
       "key_width": 50,
       "key_height": 50,
       "tolerance_x": 25,
@@ -115,7 +115,7 @@
 
         { "id": 35, "row": 3, "home_row": 3, "home_col": 3, "col": 1, "hand": "R", "finger": "R_thumb", "role": "mod", "tap": null, "hold": null, "default": "" },
         { "id": 36, "row": 3, "home_row": 3, "home_col": 3, "col": 2, "hand": "R", "finger": "R_thumb", "role": "mod", "tap": null, "hold": null, "default": "CE", "types_space": true },
-        { "id": 37, "row": 3, "home_row": 3, "home_col": 3, "col": 3, "hand": "R", "finger": "R_thumb", "role": "mod", "tap": null, "hold": null, "default": "", "keysym": "Alt_L" },
+        { "id": 37, "row": 3, "home_row": 3, "home_col": 3, "col": 3, "hand": "R", "finger": "R_thumb", "role": "mod", "tap": null, "hold": null, "default": "", "keysym": "Alt_L", "hold_shift": true },
 
         { "id": 38, "row": 2, "home_row": 0, "col": 0, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "й" },
         { "id": 39, "row": 2, "home_row": 0, "col": 6, "home_col": 0, "hand": "R", "finger": "R_pinky", "default": "щ" }
