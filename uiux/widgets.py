@@ -12,6 +12,7 @@ tint — заливка bg без рамки (колір групи make_button 
 import tkinter as tk
 
 from uiux.keynav import KeyNav
+from uiux.screen_guard import frame_xy
 from uiux.theme import BUTTON, BUTTON_DISABLED, BUTTON_STYLE, BUTTON_TEXT, KEY_LINE, LINE, TEXT, blend, px
 
 FOCUS = TEXT                # рамка кнопки у фокусі клавіатури
@@ -70,7 +71,7 @@ def place_over(win, over, y=None) -> None:
 def keep_on_screen(win) -> None:
     """Вікно змінило розмір на місці — підсунути, щоб і далі цілком було на екрані."""
     win.update_idletasks()
-    x, y = win.winfo_x(), win.winfo_y()           # рамка вікна (як у geometry), не вміст
+    x, y = frame_xy(win)                           # рамка (як у geometry), не вміст
     anchor = _anchor(win, x, y, win.winfo_width(), win.winfo_height())
     nx, ny = _fit(win, x, y, anchor)
     if (nx, ny) != (x, y):
