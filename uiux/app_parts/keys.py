@@ -33,6 +33,11 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
         bg, fg = SLOT, TEXT_DIM
     elif widget.is_frozen:
         bg, fg = FROZEN_BG, FROZEN_FG
+    elif KEY_STYLE == "fill" and finger is None and personal.is_filler(key.char):
+        # порожнє місце (однією рукою): сіре з рамкою кольору пальця — інакше шар, повний
+        # кольорових порожніх клавіш, читається як друга рука
+        bg, fg = SLOT, TEXT_DIM
+        border = border or FINGER_COLORS.get(key.finger, TEXT_DIM)
     elif KEY_STYLE == "fill":
         bg, fg = FINGER_COLORS.get(finger or key.finger, TEXT_DIM), FILL_TEXT
     else:   # ковпачок у стилі скіна; рамка підсвітки (перетягування) — колір дошки

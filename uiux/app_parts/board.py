@@ -6,7 +6,7 @@ from core.layout_factory import build_key_from_position
 from uiux import layer_view, render, tooltip
 from core import personal
 from uiux.app_parts.keys import KeyLabel, Slot, _extra_char, layer_mark, layout_key, style_key
-from uiux.theme import DROP_BLOCKED, DROP_OK, DROP_TEXT, FONT, SLOT, TEXT_DIM, px, ui_scale
+from uiux.theme import BG, DROP_BLOCKED, DROP_OK, DROP_TEXT, FONT, LINE, SLOT, TEXT, TEXT_DIM, px, ui_scale
 
 
 class BoardMixin:
@@ -32,6 +32,16 @@ class BoardMixin:
         self.tolerance = max(self.tolerance, math.hypot(self.key_width + gap, self.key_height + gap) / 2)
 
         cells = render.key_cells(self.geometry, self.geometry_name, ui_scale())
+        # однією рукою: кожен шар (основний теж) — на своїй підкладці з підписом «шар N · утримуй X»;
+        # без них шар спліта (Dactyl, Corne) стоїть на місці другої половини й читається як друга рука.
+        # Підкладки — до слотів: у Tk пізніше створений віджет — зверху
+        for panel in render.layer_panels(self.geometry, self.geometry_name, ui_scale()):
+            tk.Frame(self.board, bg=BG, highlightthickness=1, highlightbackground=LINE,
+                     width=panel["x1"] - panel["x0"], height=panel["y1"] - panel["y0"]
+                     ).place(x=base_x + panel["x0"], y=base_y + panel["y0"])
+            tk.Label(self.board, text=panel["text"], bg=self.board.cget("bg"),
+                     fg=TEXT if panel["layer"] == 0 else TEXT_DIM, font=(FONT, 9, "bold")
+                     ).place(x=base_x + panel["x0"] + px(4), y=base_y + panel["y0"] - px(1), anchor="sw")
         # ширина вікна під дошку й кнопки — _fit_window()
         for pos, x, y, width in cells:
             x, y = base_x + x, base_y + y
@@ -43,10 +53,6 @@ class BoardMixin:
                 width=width,
                 height=self.key_height).place(x=x, y=y)
             self.slots.append(Slot(pos, x, y, width, self.key_height))
-        # однією рукою: над кожним шаром — що він і яку клавішу тримати (інакше шар — як друга рука)
-        for text, cx, top in render.layer_captions(self.geometry, self.geometry_name, ui_scale()):
-            tk.Label(self.board, text=text, bg=self.board.cget("bg"), fg=TEXT_DIM,
-                     font=(FONT, 9, "bold")).place(x=base_x + cx, y=base_y + top - px(3), anchor="s")
 
     def populate_initial_keys(self):
         """Автоматична прив'язка літер до гріда

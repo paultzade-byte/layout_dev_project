@@ -25,7 +25,7 @@ class ViewMixin:
         # s — пікселі (з масштабом екрана), шрифти — у пунктах, їх масштабує сам Tk
         b, s, fs = self.board, self.board_scale * ui_scale(), self.board_scale
         b.delete("all")
-        cells = key_cells(self.geometry, self.geometry_name)
+        cells = key_cells(self.geometry, self.geometry_name, panels=False)
         kh = self.geometry["key_height"]
         width = max(x + cw for _, x, _, cw in cells) * s
         height = max(y for _, _, y, _ in cells) * s + kh * s
