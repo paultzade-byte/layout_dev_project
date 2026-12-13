@@ -70,7 +70,7 @@
   `_session_start_layout`); «↺ За замовчуванням» — завжди вбудована `start_layout`.
   Пресети повзунків — всередині панелі «Детальніше» (видалення — підменю «Видалити пресет ▸»).
 - **Фічафлаги** — `config/features.json` -> `core/features.py` (`enabled(name)`): `skins`, `hand_select`, `dactyl`;
-  у main/збірці всі `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
+  у main/збірці `skins` — `true` (з 2026-12-13), `hand_select` і `dactyl` — `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
   Тести: `conftest.py` ставить `UKR_FEATURES=all`, вимкнений стан — `tests/test_features.py`. Веб: прапорець `skins`
   потрапляє в `web/js/skins-data.js` (`SKINS_ENABLED`) через `scripts/build_web_skins.py`. Функцію готово — увімкнути у файлі.
 - Скіни — `config/skins.json` (6 шт., порядок `order`; `nostalgia` = старий дизайн 1:1) -> `uiux/theme.py`: активний —
