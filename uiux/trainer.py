@@ -22,6 +22,7 @@ import random
 import tkinter as tk
 
 from config import settings
+from config.main_config import geometry_config
 from core import features, layout_codec as codec, trainer
 from uiux import quote_search, tooltip
 from uiux.about import info_button
@@ -60,10 +61,13 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         self.order = trainer.make_order(self.chars, geometry, statistic.get("unigrams", {}))
         self.levels = trainer.level_count(self.order)
         saved = settings.load()
-        # Corne: перекладати з шару CYR, що зараз на клавіатурі (_toggle_translate читає його)
-        self.corne = geometry_name == CORNE
+        # Corne: перекладати з шару CYR, що зараз на клавіатурі (_toggle_translate читає його).
+        # Dactyl (same_ids_as Corne) — так само: друкуєш на Corne, літери — з розкладки Dactyl на дошці
+        self.corne = geometry_name == CORNE or geometry.get("same_ids_as") == CORNE
+        self.corne_geometry = geometry_config(CORNE) if self.corne else None
         installed = trainer.load_corne_keyboard() if self.corne else {}
-        self.corne_tr = trainer.CharTranslator(installed, self.chars, geometry) if installed else None
+        self.corne_tr = (trainer.CharTranslator(installed, self.chars, geometry, self.corne_geometry)
+                         if installed else None)
         self._corne_reading = False
         self.can_translate = trainer.can_translate(geometry) or self.corne
         if self.corne:

@@ -143,15 +143,21 @@ class CharTranslator:
     installed: dict[int, str]
     chars: dict[int, str]
     geometry: dict
+    installed_geometry: dict | None = None   # геометрія шару на клаві (Corne), якщо дошка — інша
+                                             # з тими самими id (Dactyl: same_ids_as); None — та сама
 
     def __post_init__(self):
         new = _key_levels(self.chars, self.geometry)
+        new_altgr = {lv[2] for lv in new.values() if lv[2]}
         self.table: dict[str, str | None] = {}
-        for p, levels in _key_levels(self.installed, self.geometry).items():
+        for p, levels in _key_levels(self.installed, self.installed_geometry or self.geometry).items():
             target = new.get(p, (None, None, None))
             for i, ch in enumerate(levels):
                 if ch:
-                    self.table.setdefault(ch, target[i])
+                    to = target[i]
+                    if to is None and i == 2 and ch in new_altgr:
+                        to = ch          # ґ: на Corne — клавіша CYR_S, на Dactyl — AltGr+г; лишаємо ґ
+                    self.table.setdefault(ch, to)
 
     @property
     def same(self) -> bool:

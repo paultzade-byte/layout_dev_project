@@ -1411,3 +1411,16 @@ def test_corne_trainer_reads_keyboard_and_translates(tmp_path, monkeypatch):
         tw.close()
     finally:
         root.destroy()
+
+
+def test_dactyl_translates_from_corne_layer(tmp_path, monkeypatch):
+    """Dactyl (same_ids_as corne_42): друк на Corne -> літера розкладки Dactyl з тієї ж клавіші; ґ з CYR_S."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    corne, dactyl = geometry_config("corne_42"), geometry_config("dactyl")
+    installed = _chars("corne_42")
+    new = {p: c for p, c in _chars("dactyl").items() if c}
+    tr = T.CharTranslator(installed, new, dactyl, corne)
+    for p, ch in installed.items():
+        if ch and ch.isalpha() and p in new and new[p].isalpha():
+            assert tr.translate(ch) == new[p]
+    assert tr.translate("ґ") == "ґ"          # Corne: CYR_S, Dactyl: AltGr+г
