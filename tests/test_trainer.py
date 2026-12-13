@@ -686,6 +686,32 @@ def test_window_does_not_jump(tmp_path, monkeypatch):
 
 
 @needs_display
+def test_window_height_same_in_every_mode(tmp_path, monkeypatch):
+    """Баг 2026-12-13: «Слова» / «Поєднання» мали 2 рядки тексту, «Класика» й «Свій текст» — 4,
+    і вікно при перемиканні режимів міняло висоту (схема під текстом скакала)."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    own = tmp_path / "own.txt"
+    own.write_text(" ".join(["пам'ять фронт подвір'я телефон"] * 200), encoding="utf-8")
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        assert tw._load_own(str(own))
+        sizes = set()
+        for mode in ["words", "ngrams", "alternation", "rolls", "quotes", "own", "words", "quotes"]:
+            tw._set_mode(mode)
+            root.update()
+            sizes.add((tw.win.winfo_height(), tw.text_lines))
+        assert len(sizes) == 1
+        tw.close()
+    finally:
+        root.destroy()
+
+
+@needs_display
 @pytest.mark.parametrize("geometry_name", ["generic_105_alpha", "dactyl"])
 def test_window_size_steady_while_typing(tmp_path, monkeypatch, geometry_name):
     """Баг 2026-12-05: під час друку вікно міняло ширину (рядок швидкості «Швидкість…» /
