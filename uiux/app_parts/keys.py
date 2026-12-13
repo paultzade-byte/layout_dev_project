@@ -31,11 +31,6 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
         # службова клавіша (role mod: пробіл, ⌫, Shift…) у нових скінах — нейтральна, без бурштину
         # заморожених (у «Ностальгії» — як було: вона заморожена і так і виглядає)
         bg, fg = SLOT, TEXT_DIM
-    elif finger is None and personal.is_filler(key.char):
-        # порожнє місце шару (однією рукою) — у БУДЬ-ЯКОМУ скіні просто порожній слот, без кольору
-        # пальця й ковпачка: інакше шар, повний порожніх «клавіш», читається як друга рука (Dactyl)
-        bg, fg = SLOT, TEXT_DIM
-        border = border or SLOT
     elif widget.is_frozen:
         bg, fg = FROZEN_BG, FROZEN_FG
     elif KEY_STYLE == "fill":

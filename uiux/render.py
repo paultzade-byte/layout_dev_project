@@ -25,7 +25,6 @@ from uiux.theme import NOSTALGIA as _N
 # Картинки (кнопки «Скрін», «На клаву», CLI) — завжди в палітрі «Ностальгії», від скіна GUI не
 # залежать: однакові картинки в чаті / README незалежно від того, хто який скін вибрав.
 PANEL, SLOT, TEXT, TEXT_DIM = _N["panel"], _N["slot"], _N["text"], _N["text_dim"]
-LAYER_BG, LAYER_LINE = _N["bg"], _N["line"]   # підкладка шару (однією рукою)
 KEY_TEXT, FROZEN_BG, FROZEN_FG = _N["key_text"], _N["frozen_bg"], _N["frozen_fg"]
 FINGER_COLORS = {Finger.PINKY: _N["fingers"]["pinky"], Finger.RING: _N["fingers"]["ring"],
                  Finger.MIDDLE: _N["fingers"]["middle"], Finger.INDEX: _N["fingers"]["index"],
@@ -55,8 +54,6 @@ SVG_FONT = "Ubuntu, 'DejaVu Sans', 'Segoe UI', Arial, sans-serif"
 
 
 LAYER_GAP = 60   # px між шарами на дошці / картинці (однією рукою)
-LAYER_PAD = 8    # поле підкладки шару навколо клавіш
-LAYER_CAPTION_H = 18   # смуга підпису над підкладкою шару
 
 
 def layer_side(geometry: dict) -> int:
@@ -65,50 +62,25 @@ def layer_side(geometry: dict) -> int:
     return -1 if hands == {"R"} else 1
 
 
-HOLD_NAMES = {"Alt_L": "Alt", "Alt_R": "Alt", "Control_L": "Ctrl", "Control_R": "Ctrl", "Super_L": "Win",
-              "Shift_L": "Shift", "Shift_R": "Shift", "Caps_Lock": "Caps", "Tab": "Tab", "Return": "Enter",
-              "ISO_Level3_Shift": "AltGr"}
-
-
-def hold_name(holder: dict, geometry_name: str) -> str:
-    """Як назвати клавішу шару в підписі: що вона шле при УТРИМАННІ (Corne 33: тап ⌫, утримання Alt)."""
-    if holder.get("types_space"):
-        return "пробіл"
-    name = HOLD_NAMES.get(holder.get("keysym", ""))
-    if name:
-        return name + ("+Shift" if holder.get("hold_shift") else "")
-    default = holder.get("default", "")
-    return MOD_LABELS.get(geometry_name, {}).get(default, default) or "великий палець"
-
-
-def layer_panels(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[dict]:
-    """Однією рукою: підкладка під кожен шар (основний теж) — {layer, text, x0, y0, x1, y1} у px
-    від (0, 0) дошки (як key_cells), з полем LAYER_PAD; підпис — над підкладкою, у смузі
-    LAYER_CAPTION_H. Без підкладок шар спліта (Dactyl, Corne) стоїть на місці другої половини
-    й читається як друга рука. Обидві руки — порожній список."""
-    if not geometry.get("layer_keys"):
-        return []
+def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[str, int, int]]:
+    """[(підпис, x центру, y верху шару)] — «шар N · утримуй <клавішу>» над кожним шаром однієї руки."""
     by_id = {p["id"]: p for p in geometry["positions"]}
-    held = {int(layer): by_id.get(pid, {}) for layer, pid in geometry["layer_keys"].items()}
-    boxes: dict[int, list] = {}
+    held = {int(layer): by_id.get(pid, {}) for layer, pid in (geometry.get("layer_keys") or {}).items()}
+    groups: dict[int, list] = {}
     for pos, x, y, width in key_cells(geometry, geometry_name, scale):
-        box = boxes.setdefault(pos.get("layer", 0), [x, y, x + width, y])
-        box[0], box[1] = min(box[0], x), min(box[1], y)
-        box[2], box[3] = max(box[2], x + width), max(box[3], y)
-    key_h, pad = round(geometry["key_height"] * scale), round(LAYER_PAD * scale)
+        if pos.get("layer"):
+            groups.setdefault(pos["layer"], []).append((x, y, width))
     out = []
-    for layer, (x0, y0, x1, y1) in sorted(boxes.items()):
-        if layer == 0:
-            text = "шар 1 · основний"
-        else:
-            text = f"шар {layer + 1} · утримуй {hold_name(held.get(layer, {}), geometry_name)}"
-        out.append({"layer": layer, "text": text, "x0": x0 - pad, "y0": y0 - pad,
-                    "x1": x1 + pad, "y1": y1 + key_h + pad})
+    for layer, cells in sorted(groups.items()):
+        holder = held.get(layer, {})
+        name = "пробіл" if holder.get("types_space") else MOD_LABELS.get(geometry_name, {}).get(
+            holder.get("default", ""), holder.get("default", "")) or "великий палець"
+        x0, x1 = min(x for x, _, _ in cells), max(x + w for x, _, w in cells)
+        out.append((f"шар {layer + 1} · утримуй {name}", (x0 + x1) // 2, min(y for _, y, _ in cells)))
     return out
 
 
-def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0,
-              panels: bool = True) -> list[tuple[dict, int, int, int]]:
+def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[dict, int, int, int]]:
     """[(position, x, y, width)] — верхній лівий кут і ширина клавіші в px,
     від (0, 0) дошки. Та сама сітка, що й у GUI (LayoutBuilderApp.build_grid).
     scale — множник (GUI: theme.ui_scale() на екранах з масштабом Windows).
@@ -116,9 +88,7 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0,
     stages: 0 — рівна сітка по col; 1 — col + offset_x (px);
     2 — x і w в одиницях клавіші u (звичайна ANSI-клавіатура).
     offset_y (px) позиції — вертикальний зсув (стаггер колонок Dactyl);
-    split_gap геометрії — зсув правої половини (Corne — SPLIT_GAP за назвою).
-    Однією рукою (є шари) і panels — місце під підкладки й підписи шарів (layer_panels);
-    panels=False — без нього (схема тренажера)."""
+    split_gap геометрії — зсув правої половини (Corne — SPLIT_GAP за назвою)."""
     w, h = geometry["key_width"], geometry["key_height"]
     pitch_x, pitch_y = w + GAP, h + GAP
     stages = geometry["stages"]
@@ -139,26 +109,12 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0,
     # шари (персональний профіль, core/personal.py): копія половини збоку від основної, з
     # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша). Основний шар
     # лишається на боці своєї руки: права — шари ліворуч, ліва — праворуч
-    # Кожен наступний шар — впритул (LAYER_GAP) до попереднього, за його власною шириною
-    # (шар без клавіш пальця, що тримає шар, вужчий)
     base = [(x, width) for pos, x, _, width in raw if not pos.get("layer")]
     if len(base) < len(raw):
-        side = layer_side(geometry)
-        edges: dict[int, list] = {}
-        for pos, x, _, width in raw:
-            edge = edges.setdefault(pos.get("layer", 0), [x, x + width])
-            edge[0], edge[1] = min(edge[0], x), max(edge[1], x + width)
-        shift, (left, right) = {0: 0}, edges[0]
-        for layer in sorted(edges)[1:]:
-            lo, hi = edges[layer]
-            shift[layer] = right + LAYER_GAP - lo if side > 0 else left - LAYER_GAP - hi
-            left, right = lo + shift[layer], hi + shift[layer]
-        raw = [(pos, x + shift[pos.get("layer", 0)], y, width) for pos, x, y, width in raw]
+        span = (max(x + wd for x, wd in base) - min(x for x, _ in base) + LAYER_GAP) * layer_side(geometry)
+        raw = [(pos, x + pos.get("layer", 0) * span, y, width) for pos, x, y, width in raw]
     min_x = min(x for _, x, _, _ in raw)
     min_y = min(y for _, _, y, _ in raw)
-    if panels and len(base) < len(raw):
-        min_x -= LAYER_PAD
-        min_y -= LAYER_PAD + LAYER_CAPTION_H
     return [(pos, round((x - min_x) * scale), round((y - min_y) * scale), round(width * scale))
             for pos, x, y, width in raw]
 
@@ -239,12 +195,6 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
         draw.text((MARGIN * s, (MARGIN + 18) * s), title, font=title_font, fill=TEXT, anchor="ls")
     if subtitle:
         draw.text(((width - MARGIN) * s, (MARGIN + 18) * s), subtitle, font=sub_font, fill=TEXT_DIM, anchor="rs")
-    for panel in layer_panels(geometry, geometry_name):   # однією рукою: підкладка й підпис шару
-        x0, y0 = (MARGIN + panel["x0"]) * s, (MARGIN + TITLE_H + panel["y0"]) * s
-        draw.rounded_rectangle((x0, y0, (MARGIN + panel["x1"]) * s, (MARGIN + TITLE_H + panel["y1"]) * s),
-                               radius=6 * s, fill=LAYER_BG, outline=LAYER_LINE, width=s)
-        draw.text((x0 + 4 * s, y0 - 4 * s), panel["text"], font=small_font,
-                  fill=TEXT if panel["layer"] == 0 else TEXT_DIM, anchor="ls")
 
     for c in cells:
         x0, y0 = (MARGIN + c["x"]) * s, (MARGIN + TITLE_H + c["y"]) * s
@@ -299,12 +249,6 @@ def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtit
     if subtitle:
         parts.append(f'<text x="{width - MARGIN}" y="{MARGIN + 18}" font-family="{SVG_FONT}" font-size="13" '
                      f'text-anchor="end" fill="{TEXT_DIM}">{escape(subtitle)}</text>')
-    for panel in layer_panels(geometry, geometry_name):   # однією рукою: підкладка й підпис шару
-        x0, y0 = MARGIN + panel["x0"], MARGIN + TITLE_H + panel["y0"]
-        parts.append(f'<rect x="{x0 + 0.5}" y="{y0 + 0.5}" width="{panel["x1"] - panel["x0"] - 1}" '
-                     f'height="{panel["y1"] - panel["y0"] - 1}" rx="6" fill="{LAYER_BG}" stroke="{LAYER_LINE}"/>')
-        parts.append(f'<text x="{x0 + 4}" y="{y0 - 4}" font-family="{SVG_FONT}" font-weight="bold" font-size="12" '
-                     f'fill="{TEXT if panel["layer"] == 0 else TEXT_DIM}">{escape(panel["text"])}</text>')
     for c in cells:
         x, y = MARGIN + c["x"], MARGIN + TITLE_H + c["y"]
         cx, cy = x + c["w"] / 2, y + c["h"] / 2

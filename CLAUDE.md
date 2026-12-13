@@ -39,7 +39,7 @@
   скорер: moves `layers.press_mult/switch`, `layer_penalty`), `fit_chars` (заповнювачі з PUA для
   порожніх місць шару — `is_filler`, у файл не пишуться). Клавіша шару — службова позиція (`layer_keys`, `layer_key_defaults`
   у geometry.json; `keysym` — що бачить ОС при утриманні, `types_space`, `shared`), перетягується міткою «шар N»
-  (`set_layer_key`), у файлі — поле `layer_key`; скорер: межі слів (`_layer_edge`, `space_hold`); тренажер — `core/trainer/layer_hold.py`. Вигляд шарів — `render.layer_panels` (підкладка + підпис на шар, дошка/PNG/SVG). GUI «Руки ▾» (settings `hand_off`, start_files
+  (`set_layer_key`), у файлі — поле `layer_key`; скорер: межі слів (`_layer_edge`, `space_hold`); тренажер — `core/trainer/layer_hold.py`. GUI «Руки ▾» (settings `hand_off`, start_files
   `режим:рука`), тренажер `hand_off` + заглушка «Учень». `scripts/calib_patterns.py` — калібрувальний
   набір для «Учня» (`core/calibration.py`), `scripts/personal_check.py` — профіль: ваги було→стало +
   рейтинг розкладок. CLI: `main.py --hand left|right --profile P.json`.
