@@ -95,18 +95,27 @@ class Translator:
                 if p.get("key") and ch:
                     third = altgr.get(ch)
                     self.levels[p["key"]] = [ch, ch.upper(), third, third.upper() if third else None]
+        # однією рукою: {шар: {клавіша: рівні}} — копія шару несе id фізичної клавіші в "base"
+        by_id = {p["id"]: p for p in self.geometry["positions"]}
+        self.layer_levels: dict[int, dict[str, list]] = {}
+        for p in self.geometry["positions"]:
+            ch = self.chars.get(p["id"], "")
+            key = by_id.get(p.get("base"), {}).get("key")
+            if p.get("layer") and key and ch:
+                self.layer_levels.setdefault(p["layer"], {})[key] = [ch, ch.upper(), None, None]
 
     def physical_key(self, keycode: int, char: str) -> str | None:
         table = X11_KEYCODES if self.windowing == "x11" else WIN_VK if self.windowing == "win32" else {}
         return table.get(keycode) or BY_CHAR.get(char)
 
-    def translate(self, keycode: int, char: str, state: int) -> str | None:
+    def translate(self, keycode: int, char: str, state: int, layer: int = 0) -> str | None:
         """Символ нової розкладки для натискання (з урахуванням Shift, Caps Lock і AltGr)
-        або None (клавіша без символу: Shift, Ctrl…)."""
+        або None (клавіша без символу: Shift, Ctrl…). layer — утриманий шар (однією рукою)."""
         if char == " " or keycode == SPACE_KEYCODE.get(self.windowing):
             return " "
         key = self.physical_key(keycode, char)
-        levels = self.levels.get(key) if key else None
+        table = self.layer_levels.get(layer, {}) if layer else self.levels
+        levels = table.get(key) if key else None
         if not levels:
             return None
         shift = bool(state & SHIFT_MASK)
@@ -147,21 +156,36 @@ class CharTranslator:
     def __post_init__(self):
         new = _key_levels(self.chars, self.geometry)
         self.table: dict[str, str | None] = {}
+        # однією рукою: {шар: {літера на клавіатурі: літера шару тієї ж клавіші}} (копія шару — "base")
+        self.layers: dict[int, dict[str, str | None]] = {}
+        layer_of = {p["id"]: (p.get("layer", 0), p.get("base")) for p in self.geometry["positions"]}
+        on_layer: dict[int, dict[int, str]] = {}
+        for pid, ch in self.chars.items():
+            layer, base = layer_of.get(pid, (0, None))
+            if layer and base is not None and ch:
+                on_layer.setdefault(layer, {})[base] = ch
         for p, levels in _key_levels(self.installed, self.geometry).items():
             target = new.get(p, (None, None, None))
             for i, ch in enumerate(levels):
                 if ch:
                     self.table.setdefault(ch, target[i])
+            for layer, chars in on_layer.items():
+                ch = chars.get(p)
+                for i, sent in enumerate(levels[:2]):     # шар — без AltGr
+                    if sent:
+                        self.layers.setdefault(layer, {}).setdefault(sent, (ch if i == 0 else ch.upper()) if ch else None)
 
     @property
     def same(self) -> bool:
         """На клавіатурі вже ця розкладка — перекладати нічого."""
         return all(k == v for k, v in self.table.items())
 
-    def translate(self, char: str) -> str | None:
+    def translate(self, char: str, layer: int = 0) -> str | None:
         if not char:
             return None
         ch = char.translate(_APOSTROPHES)
+        if layer:
+            return self.layers.get(layer, {}).get(ch)
         if ch in self.table:
             return self.table[ch]
         return as_is(char)
