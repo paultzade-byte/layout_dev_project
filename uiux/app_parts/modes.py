@@ -182,7 +182,7 @@ class ModesMixin:
                      activebackground=ACCENT if on else BUTTON_HOVER)
         if self._zmk_mode():
             if not self.tab_bar.winfo_manager():
-                self.tab_bar.pack(fill="x", padx=px(20), pady=(px(8), 0), before=self.board)
+                self.tab_bar.pack(fill="x", padx=px(20), pady=(px(8), 0), before=self.board_area)
         else:
             if self.current_tab != "Редактор":
                 self.show_tab("Редактор")

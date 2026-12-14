@@ -1,6 +1,6 @@
 {
-  "_comment": "Фічафлаги (core/features.py): незавершене ховається, доки тут false. Розробка: UKR_FEATURES=all або UKR_FEATURES=skins,dactyl. Веб (скіни) — scripts/build_web_skins.py після зміни.",
-  "skins": false,
+  "_comment": "Фічафлаги (core/features.py): незавершене ховається, доки тут false (скіни — увімкнені з 2026-12-13). Розробка: UKR_FEATURES=all або UKR_FEATURES=skins,dactyl. Веб (скіни) — scripts/build_web_skins.py після зміни.",
+  "skins": true,
   "hand_select": false,
   "dactyl": false
 }

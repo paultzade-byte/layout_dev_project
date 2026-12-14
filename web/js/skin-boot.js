@@ -4,7 +4,7 @@
 // зі списку нових скінів, інакше — нічого («Ностальгія»).
 (function () {
   "use strict";
-  var SKINS = [];
+  var SKINS = ["paper", "instrument", "editorial", "riso", "relief"];
   try {
     var raw = window.localStorage.getItem("ukr-trainer.v1.settings");
     if (!raw || raw.length > 200000) return;

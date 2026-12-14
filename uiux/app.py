@@ -164,9 +164,9 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
                                            activebackground=BUTTON_HOVER, disabledforeground=TEXT_DIM,
                                            padx=6, pady=3, radius=RADIUS)
             self.button_files.pack(side="right", padx=(px(6), 0))
-        # зняти заморозку (ПКМ) з усіх клавіш — у будь-якому режимі, тож пакується до ↺-кнопок
+        # зняти заморозку (ПКМ) з усіх клавіш — у будь-якому режимі, але лише коли є заморожені
+        # (FEATURES.md §4); місце — одразу лівіше від ⓘ / ⚙ / «Файли» (_sync_unfreeze_button)
         self.button_unfreeze = make_button(self.mode_bar, "Кинути локер", self.on_unfreeze_all, small=True)
-        self.button_unfreeze.pack(side="right", padx=(px(6), 0))
 
         # tkinter / buttons
         self.status_var = tk.StringVar(value="Штраф: -")
@@ -208,8 +208,13 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self.button_reset_layer.pack(side="right", padx=(0, px(4)))
 
         # frame main
-        self.board = tk.Frame(self.root, bg=PANEL, bd=0)
-        self.board.pack(fill="both", expand=True, padx=px(20), pady=px(10))
+        # board_area тягнеться на всю ширину вікна (вікно буває ширше за дошку — верхній ряд кнопок
+        # у нових скінах), а self.board — рівно під клавіші, по центру: інакше праворуч від клавіш
+        # лишалась порожня смуга. Клавіші стоять через place() у self.board.
+        self.board_area = tk.Frame(self.root, bg=PANEL, bd=0)
+        self.board_area.pack(fill="both", expand=True, padx=px(20), pady=px(10))
+        self.board = tk.Frame(self.board_area, bg=PANEL, bd=0)
+        self.board.pack(expand=True)
         fingers = {"pinky": FINGER_COLORS[Finger.PINKY], "ring": FINGER_COLORS[Finger.RING],
                    "middle": FINGER_COLORS[Finger.MIDDLE], "index": FINGER_COLORS[Finger.INDEX],
                    "thumb": FINGER_COLORS[Finger.THUMB]}

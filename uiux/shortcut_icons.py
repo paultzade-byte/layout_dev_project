@@ -4,6 +4,8 @@
 - Linux: ~/.local/share/applications/ukr-*.desktop і ті самі на робочому столі
   (packaging/linux/install-shortcuts.sh) — лише якщо Exec= веде в теку цього проєкту; рядок Icon=
   -> packaging/icons/skins/<скін>/<назва>.png або назад packaging/icons/<назва>.png.
+  Ще ukr-student.desktop — «Учень» (окремий репозиторій ../layout_student, свій ярлик): наш, якщо Exec=
+  запускає ukr_student.py з будь-якої теки.
 - Windows: .lnk на робочому столі й у «Пуск»\\ukr-layout (packaging/windows/shortcuts.ps1) — лише
   якщо ціль ярлика — exe з цієї теки; іконка -> .ico скіна або сам exe (як ставить інсталятор).
   Через IShellLinkW (як shortcuts.ps1), не WScript.Shell: той ламає кириличні назви ярликів.
@@ -21,6 +23,9 @@ from pathlib import Path
 from config.paths import PROJ_DIR
 
 APPS = ("ukr-layout", "ukr-stats", "ukr-live")
+# Linux: ще «Учень» — окремий репозиторій, Exec= веде не в цю теку (див. ours)
+STUDENT = "ukr-student"
+LINUX_APPS = APPS + (STUDENT,)
 # назви ярликів Windows — як у packaging/windows/shortcuts.ps1
 LNK_NAMES = {"ukr-layout": "Оптимізатор розкладки", "ukr-stats": "Статистика текстів", "ukr-live": "Живий друк"}
 
@@ -43,10 +48,13 @@ def _linux_dirs() -> list[Path]:
     return dirs
 
 
-def ours(text: str, root: Path = PROJ_DIR) -> bool:
-    """.desktop створений нашим інсталятором для ЦІЄЇ теки: Exec= веде в root (а не в іншу копію)."""
+def ours(text: str, root: Path = PROJ_DIR, app: str | None = None) -> bool:
+    """.desktop створений нашим інсталятором для ЦІЄЇ теки: Exec= веде в root (а не в іншу копію).
+    «Учень» (app == STUDENT) живе в іншому репозиторії: досить, що Exec= запускає ukr_student.py."""
     for line in text.splitlines():
         if line.startswith("Exec="):
+            if app == STUDENT:
+                return "/ukr_student.py" in line or f"{os.sep}ukr_student.py" in line
             return str(root) + os.sep in line or f'"{root}/' in line
     return False
 
@@ -70,14 +78,14 @@ def update_linux(skin: str, on: bool, dirs: list[Path] | None = None, root: Path
     """Переписати Icon= у наших ukr-*.desktop. -> змінені файли."""
     changed = []
     for d in dirs if dirs is not None else _linux_dirs():
-        for app in APPS:
+        for app in LINUX_APPS:
             path = Path(d) / f"{app}.desktop"
             try:
                 text = path.read_text(encoding="utf-8")
             except OSError:
                 continue
             icon = icon_file(app, skin, on)
-            if icon is None or not ours(text, root):
+            if icon is None or not ours(text, root, app):
                 continue
             new = rewrite_desktop(text, icon)
             if new != text:

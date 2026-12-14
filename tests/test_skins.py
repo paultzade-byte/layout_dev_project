@@ -187,6 +187,25 @@ def test_linux_shortcuts_rewritten_only_if_ours(tmp_path):
     assert si.update_linux("paper", True, dirs=[tmp_path / "нема"], root=root) == []
 
 
+def test_linux_student_shortcut_follows_skin(tmp_path):
+    """«Учень» — окремий репозиторій: його ярлик теж під скін, хоч Exec= веде не в цю теку."""
+    from uiux import shortcut_icons as si
+    apps = tmp_path / "apps"
+    apps.mkdir()
+    student = tmp_path / "layout_student"
+    (apps / "ukr-student.desktop").write_text(_desktop(student, "ukr_student"), encoding="utf-8")
+    changed = si.update_linux("riso", True, dirs=[apps], root=tmp_path / "proj")
+    assert [p.name for p in changed] == ["ukr-student.desktop"]
+    text = (apps / "ukr-student.desktop").read_text(encoding="utf-8")
+    assert f"Icon={ROOT / 'packaging' / 'icons' / 'skins' / 'riso' / 'ukr-student.png'}" in text
+    si.update_linux("riso", False, dirs=[apps], root=tmp_path / "proj")
+    text = (apps / "ukr-student.desktop").read_text(encoding="utf-8")
+    assert f"Icon={ROOT / 'packaging' / 'icons' / 'ukr-student.png'}" in text
+    # чужий ukr-student.desktop (інша програма) не чіпаємо
+    (apps / "ukr-student.desktop").write_text(_desktop(student, "other"), encoding="utf-8")
+    assert si.update_linux("riso", True, dirs=[apps], root=tmp_path / "proj") == []
+
+
 def test_ours_and_rewrite_helpers(tmp_path):
     from uiux import shortcut_icons as si
     root = tmp_path / "a"

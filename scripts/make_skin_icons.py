@@ -1,5 +1,5 @@
-"""Іконки скінів (config/skins.json): оптимізатор (емблема «Ї»), «Статистика текстів», «Живий друк»
-і веб-тренажер — для кожного нового скіна. «Ностальгія» — старі іконки (scripts/make_icons.py),
+"""Іконки скінів (config/skins.json): оптимізатор (емблема «Ї»), «Статистика текстів», «Живий друк»,
+«Учень» (окремий репозиторій ../layout_student, лише ярлик Linux) і веб-тренажер — для кожного нового скіна. «Ностальгія» — старі іконки (scripts/make_icons.py),
 їх цей скрипт не чіпає.
 
     python scripts/make_skin_icons.py [--skin paper ...]
@@ -172,6 +172,62 @@ def live_content(name):
     return img
 
 
+def student_content(name):
+    """«Учень»: клавіша «У» над стовпчиками-інтервалами між натисканнями (як ukr-student.png у ../layout_student)."""
+    sk = SKINS["skins"][name]
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    f = sk["fingers"]
+    bars = sk.get("finger_bars", f)
+    key = (190, 120, 834, 640)
+    ink = sk["text"]
+    if name == "paper":
+        d.rounded_rectangle(key, radius=90, fill="#ffffff", outline=sk["line"], width=24)
+        d.rounded_rectangle((key[0] + 70, key[3] - 78, key[2] - 70, key[3] - 40), radius=19, fill=sk["accent"])
+    elif name == "instrument":
+        _rounded(img, (key[0], key[1] + 36, key[2], key[3] + 36), 90, sk["key_line"])
+        _rounded(img, key, 90, "#34353a", sk["key_face"])
+        d = ImageDraw.Draw(img)
+        ink = sk["key_text"]
+    elif name == "editorial":
+        d.rectangle((key[0], key[3] - 12, key[2], key[3] + 12), fill=sk["text"])
+    elif name == "riso":
+        off = 34
+        d.rounded_rectangle((key[0] + off, key[1] + off, key[2] + off, key[3] + off), radius=90, fill=sk["accent"])
+        d.rounded_rectangle(key, radius=90, fill=sk["finger_fills"]["pinky"], outline=sk["line"], width=22)
+        ink = sk["line"]
+    elif name == "relief":
+        soft_shadow(img, key, 100, offset=56, blur=36, alpha=80)
+        _rounded(img, (key[0], key[1] + 44, key[2], key[3] + 44), 100, sk["key_line"])
+        _rounded(img, key, 100, "#ffffff", f["middle"])
+        d = ImageDraw.Draw(img)
+    letter_y = (key[1] + key[3]) / 2 - (10 if name == "editorial" else 20)
+    if name == "instrument":
+        glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        ImageDraw.Draw(glow).text((S / 2, letter_y), "У", font=_font(430), fill=sk["accent"], anchor="mm")
+        img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(24)))
+        d = ImageDraw.Draw(img)
+    d.text((S / 2, letter_y), "У", font=_font(430), fill=ink, anchor="mm")
+    w, gap, base = 110, 32, 900
+    x = (S - 5 * w - 4 * gap) / 2
+    for fn, h in zip(("pinky", "ring", "middle", "index", "middle"), (110, 170, 80, 140, 60)):
+        box = (x, base - h, x + w, base)
+        if name == "paper":
+            d.rounded_rectangle(box, radius=20, fill="#ffffff", outline=sk["line"], width=12)
+            d.rectangle((box[0] + 6, box[3] - 30, box[2] - 6, box[3] - 6), fill=bars[fn])
+        elif name == "riso":
+            d.rounded_rectangle((box[0] + 12, box[1] + 12, box[2] + 12, box[3] + 12), radius=30, fill=f[fn])
+            d.rounded_rectangle(box, radius=30, fill=sk["panel"], outline=sk["line"], width=12)
+        elif name == "relief":
+            _rounded(img, (box[0], box[1] + 14, box[2], box[3] + 14), 28, sk["key_line"])
+            _rounded(img, box, 28, f[fn], bars[fn])
+            d = ImageDraw.Draw(img)
+        else:
+            d.rounded_rectangle(box, radius=0 if name == "editorial" else 24, fill=bars[fn])
+        x += w + gap
+    return img
+
+
 def compose(name, content, bleed=False, scale=1.0):
     img = tile(SKINS["skins"][name], bleed)
     if scale != 1.0:
@@ -187,10 +243,12 @@ def build(name):
     out.mkdir(parents=True, exist_ok=True)
     web.mkdir(parents=True, exist_ok=True)
     em = emblem(name)
-    for app, content in (("ukr-layout", em), ("ukr-stats", stats_content(name)), ("ukr-live", live_content(name))):
+    for app, content in (("ukr-layout", em), ("ukr-stats", stats_content(name)), ("ukr-live", live_content(name)),
+                         ("ukr-student", student_content(name))):
         img = compose(name, content).resize((256, 256), Image.LANCZOS)
         img.save(out / f"{app}.png")
-        img.save(out / f"{app}.ico", sizes=ICO_SIZES)
+        if app != "ukr-student":            # «Учень» — лише Linux (.png), у exe не йде
+            img.save(out / f"{app}.ico", sizes=ICO_SIZES)
     big = compose(name, em)
     for size in (192, 512):
         big.resize((size, size), Image.LANCZOS).save(web / f"icon-{size}.png")
