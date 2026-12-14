@@ -254,7 +254,8 @@ def test_gui_drag_layer_key_save_and_reopen(tmp_path, monkeypatch):
             pid = next(k.position_id for k in ui.layout.keys
                        if k.layer == 1 and len(k.char) == 1 and not personal.is_filler(k.char))
             phys = by_id[by_id[pid]["base"]]
-            code = _ROWS[phys["key"]][0]
+            # X11 — keycode, Windows — VK (тренажер читає код за tk windowingsystem)
+            code = _ROWS[phys["key"]][1 if root.tk.call("tk", "windowingsystem") == "win32" else 0]
             letter = E(keysym="x", keycode=code, char="x", state=0)
             tw._on_key(E(keysym="Caps_Lock", keycode=66, char="", state=0))
             tw._on_key(letter)
