@@ -11,6 +11,7 @@ tint — заливка bg без рамки (колір групи make_button 
 
 import tkinter as tk
 
+from uiux import smooth
 from uiux.keynav import KeyNav
 from uiux.theme import BUTTON, BUTTON_DISABLED, BUTTON_STYLE, BUTTON_TEXT, KEY_LINE, LINE, TEXT, blend, px
 
@@ -176,16 +177,26 @@ class RoundButton(KeyNav, tk.Canvas):
             return self._draw_styled(w, h)
         super().configure(width=w, height=h)
         self.delete("all")
+        smooth.forget(self, "all")
         normal = o["state"] == "normal"
         fill = o["activebackground"] if ((self._hover or getattr(self, "_focused", False)) and normal) else o["bg"]
         focused = getattr(self, "_focused", False) and normal
+        shape = smooth.Shape() if smooth.enabled() else None
+        r = min(px(o["radius"]), h // 2)
         if o["outline"] or focused:
             line = FOCUS if focused else o["outline"] if normal else o["disabledforeground"]
             b = px(2)
-            self.create_polygon(_rounded(b / 2, b / 2, w - b / 2, h - b / 2, min(px(o["radius"]), h // 2)),
-                                smooth=True, fill=fill, outline=line, width=b)
+            if shape is not None:
+                shape.rrect((0, 0, w, h), r, fill=fill, outline=line, width=b)
+            else:
+                self.create_polygon(_rounded(b / 2, b / 2, w - b / 2, h - b / 2, r),
+                                    smooth=True, fill=fill, outline=line, width=b)
+        elif shape is not None:
+            shape.rrect((0, 0, w, h), r, fill=fill)
         else:
-            self.create_polygon(_rounded(0, 0, w, h, min(px(o["radius"]), h // 2)), smooth=True, fill=fill, outline="")
+            self.create_polygon(_rounded(0, 0, w, h, r), smooth=True, fill=fill, outline="")
+        if shape is not None:
+            shape.put(self, "face")
         self.create_text(w / 2, h / 2, text=o["text"], font=o["font"], tags=("label",),
                          fill=o["fg"] if normal else o["disabledforeground"])
         super().configure(cursor="hand2" if normal else "")
@@ -197,6 +208,8 @@ class RoundButton(KeyNav, tk.Canvas):
         W, H = w + ex_w, h + ex_h
         super().configure(width=W, height=H)
         self.delete("all")
+        smooth.forget(self, "all")
+        shape = smooth.Shape() if smooth.enabled() else None
         normal = o["state"] == "normal"
         focused = getattr(self, "_focused", False) and normal
         fill = o["activebackground"] if ((self._hover or focused) and normal) else o["bg"]
@@ -205,22 +218,32 @@ class RoundButton(KeyNav, tk.Canvas):
         r = min(px(o["radius"]), H // 2)
 
         def poly(box, **kw):
+            if shape is not None:   # PIL: контур і так усередині box, згладжено
+                shape.rrect(box, min(r, (box[3] - box[1]) / 2), fill=kw.get("fill", ""),
+                            outline=kw.get("outline", ""), width=kw.get("width", 1))
+                return
             if kw.get("outline"):   # контур — всередині box (інакше нижній / правий край обрізано)
                 d = int(kw.get("width", 1)) // 2      # Tk малює лінію по цілих пікселях
                 box = (box[0] + d, box[1] + d, box[2] - d - 1, box[3] - d - 1)
             self.create_polygon(_rounded(*box, min(r, (box[3] - box[1]) // 2)), smooth=True, **kw)
+
+        def rect(box, fill):
+            if shape is not None:
+                shape.rect(box, fill)
+            else:
+                self.create_rectangle(*box, fill=fill, outline="", width=0)
         one = 1
         if style == "bar":
             bar = px(4)
             poly((0, 0, W, H), fill=mark or fill, outline="")
             if mark:      # обличчя над смужкою; низ обличчя — прямий
                 poly((0, 0, W, H - bar), fill=fill, outline="")
-                self.create_rectangle(0, H / 2, W, H - bar, fill=fill, outline="", width=0)
+                rect((0, H / 2, W, H - bar), fill)
             poly((0, 0, W, H), fill="", outline=line, width=one)      # рамка — поверх усього
         elif style == "led":
             poly((0, 0, W, H), fill=fill, outline="" if mark else line, width=one)
             if mark:
-                self.create_rectangle(r, px(3), W - r, px(5), fill=mark, outline="", width=0)
+                poly((r, px(3), W - r, px(5)), fill=mark, outline="")
         elif style == "tint":
             poly((0, 0, W, H), fill=fill, outline="" if mark is not None or o["bg"] != BUTTON else line,
                  width=one)
@@ -235,6 +258,8 @@ class RoundButton(KeyNav, tk.Canvas):
         if focused:
             b = px(2)
             poly((0, 0, W - ex_w, H - ex_h), fill="", outline=FOCUS, width=b)
+        if shape is not None:
+            shape.put(self, "face")
         self.create_text((W - ex_w) / 2, (H - ex_h) / 2 + (px(1) if style == "led" and mark else 0),
                          text=o["text"], font=o["font"], fill=o["fg"] if normal else o["disabledforeground"],
                          tags=("label",))

@@ -69,6 +69,8 @@ PRIVACY_TEXT = (
 
 CREDITS_TEXT = (
     "Зроблено на відкритих бібліотеках: Python, Tk, NumPy, Numba, Pillow, PyYAML, pySerial, qrcode. "
+    "Шрифти скінів: Golos Text, Geologica, Inter Tight, Manrope, JetBrains Mono, Unbounded "
+    "(SIL Open Font License 1.1). "
     "Статистика мови — з корпусу UberText (lang-uk), уривки класики — з Вікіджерел (суспільне надбання)."
 )
 
