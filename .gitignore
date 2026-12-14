@@ -58,3 +58,7 @@ config/zmk/snapshots/
 # 8. Збірка exe (PyInstaller)
 /build/
 /dist/
+
+# fontconfig пише .uuid у теки шрифтів, які сканує (uiux.theme.register_fonts)
+assets/fonts/**/.uuid
+assets/fonts/.uuid

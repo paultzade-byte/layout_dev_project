@@ -1,12 +1,12 @@
 [
   {
     "position_id": 0,
-    "char": "з",
+    "char": "ж",
     "is_frozen": false
   },
   {
     "position_id": 1,
-    "char": "с",
+    "char": "п",
     "is_frozen": false
   },
   {
@@ -16,7 +16,7 @@
   },
   {
     "position_id": 3,
-    "char": "м",
+    "char": "д",
     "is_frozen": false
   },
   {
@@ -26,17 +26,17 @@
   },
   {
     "position_id": 5,
-    "char": "ї",
+    "char": "з",
     "is_frozen": false
   },
   {
     "position_id": 6,
-    "char": "т",
+    "char": "с",
     "is_frozen": false
   },
   {
     "position_id": 7,
-    "char": "н",
+    "char": "т",
     "is_frozen": false
   },
   {
@@ -46,22 +46,22 @@
   },
   {
     "position_id": 9,
-    "char": "к",
+    "char": "н",
     "is_frozen": false
   },
   {
     "position_id": 10,
-    "char": "х",
+    "char": "б",
     "is_frozen": false
   },
   {
     "position_id": 11,
-    "char": "ж",
+    "char": ",",
     "is_frozen": false
   },
   {
     "position_id": 12,
-    "char": "д",
+    "char": "к",
     "is_frozen": false
   },
   {
@@ -71,7 +71,7 @@
   },
   {
     "position_id": 14,
-    "char": "б",
+    "char": "ч",
     "is_frozen": false
   },
   {
@@ -86,17 +86,17 @@
   },
   {
     "position_id": 17,
-    "char": "ч",
+    "char": "г",
     "is_frozen": false
   },
   {
     "position_id": 18,
-    "char": "р",
+    "char": "л",
     "is_frozen": false
   },
   {
     "position_id": 19,
-    "char": "е",
+    "char": "х",
     "is_frozen": false
   },
   {
@@ -106,7 +106,7 @@
   },
   {
     "position_id": 21,
-    "char": "п",
+    "char": "и",
     "is_frozen": false
   },
   {
@@ -116,7 +116,7 @@
   },
   {
     "position_id": 23,
-    "char": "и",
+    "char": "р",
     "is_frozen": false
   },
   {
@@ -131,7 +131,7 @@
   },
   {
     "position_id": 26,
-    "char": "г",
+    "char": "ю",
     "is_frozen": false
   },
   {
@@ -141,62 +141,62 @@
   },
   {
     "position_id": 28,
-    "char": "л",
+    "char": "м",
     "is_frozen": false
   },
   {
     "position_id": 29,
-    "char": "ю",
+    "char": "е",
     "is_frozen": false
   },
   {
     "position_id": 30,
-    "char": ",",
+    "char": "й",
     "is_frozen": false
   },
   {
     "position_id": 31,
-    "char": "й",
+    "char": "ї",
     "is_frozen": false
   },
   {
     "position_id": 32,
     "char": "",
-    "is_frozen": true
+    "is_frozen": false
   },
   {
     "position_id": 33,
     "char": "SPA",
-    "is_frozen": true
+    "is_frozen": false
   },
   {
     "position_id": 34,
     "char": "",
-    "is_frozen": true
+    "is_frozen": false
   },
   {
     "position_id": 35,
     "char": "",
-    "is_frozen": true
+    "is_frozen": false
   },
   {
     "position_id": 36,
     "char": "CE",
-    "is_frozen": true
+    "is_frozen": false
   },
   {
     "position_id": 37,
     "char": "",
-    "is_frozen": true
+    "is_frozen": false
   },
   {
     "position_id": 38,
-    "char": "'",
+    "char": "ф",
     "is_frozen": false
   },
   {
     "position_id": 39,
-    "char": "ф",
+    "char": "'",
     "is_frozen": false
   }
 ]

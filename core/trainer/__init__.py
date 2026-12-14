@@ -64,6 +64,7 @@ from core.trainer.history import (  # noqa: F401
 from core.trainer.translate import (  # noqa: F401
     SHIFT_MASK, LOCK_MASK, _ROWS, X11_KEYCODES, WIN_VK, BY_CHAR, ALTGR_MASK, SPACE_KEYCODE, key_outputs,
     can_translate, Translator, _caps_applies, as_is, fit,
+    CORNE_KEYBOARD, _key_levels, CharTranslator, load_corne_keyboard, save_corne_keyboard,
 )
 from core.trainer.session import MIN_ELAPSED_S, PAUSE_S, Session  # noqa: F401
 

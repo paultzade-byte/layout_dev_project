@@ -10,8 +10,8 @@ from uiux.theme import (
     ui_scale,
 )
 from uiux.trainer_parts.consts import (
-    BOARD_SCALES, GENERATED_MODES, MAX_RESERVE_CHUNKS, MIN_TEXT_PX, PROBE_LINES, RESERVE_SAMPLES, TEXT_PAD_X,
-    TEXT_PAD_Y, TEXT_SIZES, TEXT_SPACING, _finger,
+    BOARD_SCALES, GENERATED_MODES, MAX_RESERVE_CHUNKS, MIN_TEXT_PX, MODES, PROBE_LINES, RESERVE_SAMPLES,
+    TEXT_PAD_X, TEXT_PAD_Y, TEXT_SIZES, TEXT_SPACING, _finger,
 )
 from uiux.widgets import keep_on_screen, place_over, screen_room
 
@@ -121,12 +121,15 @@ class ViewMixin:
     def _size_text(self):
         """Шрифт, ширина (як схема) і висота тексту — без прокрутки. Висота — під найдовший
         текст режиму (усі цитати, усі уривки свого тексту; у «Словах» — найдовший рядок,
-        відколи відкрито вікно), щоб схема під текстом не стрибала від рядка до рядка."""
+        відколи відкрито вікно), щоб схема під текстом не стрибала від рядка до рядка. І не лише
+        поточного режиму — найбільша серед усіх режимів, щоб вікно не міняло висоту (і не скакало)
+        при перемиканні «Слова» ↔ «Класика» ↔ «Свій текст»."""
         font = (FONT, self.text_size)
         # спершу шрифт віджету: поки (FONT, size) ніким не вживаний, Tk шукає його заново на
         # кожен «font measure» — і 199 цитат на новому розмірі міряються ~20 с замість мілісекунд
         self.text.config(font=font)
-        lines = max(2, self._count_lines(self.session.text), self._reserved_lines())
+        lines = max(2, self._count_lines(self.session.text),
+                    *(self._reserved_lines(m) for m in self._height_modes()))
         self._sticky_lines[self._layout_key()] = lines
         linespace = int(self.win.tk.call("font", "metrics", font, "-linespace"))
         height = 2 * px(TEXT_PAD_Y) + lines * linespace + (lines - 1) * px(TEXT_SPACING) + px(4)
@@ -152,53 +155,61 @@ class ViewMixin:
             cur += measure(word + " ")
         return lines
 
-    def _layout_key(self):
-        own = self.own_file if self.mode == "own" else None
-        words = self.words if self.mode == "words" else None
-        drill = tuple(self.drill) if self.mode == "letters" else None
-        return (self.mode, self.text_size, self.text_px, self.caps.get(), self.punct.get(), own, words, drill)
+    def _layout_key(self, mode=None):
+        mode = mode or self.mode
+        own = self.own_file if mode == "own" else None
+        words = self.words if mode == "words" else None
+        drill = tuple(self.drill) if mode == "letters" else None
+        return (mode, self.text_size, self.text_px, self.caps.get(), self.punct.get(), own, words, drill)
 
-    def _reserved_lines(self) -> int:
-        """Найбільша висота (у рядках) серед текстів режиму; рахується раз на вигляд."""
-        key = self._layout_key()
+    def _height_modes(self) -> list[str]:
+        """Режими, між якими можна перемкнутися, — висота тексту спільна для всіх них."""
+        return [m for m, *_ in MODES if (m != "own" or self.own_chunks) and (m != "letters" or self.drill)]
+
+    def _reserved_lines(self, mode=None) -> int:
+        """Найбільша висота (у рядках) серед текстів режиму mode (типово — поточного);
+        рахується раз на вигляд."""
+        mode = mode or self.mode
+        key = self._layout_key(mode)
         if key not in self._sticky_lines:
-            if self.mode == "quotes" and self.quote:
+            if mode == "quotes":
                 texts = [trainer.quote_text(q, self.caps.get(), self.punct.get()) for q in self.quotes
                          if not trainer.missing_letters(q, self.order)]
-            elif self.mode == "own" and self.own_chunks:
+            elif mode == "own" and self.own_chunks:
                 texts = self.own_chunks[:MAX_RESERVE_CHUNKS]
             else:
                 texts = []
             self._sticky_lines[key] = max((self._count_lines(t) for t in texts), default=0)
-        if self.mode in GENERATED_MODES:
+        if mode in GENERATED_MODES:
             # рядки різної довжини (2 чи 3 рядки на екрані): висоту беремо за найдовшим з пробних
             # рядків цього рівня (окремий rng — вправи не міняються), щоб вікно не стрибало
             # від рядка до рядка (раніше — лише в «Словах», «Поєднання» росли з 2 до 3 рядків)
             sample_key = (key, self.level)
             if sample_key not in self._sample_lines:
                 self._sample_lines[sample_key] = max(
-                    (self._count_lines(t) for t in self._probe_lines()), default=0)
+                    (self._count_lines(t) for t in self._probe_lines(mode)), default=0)
             return max(self._sticky_lines[key], self._sample_lines[sample_key])
         return self._sticky_lines[key]
 
-    def _probe_lines(self) -> list[str]:
-        """Пробні рядки поточного режиму й рівня (як у _new_line, але з окремим rng)."""
+    def _probe_lines(self, mode=None) -> list[str]:
+        """Пробні рядки режиму mode (типово — поточного) і рівня (як у _new_line, але з окремим rng)."""
+        mode = mode or self.mode
         allowed = trainer.letters_at(self.order, self.level)
         focus = allowed[-1] if self.level > 0 else None
         probe = trainer.WordSource(self.source.words, self.source.bigrams, random.Random(self.level))
-        if self.mode == "letters" and self.drill:
+        if mode == "letters" and self.drill:
             return [probe.letter_drill_line(self.drill, self.order) for _ in range(PROBE_LINES)]
-        if self.mode == "ngrams":
+        if mode == "ngrams":
             targets = trainer.hard_targets(self.hard_ngrams, allowed)
-        elif self.mode == "rolls":
+        elif mode == "rolls":
             targets = trainer.roll_targets(self.source.bigrams, self.fingers, allowed)
         else:
             targets = []
         if targets:
             return [probe.ngram_line(targets, allowed) for _ in range(PROBE_LINES)]
-        if self.mode == "alternation" and len({self.fingers[c][0] for c in allowed if c in self.fingers}) > 1:
+        if mode == "alternation" and len({self.fingers[c][0] for c in allowed if c in self.fingers}) > 1:
             return [probe.alternation_line(allowed, self.fingers, focus) for _ in range(PROBE_LINES)]
-        if self.mode == "words":
+        if mode == "words":
             n = self.words
             # один довгий пробний рядок, нарізаний по n слів (вибір слів — один раз, швидко)
             many = probe.line(allowed, focus, words=n * RESERVE_SAMPLES, punct=self.punct.get()).split(" ")
