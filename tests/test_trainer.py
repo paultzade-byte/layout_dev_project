@@ -686,6 +686,32 @@ def test_window_does_not_jump(tmp_path, monkeypatch):
 
 
 @needs_display
+def test_window_height_same_in_every_mode(tmp_path, monkeypatch):
+    """Баг 2026-12-13: «Слова» / «Поєднання» мали 2 рядки тексту, «Класика» й «Свій текст» — 4,
+    і вікно при перемиканні режимів міняло висоту (схема під текстом скакала)."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    own = tmp_path / "own.txt"
+    own.write_text(" ".join(["пам'ять фронт подвір'я телефон"] * 200), encoding="utf-8")
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        assert tw._load_own(str(own))
+        sizes = set()
+        for mode in ["words", "ngrams", "alternation", "rolls", "quotes", "own", "words", "quotes"]:
+            tw._set_mode(mode)
+            root.update()
+            sizes.add((tw.win.winfo_height(), tw.text_lines))
+        assert len(sizes) == 1
+        tw.close()
+    finally:
+        root.destroy()
+
+
+@needs_display
 @pytest.mark.parametrize("geometry_name", ["generic_105_alpha", "dactyl"])
 def test_window_size_steady_while_typing(tmp_path, monkeypatch, geometry_name):
     """Баг 2026-12-05: під час друку вікно міняло ширину (рядок швидкості «Швидкість…» /
@@ -1327,3 +1353,100 @@ def test_punct_checkbox_in_words_mode(tmp_path, monkeypatch):
         tw.close()
     finally:
         root.destroy()
+
+
+def test_corne_char_translator_by_position(tmp_path, monkeypatch):
+    """Corne надсилає літери свого шару CYR: літера -> позиція -> літера нової розкладки."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    geometry = geometry_config("corne_42")
+    new = _chars("corne_42")
+    ids = [p for p, c in sorted(new.items()) if c and c.isalpha()][:3]
+    a, b, c = ids
+    installed = dict(new)
+    installed[a], installed[b], installed[c] = new[b], new[c], new[a]   # на клаві — інша розкладка
+    tr = T.CharTranslator(installed, new, geometry)
+    assert not tr.same and T.CharTranslator(new, new, geometry).same
+    assert tr.translate(installed[a]) == new[a] and tr.translate(installed[b].upper()) == new[b].upper()
+    assert tr.translate(" ") == " " and tr.translate("") is None and tr.translate("!") == "!"
+    comma = next(p for p, ch in new.items() if ch == ",")
+    moved = dict(new)
+    moved[comma], moved[a] = new[a], ","                        # кома на новому місці
+    tr = T.CharTranslator(new, moved, geometry)
+    assert tr.translate(new[a]) == "," and tr.translate(new[a].upper()) == "."
+    assert tr.translate(",") == new[a] and tr.translate(".") == new[a].upper()
+    # збереження в settings (останній відомий шар Corne)
+    assert T.load_corne_keyboard() == {}
+    saved = T.save_corne_keyboard([{"position_id": p, "char": ch, "is_frozen": False}
+                                   for p, ch in installed.items()])
+    assert T.load_corne_keyboard() == saved == {p: ch for p, ch in installed.items() if ch}
+
+
+@needs_display
+def test_corne_trainer_reads_keyboard_and_translates(tmp_path, monkeypatch):
+    """Corne: «Клавіші» активна; «перекладати» читає шар CYR (Studio), без кабелю — збережений."""
+    import sys
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from uiux import app as A, trainer as TW
+    root = tk.Tk()
+    errors = []
+    monkeypatch.setattr(__import__("tkinter.messagebox").messagebox, "showerror", lambda *a, **k: errors.append(a))
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("corne_42"), geometry_name="corne_42")
+        root.update()
+        tw = ui.on_train()
+        root.update()
+        assert str(tw.button_translate["state"]) == "normal" and not tw.translate
+
+        def wait():
+            for _ in range(100):
+                root.update()
+                if not tw._corne_reading:
+                    return
+                root.after(20)
+            raise AssertionError("читання Corne не завершилось")
+
+        def failing():
+            raise RuntimeError("клавіатуру не знайдено")
+        monkeypatch.setitem(sys.modules, "keyboard_sync", SimpleNamespace(read_layout=failing))
+        tw._toggle_translate(); wait()
+        assert errors and not tw.translate                 # ні клави, ні збереженого — як є
+
+        letters = [p for p, c in sorted(tw.chars.items()) if c and c.isalpha()]
+        installed = dict(tw.chars)
+        installed[letters[0]], installed[letters[1]] = tw.chars[letters[1]], tw.chars[letters[0]]
+        items = [{"position_id": p, "char": c, "is_frozen": False} for p, c in installed.items()]
+        monkeypatch.setitem(sys.modules, "keyboard_sync", SimpleNamespace(read_layout=lambda: items))
+        tw._toggle_translate(); wait()
+        assert tw.translate and tw.button_translate["text"] == "Клавіші: перекладати"
+        for _ in range(8):                                  # друкуємо «старими» літерами Corne
+            ch = tw.session.text[tw.session.pos]
+            sent = " " if ch == " " else installed[next(p for p, c in tw.chars.items() if c == ch)]
+            tw._on_key(SimpleNamespace(keysym="x", keycode=0, char=sent, state=0))
+        assert tw.session.pos == 8 and tw.session.errors == 0
+        tw.close()
+
+        # наступне вікно: без кабелю — останній прочитаний шар, перекладач одразу ввімкнено
+        monkeypatch.setitem(sys.modules, "keyboard_sync", SimpleNamespace(read_layout=failing))
+        tw = ui.on_train()
+        root.update()
+        assert tw.translate and tw.corne_tr and not tw.corne_tr.same
+        tw._toggle_translate()
+        assert not tw.translate
+        tw._toggle_translate(); wait()
+        assert tw.translate and len(errors) == 1            # збережений шар, без помилки
+        tw.close()
+    finally:
+        root.destroy()
+
+
+def test_dactyl_translates_from_corne_layer(tmp_path, monkeypatch):
+    """Dactyl (same_ids_as corne_42): друк на Corne -> літера розкладки Dactyl з тієї ж клавіші; ґ з CYR_S."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    corne, dactyl = geometry_config("corne_42"), geometry_config("dactyl")
+    installed = _chars("corne_42")
+    new = {p: c for p, c in _chars("dactyl").items() if c}
+    tr = T.CharTranslator(installed, new, dactyl, corne)
+    for p, ch in installed.items():
+        if ch and ch.isalpha() and p in new and new[p].isalpha():
+            assert tr.translate(ch) == new[p]
+    assert tr.translate("ґ") == "ґ"          # Corne: CYR_S, Dactyl: AltGr+г

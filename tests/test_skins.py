@@ -151,6 +151,7 @@ def test_skin_icon_path(monkeypatch):
 def test_spec_ships_skins():
     spec = (ROOT / "packaging" / "ukr_layout.spec").read_text(encoding="utf-8")
     assert '"skins.json"' in spec and 'icons/skins/' in spec
+    assert 'assets/fonts/' in spec and '".txt"' in spec      # шрифти скінів разом з OFL.txt
 
 
 # ------------------------------------------------------------------ ярлики (лише моки)

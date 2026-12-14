@@ -14,6 +14,7 @@ install(root) — раз після tk.Tk(): кожні CHECK_MS перевір�
 
 from __future__ import annotations
 
+import re
 import sys
 import tkinter as tk
 
@@ -138,6 +139,16 @@ def rescue(x: int, y: int, w: int, h: int, mons: list[Rect],
     return nx, ny
 
 
+def frame_xy(win) -> tuple[int, int]:
+    """Лівий верхній кут рамки вікна — у тих самих координатах, що й win.geometry("+x+y").
+    Не winfo_x/winfo_y: на X11 (Xfwm4 та ін.) вони дають кут вмісту, тобто рамку + бордюр
+    і заголовок, — і geometry(f"+{winfo_x}+…") щоразу зсуває вікно на ширину бордюру."""
+    m = re.search(r"\+(-?\d+)\+(-?\d+)$", win.wm_geometry())    # «WxH+X+Y», від'ємне — «+-5»
+    if m is None:                                  # рідкісне «-X» (від правого краю) — як раніше
+        return win.winfo_x(), win.winfo_y()
+    return int(m.group(1)), int(m.group(2))
+
+
 def _windows(root) -> list:
     out, todo = [], [root]
     while todo:
@@ -155,7 +166,7 @@ def check(root) -> int:
         try:
             if not win.winfo_ismapped() or win.wm_state() in ("withdrawn", "iconic"):
                 continue
-            x, y, w, h = win.winfo_x(), win.winfo_y(), win.winfo_width(), win.winfo_height()
+            (x, y), w, h = frame_xy(win), win.winfo_width(), win.winfo_height()
             if mons is None:
                 mons = monitors(root)
             new = rescue(x, y, w, h, mons)

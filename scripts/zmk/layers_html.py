@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import draw_layers as dl  # noqa: E402
 from studio import keycode_name  # noqa: E402
 
-ORDER = ["GRAPH", "CYR", "GRAPH_ALT", "CYR_S", "DIGITS", "SYMBOL", "FN", "FN_C", "KAOMOJI", "BT"]
+ORDER = ["GRAPH", "CYR", "GRAPH_ALT", "CYR_S", "DIGITS", "SYMBOL", "FN", "FN_C", "EMOJI", "EMOJI_TXT", "BT"]
 ABOUT = {
     "GRAPH": "База, латиниця.",
     "CYR": "База, кирилиця (розкладка з оптимізатора).",
@@ -28,8 +28,11 @@ ABOUT = {
     "SYMBOL": "Пунктуація. Спільний: де кирилиця друкує інше, воно показане в кутку.",
     "FN": "Медіа, F-клавіші, мишка, мова, Bluetooth.",
     "FN_C": "Умовний: вмикається сам, коли CYR + FN. Перекриває FN у кирилиці.",
-    "KAOMOJI": "ВИМКНЕНО 2026-12-05: усі клавіші прозорі, при наступній прошивці шар і комбо прибрати. Було: текстові смайлики: N + R разом (лівий безіменний + мізинець, домашній ряд, лише на GRAPH) вмикає шар на одне "
-               "натискання. Друкує через Ctrl+Shift+U, тож мова ОС має бути латиниця.",
+    "EMOJI": "Емодзі (Linux): друкує через Ctrl+Shift+U, тож мова ОС має бути латиниця. "
+             "Кути — ❌ / ✅, під пальцями правої — 👌 👍 👀, під лівим вказівним — 🤝; "
+             "позитив угорі, негатив і сльози внизу.",
+    "EMOJI_TXT": "Ті самі емодзі на тих самих місцях, але друкує текстовий код (:fire:, :+1:) — "
+                 "його самі перетворюють Telegram, Slack, Discord, GitHub на будь-якій ОС.",
     "BT": "Службовий: Bluetooth-профілі (hp, mac, phone, nout), USB⇄BT, очищення активного профілю. "
           "Кожна дія сама вимикає шар і повертає туди, де була.",
 }
@@ -98,6 +101,8 @@ def key(b, lang):
     L = dl.lname.get(p1)
     if n in ("Key Press", "No Repeat"):  # No Repeat = &nr, літера без автоповтору
         return dict(tap=lab(p1, lang), kind="key")
+    if n.startswith("sc: "):  # текстовий код того самого емодзі (шар EMOJI_TXT)
+        return dict(tap=KAOMOJI.get(n[4:], n[4:]), kind="key emo")
     if n.startswith("km: "):  # макрос-смайлик з gen_kaomoji.py (репо прошивки)
         return dict(tap=KAOMOJI.get(n[4:], n[4:]), kind="key emo")
     if n == "Transparent":
@@ -186,6 +191,10 @@ def activators(name, d):
                     out.append(f"утримання: {pos_name(i)} на {l['name']}")
     if name == "FN_C":
         out.append("автоматично: CYR + FN разом")
+    if name == "EMOJI":  # комбо, з дампу не видно
+        out.append("N + R разом (лівий мізинець + безіменний, домашній ряд, лише на GRAPH) — на одне натискання")
+    if name == "EMOJI_TXT":
+        out.append("R + T разом (лівий безіменний + середній, домашній ряд, лише на GRAPH) — на одне натискання")
     if name == "BT":  # комбо (не біндинг шару), тож з дампу не видно
         out.insert(0, "увімк./вимк.: Esc + Enter разом (обидва верхні кути, тап), з будь-якого шару")
     return out
@@ -219,19 +228,19 @@ CSS = """
   --bg: #f4f5f7; --panel: #ffffff; --fg: #1c2230; --muted: #626b7d; --line: #d8dce4;
   --key: #ffffff; --key-edge: #c9ced8; --faint: #b7bdc9; --mark: #d9480f;
   --l-graph: #3b6fd8; --l-cyr: #c2410c; --l-graph-alt: #0f8a7e; --l-cyr-s: #b45309;
-  --l-digits: #7c3aed; --l-symbol: #be185d; --l-fn: #4b5563; --l-fn-c: #6b7280; --l-kaomoji: #a16207; --l-bt: #2563eb;
+  --l-digits: #7c3aed; --l-symbol: #be185d; --l-fn: #4b5563; --l-fn-c: #6b7280; --l-emoji: #a16207; --l-emoji-txt: #4d7c0f; --l-bt: #2563eb;
   --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #11141a; --panel: #181c24; --fg: #e4e8f0; --muted: #9aa3b5; --line: #2a303c;
   --key: #1f2430; --key-edge: #343b4a; --faint: #4a5263; --mark: #ff8a4c;
   --l-graph: #7ea2ff; --l-cyr: #ff9a6b; --l-graph-alt: #4fd1c0; --l-cyr-s: #f6b45a;
-  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; --l-kaomoji: #facc15; --l-bt: #60a5fa; color-scheme: dark } }
+  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; --l-emoji: #facc15; --l-emoji-txt: #a3e635; --l-bt: #60a5fa; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #11141a; --panel: #181c24; --fg: #e4e8f0; --muted: #9aa3b5; --line: #2a303c;
   --key: #1f2430; --key-edge: #343b4a; --faint: #4a5263; --mark: #ff8a4c;
   --l-graph: #7ea2ff; --l-cyr: #ff9a6b; --l-graph-alt: #4fd1c0; --l-cyr-s: #f6b45a;
-  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; --l-kaomoji: #facc15; --l-bt: #60a5fa; color-scheme: dark }
+  --l-digits: #b69cff; --l-symbol: #f47fb4; --l-fn: #a3acbd; --l-fn-c: #8b94a6; --l-emoji: #facc15; --l-emoji-txt: #a3e635; --l-bt: #60a5fa; color-scheme: dark }
 body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.5;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 main { max-width: 980px; margin: 0 auto; padding-block: 28px 64px; display: grid; gap: 22px; }
@@ -276,7 +285,7 @@ nav a:focus-visible { outline: 2px solid var(--l-graph); outline-offset: 2px; }
 .flag { position: absolute; bottom: 2px; left: 4px; font: 600 .55rem var(--mono); color: var(--mark); text-transform: uppercase; }
 .legend .alt { position: static; }
 .pad { visibility: hidden; }
-.emo .tap { font-size: .68rem; line-height: 1.15; }
+.emo .tap { font-size: 1.5rem; line-height: 1.1; }
 footer { color: var(--muted); font-size: .82rem; }
 .variants .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .variants input { position: absolute; opacity: 0; pointer-events: none; }

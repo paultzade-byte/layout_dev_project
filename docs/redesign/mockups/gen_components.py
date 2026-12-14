@@ -121,7 +121,7 @@ def page(name):
                  + f'<span style="padding: 2px 14px 4px 34px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: {dim}">ПОЧАТИ З…</span>'
                  + item("↺ ЙЦУКЕН", "лише «Звичайна»", disabled=True) + item("↺ За замовчуванням") + sep + item("Скрін")
                  + item("Експорт…", "лише «Звичайна»", disabled=True) + '</div>')
-    layers = ["GRAPH", "CYR", "GRAPH_ALT", "CYR_S", "DIGITS", "SYMBOL", "FN", "FN_C", "KAOMOJI", "BT"]
+    layers = ["GRAPH", "CYR", "GRAPH_ALT", "CYR_S", "DIGITS", "SYMBOL", "FN", "FN_C", "EMOJI", "EMOJI_TXT", "BT"]
     layer_menu = (f'<div role="menu" aria-label="Шари" style="width: 220px; padding: 6px 0; display: flex; flex-direction: column; color: {text}; {st["pop"]}">'
                   + "".join(item(l, hover=(l == "CYR")) for l in layers) + '</div>')
     preset_menu = (f'<div role="menu" aria-label="Пресети" style="width: 250px; padding: 6px 0; display: flex; flex-direction: column; color: {text}; {st["pop"]}">'

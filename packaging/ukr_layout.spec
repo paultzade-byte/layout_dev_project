@@ -37,6 +37,11 @@ datas += [(str(ICONS / "ukr-layout.png"), "icons")]
 datas += [(str(f), f"icons/skins/{f.parent.name}") for f in sorted((ICONS / "skins").glob("*/*"))
           if f.suffix in (".png", ".ico") and f.stem != "ukr-student"]   # «Учень» — не в exe, лише ярлик Linux
 
+# шрифти скінів (OFL 1.1, scripts/make_fonts.py) з ліцензіями: assets/fonts/<родина>/*.ttf + OFL.txt —
+# uiux.theme.register_fonts підключає їх лише для процесу; спільні для трьох exe
+datas += [(str(f), f"assets/fonts/{f.parent.name}") for f in sorted((ROOT / "assets" / "fonts").glob("*/*"))
+          if f.suffix in (".ttf", ".txt")]
+
 a = Analysis(
     [str(ROOT / "ukr_layout.py")],
     pathex=[str(ROOT), str(ROOT / "scripts" / "zmk")],

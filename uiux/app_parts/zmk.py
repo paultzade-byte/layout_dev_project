@@ -133,6 +133,15 @@ class ZmkMixin:
         messagebox.showerror("Клавіатура", f"{type(error).__name__}: {error}")
 
     @staticmethod
+    def _remember_keyboard(items):
+        """Що зараз у шарі CYR на Corne — для перекладача тренажера (trainer.CharTranslator)."""
+        from core import trainer
+        try:
+            trainer.save_corne_keyboard(items)
+        except (OSError, KeyError, TypeError, ValueError):
+            pass                        # лише підказка тренажеру: не завадити записові
+
+    @staticmethod
     def _keyboard_sync():
         if str(ZMK_SCRIPTS) not in sys.path:
             sys.path.insert(0, str(ZMK_SCRIPTS))
@@ -167,6 +176,7 @@ class ZmkMixin:
         self._set_keyboard_buttons("normal")
         cyr = next(l for l in plan.target["layers"] if l["name"] == "CYR")["bindings"]
         self.layer_view.sync_layer("CYR", cyr)  # незаписані зміни інших шарів лишаються
+        self._remember_keyboard(self._keyboard_sync().cfl.extract(plan.target))
         self._notify_layout_changed()
         root = Path(__file__).resolve().parents[2]   # uiux/app_parts/ -> корінь репо
         rel = lambda p: str(p.relative_to(root)) if root in p.parents else str(p)  # noqa: E731
@@ -206,6 +216,7 @@ class ZmkMixin:
     def _layers_written(self, plan, out):
         self._set_keyboard_buttons("normal")
         self._set_layers_dump(out["dump"], f"{out['written'].name} (щойно записано)")
+        self._remember_keyboard(self._keyboard_sync().cfl.extract(out["dump"]))
         root = Path(__file__).resolve().parents[2]   # uiux/app_parts/ -> корінь репо
         rel = lambda p: str(p.relative_to(root)) if root in p.parents else str(p)  # noqa: E731
         self.toasts.show("\n".join([
@@ -222,6 +233,7 @@ class ZmkMixin:
         self._set_keyboard_buttons("normal")
         self._set_layers_dump(dump, f"клавіатура, {self._now()}")
         items = self._keyboard_sync().cfl.extract(dump)
+        self._remember_keyboard(items)
         # тхамби/порожні кути на клавіатурі не мають літер — лишаємо, як на екрані
         frozen = {k.position_id: k.is_frozen for k in self.layout.keys}
         data = [{"position_id": d["position_id"], "char": d["char"],
