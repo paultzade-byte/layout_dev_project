@@ -110,6 +110,8 @@ def merged_skin(skin: dict) -> dict:
     for key in ("finger_bars", "finger_fills"):
         value = skin.get(key) if isinstance(skin.get(key), dict) else {}
         out[key] = {k: _ok(value.get(k), v) for k, v in out["fingers"].items()}
+    if isinstance(skin.get("display"), dict):   # необов'язковий шрифт заголовка
+        out["display"] = {k: _ok(skin["display"].get(k), v) for k, v in out["font"].items()}
     return out
 
 
@@ -207,10 +209,73 @@ LINK_HOVER = "#a9c1fb" if _OLD else blend(ACCENT, TEXT, 0.6)
 # текст на DROP_OK (тінь AltGr-символу, підсвічена мітка) — найконтрастніший
 DROP_TEXT = ink_on(DROP_OK, KEY_TEXT, BG, TEXT)
 
-# шрифт інтерфейсу: на кожній ОС — штатний (Ubuntu на Windows/macOS немає,
-# і Tk підставив би випадковий)
-FONT = _S["font"][_PLATFORM]
-MONO_FONT = _S["mono"][_PLATFORM]
+# Шрифти, вбудовані в програму (assets/fonts/<тека>/<префікс>-Regular|Bold.ttf, OFL 1.1 — OFL.txt поруч;
+# робить scripts/make_fonts.py): тека -> (назва родини, префікс файлу).
+BUNDLED_FONTS = {
+    "golostext": ("Golos Text", "GolosText"),
+    "geologica": ("Geologica", "Geologica"),
+    "intertight": ("Inter Tight", "InterTight"),
+    "manrope": ("Manrope", "Manrope"),
+    "jetbrainsmono": ("JetBrains Mono", "JetBrainsMono"),
+    "unbounded": ("Unbounded", "Unbounded"),
+}
+
+
+def fonts_dir():
+    from config.paths import PROJ_DIR
+    return PROJ_DIR / "assets" / "fonts"
+
+
+def register_fonts(root_dir=None) -> set:
+    """Зробити вбудовані шрифти видимими для Tk цього процесу (у систему нічого не ставиться) — ДО того,
+    як Tk шукатиме шрифт. Linux: fontconfig FcConfigAppFontAddDir; Windows: AddFontResourceExW(FR_PRIVATE);
+    macOS — поки ні. Повертає назви родин, які вдалося підключити (решта скінів — на штатних шрифтах ОС)."""
+    root_dir = fonts_dir() if root_dir is None else root_dir
+    present = {family for folder, (family, prefix) in BUNDLED_FONTS.items()
+               if (root_dir / folder / f"{prefix}-Regular.ttf").exists()}
+    if not present:
+        return set()
+    try:
+        import ctypes
+        if sys.platform.startswith("linux"):
+            import ctypes.util
+            lib = ctypes.util.find_library("fontconfig")
+            if not lib:
+                return set()
+            fc = ctypes.CDLL(lib)
+            fc.FcConfigAppFontAddDir.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+            return present if fc.FcConfigAppFontAddDir(None, os.fsencode(root_dir)) else set()
+        if sys.platform == "win32":
+            add = ctypes.windll.gdi32.AddFontResourceExW
+            add.argtypes = [ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
+            ok = set()
+            for folder, (family, prefix) in BUNDLED_FONTS.items():
+                files = sorted((root_dir / folder).glob(f"{prefix}-*.ttf"))
+                if files and all(add(str(f), 0x10, None) > 0 for f in files):   # 0x10 = FR_PRIVATE
+                    ok.add(family)
+            return ok
+    except Exception:
+        pass
+    return set()
+
+
+REGISTERED_FONTS = register_fonts()
+_BUNDLED_FAMILIES = {family for family, _prefix in BUNDLED_FONTS.values()}
+
+
+def _font_or_default(name: str, key: str) -> str:
+    """Вбудований шрифт, який не підключився (macOS, зламана збірка), — штатний шрифт ОС з «Ностальгії»:
+    інакше Tk підставив би випадковий."""
+    if name in _BUNDLED_FAMILIES and name not in REGISTERED_FONTS:
+        return NOSTALGIA[key][_PLATFORM]
+    return name
+
+
+# шрифт інтерфейсу скіна; штатні ОС — свої на кожній (Ubuntu на Windows/macOS немає)
+FONT = _font_or_default(_S["font"][_PLATFORM], "font")
+MONO_FONT = _font_or_default(_S["mono"][_PLATFORM], "mono")
+# заголовок «Розкладка» (у «Ризографі» — Unbounded, як у макеті); немає "display" — FONT
+DISPLAY_FONT = _font_or_default(_S["display"][_PLATFORM], "font") if _S.get("display") else FONT
 KEY_FONT = (FONT, 17, "bold")
 
 # Масштаб інтерфейсу. Шрифти Tk задано в пунктах — їх Tk сам збільшує на екрані з

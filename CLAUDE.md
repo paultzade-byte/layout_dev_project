@@ -80,7 +80,14 @@
   старі назви констант + `KEY_STYLE` / `BUTTON_STYLE` / `ACCENT_TEXT` / `BUTTON_TEXT` / `FINGER_BARS` / `FINGER_FILLS` / `INK`…
   Текст на ACCENT — `ACCENT_TEXT`, не `KEY_TEXT`; нові кольори — лише з теми (тест контрасту в `tests/test_skins.py`).
   Клавіші в стилі скіна — `uiux/keycap.py` (fill / bar / led / tint / ink / relief; дошка й схема тренажера), кнопки —
-  `RoundButton(style=…)`. Картинки `uiux/render.py` — завжди палітра «Ностальгії». Нові скіни: емблема «Ї», меню «Файли»
+  `RoundButton(style=…)`; обидва малюються згладжено через `uiux/smooth.py` (PIL, ×4 + LANCZOS, кеш;
+  фон кутів — `tk.Canvas.cget(canvas, "bg")`, бо `RoundButton.cget("bg")` = колір кнопки; `UKR_SMOOTH=0` — старі полігони Tk).
+  Шрифти скінів вбудовані: `assets/fonts/<родина>/<Префікс>-Regular|Bold.ttf` + `OFL.txt` (статичні 400/700, нарізані
+  `scripts/make_fonts.py` зі змінних TTF google/fonts, потрібен fontTools лише для розробки: у змінних типовий
+  екземпляр буває тонким, і fontconfig бере не ту насиченість). `theme.register_fonts()` під час імпорту: Linux —
+  `FcConfigAppFontAddDir`, Windows — `AddFontResourceExW(FR_PRIVATE)`, macOS — ні (штатні шрифти). Не підключився —
+  `_font_or_default` бере шрифт «Ностальгії». Ключі скіна `font` / `mono` / `display` (заголовок «Розкладка»,
+  `DISPLAY_FONT`). Новий шрифт: `BUNDLED_FONTS` у theme + `FAMILIES` у make_fonts (тест звіряє) + THIRD_PARTY_NOTICES. Картинки `uiux/render.py` — завжди палітра «Ностальгії». Нові скіни: емблема «Ї», меню «Файли»
   (піктограма; файлові кнопки — невидимі атрибути), «Тренування» по центру (`NEW_LOOK` в app.py).
   `uiux/settings_window.py` — вікно «Налаштування» (шестерня; оптимізатор і «Статистика текстів»): скін, «Іконки програм у
   стилі скіна» (`skin_icons`), «Перезапустити зараз». Іконки скінів — `packaging/icons/skins/<скін>/`, `theme.skin_icon_path`;

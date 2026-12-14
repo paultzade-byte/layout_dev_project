@@ -70,6 +70,11 @@ Linux: ярлики в меню застосунків і на робочому 
   частоти слів; ваги штрафів — `config/moves.yaml` (Corne) і
   `config/moves_standard.yaml` (ANSI).
 - `uiux/` — вікно (Tkinter), `core/export.py` — експорт в ОС.
+- `config/skins.json` — скіни інтерфейсу. Їхні шрифти вбудовані: `assets/fonts/`,
+  Golos Text, Geologica, Inter Tight, Manrope, JetBrains Mono, Unbounded, усі під SIL Open
+  Font License 1.1 (`OFL.txt` поруч, подробиці — [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+  Програма підключає їх лише для себе (Linux, Windows), у систему нічого не ставить.
+  На macOS поки штатні шрифти.
 
 Докладніше для розробки — `CLAUDE.md`, журнал рішень — `docs/WORKLOG.md`.
 
@@ -80,6 +85,8 @@ Linux: ярлики в меню застосунків і на робочому 
 громадських і благодійних справ); комерційне використання — лише з письмового дозволу автора.
 Умови використання — [TERMS.md](TERMS.md), приватність — [PRIVACY.md](PRIVACY.md),
 сторонні компоненти й дані — [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Вбудовані шрифти (`assets/fonts/`) — не під PolyForm: кожен має власну ліцензію
+SIL OFL 1.1 (`assets/fonts/<родина>/OFL.txt`).
 У програмах те саме — кнопка ⓘ.
 
 **Що саме ліцензовано:** чотири програми проєкту (оптимізатор, «Статистика текстів», веб-тренажер,

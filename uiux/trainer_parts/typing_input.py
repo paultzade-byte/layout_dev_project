@@ -37,6 +37,7 @@ class InputMixin:
                     "Перекладати: тренажер читає шар CYR з клавіатури (USB, вкладку zmk.studio закрити) "
                     "і бере літеру нової розкладки з тієї ж клавіші — можна вчити розкладку з дошки, "
                     "не записуючи її на клавіатуру. Без кабелю — останній прочитаний / записаний шар.\n"
+                    "Dactyl: друкуй на Corne — літери беруться з розкладки Dactyl (ті самі клавіші).\n"
                     "Як є: розкладку з дошки вже записано («На клаву») — літери такі, як надсилає Corne.")
         if not self.can_translate:
             return ("Ця клавіатура сама надсилає літери з прошивки — друкуй як є. Перекладач фізичних "
@@ -109,7 +110,7 @@ class InputMixin:
                     parent=self.win)
                 return
             note = "Corne не прочитано — беру останній відомий шар CYR.\n"
-        self.corne_tr = trainer.CharTranslator(installed, self.chars, self.geometry)
+        self.corne_tr = trainer.CharTranslator(installed, self.chars, self.geometry, self.corne_geometry)
         self._set_corne_translate(True)
         same = ("На Corne вже ця розкладка — переклад нічого не змінить."
                 if self.corne_tr.same else "Друкуй на Corne — літери беруться з розкладки на дошці.")

@@ -152,9 +152,12 @@ class CharTranslator:
     installed: dict[int, str]
     chars: dict[int, str]
     geometry: dict
+    installed_geometry: dict | None = None   # геометрія шару на клаві (Corne), якщо дошка — інша
+                                             # з тими самими id (Dactyl: same_ids_as); None — та сама
 
     def __post_init__(self):
         new = _key_levels(self.chars, self.geometry)
+        new_altgr = {lv[2] for lv in new.values() if lv[2]}
         self.table: dict[str, str | None] = {}
         # однією рукою: {шар: {літера на клавіатурі: літера шару тієї ж клавіші}} (копія шару — "base")
         self.layers: dict[int, dict[str, str | None]] = {}
@@ -164,11 +167,14 @@ class CharTranslator:
             layer, base = layer_of.get(pid, (0, None))
             if layer and base is not None and ch:
                 on_layer.setdefault(layer, {})[base] = ch
-        for p, levels in _key_levels(self.installed, self.geometry).items():
+        for p, levels in _key_levels(self.installed, self.installed_geometry or self.geometry).items():
             target = new.get(p, (None, None, None))
             for i, ch in enumerate(levels):
                 if ch:
-                    self.table.setdefault(ch, target[i])
+                    to = target[i]
+                    if to is None and i == 2 and ch in new_altgr:
+                        to = ch          # ґ: на Corne — клавіша CYR_S, на Dactyl — AltGr+г; лишаємо ґ
+                    self.table.setdefault(ch, to)
             for layer, chars in on_layer.items():
                 ch = chars.get(p)
                 for i, sent in enumerate(levels[:2]):     # шар — без AltGr

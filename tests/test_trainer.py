@@ -686,6 +686,32 @@ def test_window_does_not_jump(tmp_path, monkeypatch):
 
 
 @needs_display
+def test_window_height_same_in_every_mode(tmp_path, monkeypatch):
+    """Баг 2026-12-13: «Слова» / «Поєднання» мали 2 рядки тексту, «Класика» й «Свій текст» — 4,
+    і вікно при перемиканні режимів міняло висоту (схема під текстом скакала)."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    own = tmp_path / "own.txt"
+    own.write_text(" ".join(["пам'ять фронт подвір'я телефон"] * 200), encoding="utf-8")
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        tw = ui.on_train()
+        assert tw._load_own(str(own))
+        sizes = set()
+        for mode in ["words", "ngrams", "alternation", "rolls", "quotes", "own", "words", "quotes"]:
+            tw._set_mode(mode)
+            root.update()
+            sizes.add((tw.win.winfo_height(), tw.text_lines))
+        assert len(sizes) == 1
+        tw.close()
+    finally:
+        root.destroy()
+
+
+@needs_display
 @pytest.mark.parametrize("geometry_name", ["generic_105_alpha", "dactyl"])
 def test_window_size_steady_while_typing(tmp_path, monkeypatch, geometry_name):
     """Баг 2026-12-05: під час друку вікно міняло ширину (рядок швидкості «Швидкість…» /
@@ -1411,3 +1437,16 @@ def test_corne_trainer_reads_keyboard_and_translates(tmp_path, monkeypatch):
         tw.close()
     finally:
         root.destroy()
+
+
+def test_dactyl_translates_from_corne_layer(tmp_path, monkeypatch):
+    """Dactyl (same_ids_as corne_42): друк на Corne -> літера розкладки Dactyl з тієї ж клавіші; ґ з CYR_S."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    corne, dactyl = geometry_config("corne_42"), geometry_config("dactyl")
+    installed = _chars("corne_42")
+    new = {p: c for p, c in _chars("dactyl").items() if c}
+    tr = T.CharTranslator(installed, new, dactyl, corne)
+    for p, ch in installed.items():
+        if ch and ch.isalpha() and p in new and new[p].isalpha():
+            assert tr.translate(ch) == new[p]
+    assert tr.translate("ґ") == "ґ"          # Corne: CYR_S, Dactyl: AltGr+г

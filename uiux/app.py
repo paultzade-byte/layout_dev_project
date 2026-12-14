@@ -29,7 +29,7 @@ from uiux import layer_view, render, settings_window
 from uiux.about import AboutWindow
 from uiux.processors import OptimizationProcessor
 from uiux.theme import (
-    BG, BUTTON, BUTTON_HOVER, BUTTON_TEXT, FILL_TEXT, FINGER_COLORS, FONT, PANEL, RADIUS, SLOT, TEXT, TEXT_DIM,
+    BG, BUTTON, BUTTON_HOVER, BUTTON_TEXT, DISPLAY_FONT, FILL_TEXT, FINGER_COLORS, FONT, PANEL, RADIUS, SLOT, TEXT, TEXT_DIM,
     init_ui_scale, px, set_window_icon, text_on, windows_dpi_aware,
 )
 from uiux.toast import Toasts
@@ -128,7 +128,7 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
             # емблема «Ї» (дві крапки — дві половинки спліта) і назва замість «Клавіатура:»
             self.emblem = emblem(self.mode_bar, 30)
             self.emblem.pack(side="left", padx=(0, px(8)))
-            self.title_label = tk.Label(self.mode_bar, text="Розкладка", bg=BG, fg=TEXT, font=(FONT, 14, "bold"))
+            self.title_label = tk.Label(self.mode_bar, text="Розкладка", bg=BG, fg=TEXT, font=(DISPLAY_FONT, 14, "bold"))
             self.title_label.pack(side="left", padx=(0, px(14)))
         else:
             self.mode_label.pack(side="left", padx=(px(2), px(8)))
