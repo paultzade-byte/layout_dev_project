@@ -33,7 +33,8 @@ from uiux.theme import ACCENT, BG, DROP_BLOCKED, FONT, PANEL, TEXT, TEXT_DIM, px
 from uiux import keynav
 # частини тренажера — uiux/trainer_parts/
 from uiux.trainer_parts.consts import (
-    CORNE, BOARD_SCALE, BOARD_SCALES, HAND_TITLES, MODES, STUDENT_TIP, TEXT_MODES, TEXT_PAD_X, TEXT_PAD_Y, TEXT_SIZE,
+    CORNE, BOARD_SCALE, BOARD_SCALES, CAPS_MODES, HAND_TITLES, MODES, STUDENT_TIP, TEXT_MODES, TEXT_PAD_X, TEXT_PAD_Y,
+    TEXT_SIZE,
     TEXT_SPACING, _saved_dict, _saved_int,
 )
 from uiux.trainer_parts.sources import SourcesMixin
@@ -207,7 +208,9 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         opts.pack(fill="x", padx=px(16), pady=(px(2), px(2)))
         self.check_caps = self._check(opts, "Великі", self.caps, "trainer_caps",
                                       "«Класика» з великими літерами, як в оригіналі (Shift). "
-                                      "Вимкнено — усе малими, Shift не потрібен.")
+                                      "Вимкнено — усе малими, Shift не потрібен.\n"
+                                      "У «Словах» — деякі слова (кожне ~7-ме) з великої літери.",
+                                      modes=CAPS_MODES, where="«Класики», «Свого тексту» і «Слів»")
         self.check_punct = self._check(opts, "Розділові", self.punct, "trainer_punct",
                                        "«Класика» з розділовими: , . ! ? : ; - \" ( ). Тире стає -, "
                                        "лапки — \", три крапки — ... Вимкнено — без розділових.\n"

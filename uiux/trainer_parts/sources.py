@@ -312,4 +312,5 @@ class SourcesMixin:
                                                         set(self.allowed), trainer.WEAK_TOP)]
         words = self.mode == "words"
         return self.source.line(self.allowed, self.focus, weak=weak,
-                                words=self.words if words else None, punct=words and self.punct.get())
+                                words=self.words if words else None, punct=words and self.punct.get(),
+                                caps=words and self.caps.get())

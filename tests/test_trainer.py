@@ -1325,9 +1325,22 @@ def test_words_line_with_punct():
         assert line.count("(") == line.count(")") and line.count('"') % 2 == 0
 
 
+def test_words_line_with_caps():
+    """«Слова» з «Великими»: деякі слова (~CAPS_WORD) з великої, лише перша літера; без — усе малими."""
+    src = T.WordSource(T.quote_words(T.load_quotes()), STATISTIC["bigrams"], random.Random(7))
+    allowed = list(T.ALPHABET)
+    plain = " ".join(src.line(allowed, words=50) for _ in range(20))
+    assert plain == plain.lower()
+    words = " ".join(src.line(allowed, words=50, caps=True, punct=True) for _ in range(20)).split()
+    letters = [w.strip('!?:;,."()') for w in words if w != "-"]
+    big = [w for w in letters if w[:1].isupper()]
+    assert 0.08 < len(big) / len(letters) < 0.25
+    assert all(w[1:] == w[1:].lower() for w in letters)
+
+
 @needs_display
 def test_punct_checkbox_in_words_mode(tmp_path, monkeypatch):
-    """«Розділові» діє і в «Словах» (новий рядок зі знаками), «Великі» — лише в текстах."""
+    """«Розділові» і «Великі» діють і в «Словах» (новий рядок зі знаками / великими), в інших — ні."""
     import tkinter as tk
     monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
     from uiux import app as A
@@ -1339,18 +1352,20 @@ def test_punct_checkbox_in_words_mode(tmp_path, monkeypatch):
         root.update()
         tw._set_mode("words")
         assert str(tw.check_punct.cget("state")) == "normal"
-        assert str(tw.check_caps.cget("state")) == "disabled"
+        assert str(tw.check_caps.cget("state")) == "normal"
         tw._set_mode("ngrams")
         assert str(tw.check_punct.cget("state")) == "disabled"
+        assert str(tw.check_caps.cget("state")) == "disabled"
         # не діє — виглядає знятим, а збережене не губиться
         tw._set_mode("quotes")
         tw.caps.set(True)
-        tw._set_mode("words")
+        tw._set_mode("ngrams")
         assert str(tw.check_caps.cget("variable")) == str(tw.check_caps.off)
         assert not tw.check_caps.off.get() and tw.caps.get()
         tw._set_mode("quotes")
         assert str(tw.check_caps.cget("variable")) == str(tw.caps)
         tw._set_mode("words")
+        assert str(tw.check_caps.cget("variable")) == str(tw.caps)
         tw._set_mode("words")
         tw.check_punct.invoke()                       # увімкнути -> новий рядок
         assert tw.punct.get()
@@ -1359,6 +1374,7 @@ def test_punct_checkbox_in_words_mode(tmp_path, monkeypatch):
             seen |= set(tw.session.text)
             tw._new_line()
         assert seen & set('!?:;-"(')
+        assert any(ch.isupper() for ch in seen)       # «Великі» увімкнено вище
         tw.close()
     finally:
         root.destroy()
