@@ -6,7 +6,7 @@ from core import trainer
 from uiux import keycap, render
 from uiux.render import key_cells
 from uiux.theme import (
-    ACCENT, ACCENT_TEXT, FILL_TEXT, FINGER_COLORS, FONT, KEY_STYLE, KEY_TEXT, PANEL, SLOT, TEXT_DIM, px,
+    ACCENT, ACCENT_TEXT, FILL_TEXT, FINGER_COLORS, FONT, KEY_STYLE, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, px,
     ui_scale,
 )
 from uiux.trainer_parts.consts import (
@@ -45,6 +45,13 @@ class ViewMixin:
             if alt:
                 texts.append(b.create_text(x1 - px(small), y0 + px(small + 1), text=alt, fill=ink,
                                            font=(FONT, small)))
+            holds = {pid: layer for layer, pid in (self.geometry.get("layer_keys") or {}).items()}
+            if pos["id"] in holds:   # однією рукою: клавіша, що тримає шар — видна завжди, з назвою
+                name = "␣" if pos.get("types_space") else render.MOD_LABELS.get(
+                    self.geometry_name, {}).get(pos.get("default", ""), pos.get("default", ""))
+                b.itemconfigure(texts[0], text=name, font=(FONT, small, "bold"))
+                texts.append(b.create_text(x0 + px(4), y0 + px(small // 2 + 3), text=f"шар {holds[pos['id']] + 1}",
+                                           fill=ink, font=(FONT, max(6, small - 2), "bold"), anchor="w"))
             if pos.get("homing"):  # риска під вказівний (F/J), як на справжній клавіатурі
                 hw, hh = render.HOMING_W * s / 2, max(2, render.HOMING_H * s)
                 hb = render.HOMING_BOTTOM * s + lift
@@ -224,14 +231,30 @@ class ViewMixin:
         return ("Друкуй підсвічену літеру. Помилка — літера червоніє, курсор чекає "
                 "правильну. Рядок закінчився — одразу наступний.")
 
+    def _next_holder(self, nxt: str):
+        """Клавіша, що тримає шар наступної літери (однією рукою), або None."""
+        layer = self.char_layer.get(nxt.lower()) if nxt else None
+        return self.layer_holder.get(layer) if layer else None
+
     def _paint_board(self):
         nxt = self.session.text[self.session.pos] if not self.session.done else ""
         altgr = self.altgr
+        holder = self._next_holder(nxt)
         for pid, (rect, ch, finger) in self.board_keys.items():
             if KEY_STYLE != "fill":
-                self._paint_cap(pid, ch, finger, nxt)
+                self._paint_cap(pid, ch, finger, nxt, pid == holder)
                 continue
-            if ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT:
+            if pid == holder:      # літера на шарі: підсвітити й клавішу, що тримає шар
+                self.board.itemconfigure(rect, fill=ACCENT, outline="", width=0)
+                for t in self.board_boxes[pid][4]:
+                    self.board.itemconfigure(t, fill=ACCENT_TEXT)
+                continue
+            if pid in self.layer_holder.values():     # клавіша шару — завжди видна
+                self.board.itemconfigure(rect, fill=SLOT, outline="", width=0)
+                for t in self.board_boxes[pid][4]:
+                    self.board.itemconfigure(t, fill=TEXT)
+                continue
+            if ch and (ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT):
                 on = ch in self.allowed
                 base = FINGER_COLORS.get(_finger(finger), SLOT) if on else SLOT
                 if nxt and nxt != " " and nxt.lower() in trainer.key_outputs(ch, altgr):
@@ -243,12 +266,22 @@ class ViewMixin:
             else:
                 self.board.itemconfigure(rect, fill=PANEL, outline="", width=0)
 
-    def _paint_cap(self, pid, ch, finger, nxt):
+    def _paint_cap(self, pid, ch, finger, nxt, holder=False):
         """Клавіша схеми в стилі скіна (не fill): ковпачок uiux/keycap.py; наступна літера — ACCENT,
-        закрита — SLOT без мітки пальця, фокус — рамка ACCENT."""
+        закрита — SLOT без мітки пальця, фокус — рамка ACCENT; holder — клавіша шару наступної літери."""
         x0, y0, x1, y1, texts = self.board_boxes[pid]
         tag = f"cap{pid}"
-        if not (ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT):
+        if holder:
+            keycap.draw(self.board, x0, y0, x1, y1, None, tag=tag, face=ACCENT)
+            for t in texts:
+                self.board.itemconfigure(t, fill=ACCENT_TEXT)
+            return
+        if pid in self.layer_holder.values():     # клавіша шару — завжди видна, нейтральна
+            keycap.draw(self.board, x0, y0, x1, y1, None, tag=tag, face=SLOT)
+            for t in texts:
+                self.board.itemconfigure(t, fill=KEY_TEXT)
+            return
+        if not ch or not (ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT):
             self.board.delete(tag)
             return
         on = ch in self.allowed

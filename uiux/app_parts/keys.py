@@ -51,6 +51,9 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
     # altgr_positions (Corne: ґ на шарі CYR_S) — прив'язаний до позиції, як риска homing.
     extra = "" if widget.is_frozen else _extra_char(widget, key)
     widget.itemconfig(widget.altgr_id, text=extra, fill=fg, state="normal" if extra else "hidden")
+    layer = getattr(widget, "layer_holds", {}).get(key.position_id)
+    widget.itemconfig(widget.layer_mark_id, text=layer_mark(layer) if layer else "", fill=fg,
+                      state="normal" if layer else "hidden")
     widget.itemconfig(widget.note_id, text=cell["text"] if cell is not None else "", fill=fg,
                       state="normal" if cell is not None else "hidden")
     # риска орієнтира (F/J, geometry "homing") — належить місцю, не літері:
@@ -75,6 +78,7 @@ def layout_key(widget, width: int | None = None, height: int | None = None) -> N
     widget.size = (w, h)
     edge = px(2)                                 # рамка (highlightthickness)
     widget.coords(widget.altgr_id, w - px(5), px(2))
+    widget.coords(widget.layer_mark_id, px(5), px(2))
     cap = getattr(widget, "cap", None)
     lift = px(keycap.BOTTOM.get(KEY_STYLE, 0)) if cap is not None else 0   # нижній борт / смужка ковпачка
     widget.coords(widget.note_id, w / 2, h - px(2))
@@ -90,6 +94,11 @@ def layout_key(widget, width: int | None = None, height: int | None = None) -> N
         keycap.draw(widget, edge, edge, w - edge, h - edge, cap, tag="cap")
     elif KEY_STYLE != "fill":
         widget.delete("cap")
+
+
+def layer_mark(layer: int) -> str:
+    """Підпис мітки клавіші шару: шар 1 моделі = «шар 2» для людей (база — шар 1)."""
+    return f"шар {layer + 1}"
 
 
 def _extra_char(widget, key) -> str:
@@ -129,6 +138,8 @@ class KeyLabel(tk.Canvas):
         # підсвітка AltGr-символу під курсором (його можна тягнути на іншу літеру) — під символом
         self.altgr_bg_id = self.create_rectangle(0, 0, 0, 0, width=0, state="hidden")
         self.altgr_id = self.create_text(0, 0, text="", anchor="ne", font=(FONT, 10, "bold"), state="hidden")
+        # мітка «шар N» на службовій клавіші, що тримає шар (однією рукою; тягнеться на іншу службову)
+        self.layer_mark_id = self.create_text(0, 0, text="", anchor="nw", font=(FONT, 9, "bold"), state="hidden")
         self.note_id = self.create_text(0, 0, text="", anchor="s", font=(FONT, 8, "bold"), state="hidden")
         self.homing_id = self.create_rectangle(0, 0, 0, 0, width=0, state="hidden")
         self.bind("<Configure>", lambda e: layout_key(self, e.width, e.height))

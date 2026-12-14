@@ -31,6 +31,7 @@ from uiux.trainer_charts import open_charts
 from uiux.toast import Toasts
 from uiux.theme import ACCENT, BG, DROP_BLOCKED, FONT, PANEL, TEXT, TEXT_DIM, px, ACCENT_TEXT, BLOCKED_TEXT
 from uiux import keynav
+from core.trainer import layer_hold
 # частини тренажера — uiux/trainer_parts/
 from uiux.trainer_parts.consts import (
     CORNE, BOARD_SCALE, BOARD_SCALES, CAPS_MODES, HAND_TITLES, MODES, STUDENT_TIP, TEXT_MODES, TEXT_PAD_X, TEXT_PAD_Y,
@@ -131,6 +132,20 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         self.toasts = Toasts(self.win)
         self.translator = trainer.Translator(self.chars, geometry, self.win.tk.call("tk", "windowingsystem"))
         self.win.bind("<KeyPress>", self._on_key)
+        # однією рукою: клавіша шару (пробіл, ⌫, Caps…) — утримання; core/trainer/layer_hold.py
+        self.layer_hold = layer_hold.LayerHold(layer_hold.hold_keysyms(geometry))
+        self.shift_layers = layer_hold.shift_layers(geometry)   # шар, чия клавіша шле й Shift
+        self._hold_shift_at = None         # коли натиснули клавішу шару hold_shift
+        self._shifts = {}                  # keycode Shift -> [час натискання, чи це Shift клавіші шару]
+        self._hold_codes = {}              # keycode -> keysym натиснутої клавіші шару
+        self._hold_release_pending = {}    # keysym -> after id: відпускання, що може бути автоповтором
+        self.char_layer = layer_hold.char_layers(self.chars, geometry)   # літера -> шар (підсвітка)
+        self.layer_holder = {int(l): pid for l, pid in (geometry.get("layer_keys") or {}).items()}
+        self.win.bind("<KeyRelease>", self._on_key_release)
+        unseen = layer_hold.unseen_layers(geometry)
+        if unseen:
+            self.toasts.show(f"Шар {', '.join(str(l + 1) for l in unseen)} тримає клавіша, якої тренажер не бачить "
+                             "(шар прошивки). Перетягни мітку шару в оптимізаторі на клавішу-модифікатор.")
         self.win.bind("<Escape>", self._on_escape)      # Esc — набір рядка з початку (як ↻)
         keynav.typing_window(self.win)                   # пробіл — друк, не кнопка у фокусі
         self.win.protocol("WM_DELETE_WINDOW", self.close)

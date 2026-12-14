@@ -56,6 +56,30 @@ SVG_FONT = "Ubuntu, 'DejaVu Sans', 'Segoe UI', Arial, sans-serif"
 LAYER_GAP = 60   # px між шарами на дошці / картинці (однією рукою)
 
 
+def layer_side(geometry: dict) -> int:
+    """Куди від основного шару малювати шари однієї руки: +1 праворуч (ліва рука), -1 ліворуч (права)."""
+    hands = {p.get("hand") for p in geometry["positions"] if not p.get("layer") and p.get("role") != "mod"}
+    return -1 if hands == {"R"} else 1
+
+
+def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[str, int, int]]:
+    """[(підпис, x центру, y верху шару)] — «шар N · утримуй <клавішу>» над кожним шаром однієї руки."""
+    by_id = {p["id"]: p for p in geometry["positions"]}
+    held = {int(layer): by_id.get(pid, {}) for layer, pid in (geometry.get("layer_keys") or {}).items()}
+    groups: dict[int, list] = {}
+    for pos, x, y, width in key_cells(geometry, geometry_name, scale):
+        if pos.get("layer"):
+            groups.setdefault(pos["layer"], []).append((x, y, width))
+    out = []
+    for layer, cells in sorted(groups.items()):
+        holder = held.get(layer, {})
+        name = "пробіл" if holder.get("types_space") else MOD_LABELS.get(geometry_name, {}).get(
+            holder.get("default", ""), holder.get("default", "")) or "великий палець"
+        x0, x1 = min(x for x, _, _ in cells), max(x + w for x, _, w in cells)
+        out.append((f"шар {layer + 1} · утримуй {name}", (x0 + x1) // 2, min(y for _, y, _ in cells)))
+    return out
+
+
 def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[dict, int, int, int]]:
     """[(position, x, y, width)] — верхній лівий кут і ширина клавіші в px,
     від (0, 0) дошки. Та сама сітка, що й у GUI (LayoutBuilderApp.build_grid).
@@ -82,11 +106,12 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tu
         if pos.get("hand") == "R":
             x += split_gap
         raw.append((pos, x, pos["row"] * pitch_y + pos.get("offset_y", 0), width))
-    # шари (персональний профіль, core/personal.py): копія половини праворуч від основної, з
-    # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша)
+    # шари (персональний профіль, core/personal.py): копія половини збоку від основної, з
+    # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша). Основний шар
+    # лишається на боці своєї руки: права — шари ліворуч, ліва — праворуч
     base = [(x, width) for pos, x, _, width in raw if not pos.get("layer")]
     if len(base) < len(raw):
-        span = max(x + wd for x, wd in base) - min(x for x, _ in base) + LAYER_GAP
+        span = (max(x + wd for x, wd in base) - min(x for x, _ in base) + LAYER_GAP) * layer_side(geometry)
         raw = [(pos, x + pos.get("layer", 0) * span, y, width) for pos, x, y, width in raw]
     min_x = min(x for _, x, _, _ in raw)
     min_y = min(y for _, _, y, _ in raw)
@@ -106,6 +131,7 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
     # другий символ на клавіші: AltGr+літера (звичайна) і прив'язаний до позиції (Corne: ґ на CYR_S)
     from core.layout_codec import altgr_map
     altgr = altgr_map({k.position_id: k.char for k in keys}, geometry)
+    holds = {pid: layer for layer, pid in (geometry.get("layer_keys") or {}).items()}   # однією рукою
     out = []
     for pos, x, y, width in key_cells(geometry, geometry_name):
         key = by_position.get(pos["id"])
@@ -125,6 +151,7 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
             "altgr": "" if is_mod else altgr.get(char, ""),
             "color": color, "ink": ink, "note": note,
             "homing": bool(pos.get("homing")),
+            "layer_key": f"шар {holds[pos['id']] + 1}" if pos["id"] in holds else "",
         })
     return out
 
@@ -181,6 +208,8 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
             else:  # «⇧ Shift», «Enter ⏎»: стрілки є лише в символьному шрифті
                 font = small_font if label.isascii() else small_symbol_font
             draw.text(center, label, font=font, fill=FROZEN_FG, anchor="mm")
+            if c["layer_key"]:  # однією рукою: ця клавіша тримає шар — дрібно в лівому верхньому куті
+                draw.text((x0 + 5 * s, y0 + 3 * s), c["layer_key"], font=altgr_font, fill=FROZEN_FG, anchor="la")
         else:
             draw.rounded_rectangle(box, radius=3 * s, fill=c["color"])
             draw.text(center, c["label"], font=key_font, fill=c["ink"], anchor="mm")
@@ -228,6 +257,9 @@ def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtit
                          f'fill="{FROZEN_BG}" stroke="{FROZEN_FG}"/>')
             size = 20 if len(c["label"]) == 1 else 12
             fill = FROZEN_FG
+            if c["layer_key"]:
+                parts.append(f'<text x="{x + 5}" y="{y + 12}" font-family="{SVG_FONT}" font-weight="bold" '
+                             f'font-size="10" fill="{FROZEN_FG}">{escape(c["layer_key"])}</text>')
         else:
             parts.append(f'<rect x="{x}" y="{y}" width="{c["w"]}" height="{c["h"]}" rx="3" fill="{c["color"]}"/>')
             size, fill = 22, c["ink"]

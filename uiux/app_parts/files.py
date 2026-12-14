@@ -1,5 +1,6 @@
 """Файли розкладки: Відкрити / Зберегти / Зберегти як, меню «Файли», незбережене перед перезапуском."""
 
+import copy
 import tkinter as tk
 from config import settings
 from config.main_config import GEOMETRY_TITLES, geometry_config
@@ -46,7 +47,13 @@ class FilesMixin:
     def _unsaved_changes(self) -> bool:
         """Чи відрізняється дошка від того, з чим режим стартує наступного разу (тобто чи загубить
         щось перезапуск): літери, заморожені клавіші й AltGr-символи — усе, що пише «Зберегти»."""
-        start, path = self._session_start_layout(self.geometry_name)
+        start, path = self._session_start_layout(self.geometry_name, self.hand_off)
+        if self.hand_off:
+            # однією рукою: старт — на тих самих шарах; клавіші шару — теж частина файлу
+            if {k.position_id for k in start.keys} != {k.position_id for k in self.layout.keys}:
+                start = self._fit_layout(start)
+            if path is not None and dict(start.layer_keys) != dict(self.geometry.get("layer_keys") or {}):
+                return True
         if not self._board_is(start):
             return True
         frozen = {k.position_id: bool(k.is_frozen) for k in start.keys}
@@ -108,7 +115,8 @@ class FilesMixin:
 
     def _save_to(self, path) -> bool:
         try:
-            saved = self.processor.layout_save(self.layout, path, self.geometry.get("altgr"))
+            saved = self.processor.layout_save(self.layout, path, self.geometry.get("altgr"),
+                                               self.geometry.get("layer_keys"))
         except OSError as error:
             messagebox.showerror("Зберегти", f"Не вдалося зберегти:\n{error}")
             return False
@@ -131,6 +139,7 @@ class FilesMixin:
             return
         try:
             data = adapt_layout_data(self.processor.layout_load(path), self.geometry)
+            self._use_file_layer_keys(data)
             problem = self.layout_file_problem(data)
         except (OSError, ValueError, KeyError, TypeError) as error:
             problem = f"файл не читається як розкладка: {error}"
@@ -142,6 +151,17 @@ class FilesMixin:
         self._apply_recorded_state(data)
         self._set_current_file(path)
         self.status_var.set(f"Відкрито: {path} · {self.status_var.get()}")
+
+    def _use_file_layer_keys(self, data) -> None:
+        """Однією рукою: файл збережено з іншими клавішами шару — спершу перебудувати шари під них
+        (інакше позиції шарів не збіжуться з файлом)."""
+        wanted = personal.layer_keys_from_data(data)
+        if not self.hand_off or not wanted or wanted == dict(self.geometry.get("layer_keys") or {}):
+            return
+        self._layer_keys[self._mode_key()] = wanted
+        source = personal.strip_fillers(copy.deepcopy(self.layout))
+        source.layer_keys = wanted
+        self._rebuild_mode(self.geometry_name, source, self.current_file, self.geometry.get("altgr"))
 
     def layout_file_problem(self, data) -> str | None:
         """Чи підходить файл до поточного режиму (див. layout_data_problem)."""

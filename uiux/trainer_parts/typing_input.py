@@ -16,6 +16,17 @@ from uiux.trainer_parts.consts import CAPS_MODES, NO_LEVEL_MODES, TEXT_MODES, _s
 ZMK_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "zmk"
 
 
+class _Press:
+    """Знімок натискання (Tk може перевикористати об'єкт події, а літера чекає рішення шару)."""
+    __slots__ = ("keycode", "char", "state", "keysym")
+
+    def __init__(self, event):
+        self.keycode, self.char, self.state, self.keysym = event.keycode, event.char, event.state, event.keysym
+
+
+SAME_REPORT = 0.05   # с: клавіша шару і її Shift приходять разом (Corne шле їх одним HID-звітом)
+
+
 class InputMixin:
     """Клавіші: переклад фізичної клавіші в літеру дошки, перевірка, Esc — рядок спочатку."""
 
@@ -134,16 +145,116 @@ class InputMixin:
         self.win.focus_set()
         return "break"
 
-    def _on_key(self, event):
-        if event.keysym in ("Escape", "Tab", "ISO_Left_Tab"):
-            return None                  # Tab / Shift+Tab — штатний перехід між кнопками
+    # ------------------------------------------------------------------
+    # Клавіша шару (однією рукою): утримання — літери шару, тап пробілу — пробіл
+    # ------------------------------------------------------------------
+    def _holding_layers(self) -> bool:
+        """Шари діють лише з перекладачем: у системі шарів нема, їх «робить» тренажер."""
+        return bool(self.layer_hold.holds) and self.translate
+
+    def _on_key_release(self, event):
+        if not self._holding_layers():
+            return None
+        # клавіша шару могла прийти з іншою назвою при відпусканні (Corne: Alt+Shift — Alt_L
+        # натиснули, Meta_L відпустили) — шукаємо за кодом клавіші, інакше шар «залипає»
+        keysym = self._hold_codes.get(event.keycode, event.keysym)
+        if self.layer_hold.is_hold(keysym):
+            self._hold_codes.pop(event.keycode, None)
+            event.keysym = keysym
+            # X11 без «detectable autorepeat» шле відпускання + натискання на кожен автоповтор:
+            # справжнє відпускання — якщо слідом не прийшло натискання тієї ж клавіші
+            old = self._hold_release_pending.pop(event.keysym, None)
+            if old is not None:
+                self.win.after_cancel(old)
+            self._hold_release_pending[event.keysym] = self.win.after(
+                25, lambda k=event.keysym: self._finish_hold_release(k))
+            return "break"
+        self._shifts.pop(event.keycode, None)
+        self._emit(self.layer_hold.release(event.keysym, event.keycode))
+        return "break"
+
+    def _finish_hold_release(self, keysym):
+        """Клавішу шару справді відпустили: тап (пробіл) і літери, що чекали рішення."""
+        if self._hold_release_pending.pop(keysym, None) is not None and self.win.winfo_exists():
+            self._emit(self.layer_hold.release(keysym, None))
+
+    def _flush_hold_releases(self):
+        for keysym, after_id in list(self._hold_release_pending.items()):
+            self.win.after_cancel(after_id)
+            self._finish_hold_release(keysym)
+
+    def _emit(self, actions):
+        for action in actions:
+            if action[0] == "tap":
+                self._type_char(action[1])
+            else:
+                _, event, layer = action
+                self._type_char(self._char_for(event, layer))
+
+    def _modifier_mask(self) -> int:
+        """Біти state, що їх дають клавіші шару (Shift / Caps / AltGr тримають шар — не модифікують)."""
+        mask = 0
+        for keysym in self.layer_hold.holds:
+            if keysym.startswith("Shift"):
+                mask |= trainer.SHIFT_MASK
+            elif keysym == "Caps_Lock":
+                mask |= trainer.LOCK_MASK
+            elif keysym in ("ISO_Level3_Shift", "Alt_R"):
+                mask |= trainer.ALTGR_MASK.get(self.translator.windowing, 0)
+        return mask
+
+    def _note_shift(self, event):
+        """Shift, що прийшов разом із клавішею шару hold_shift (Corne 37: Alt+RShift одним звітом,
+        у будь-якому порядку), — її; інший натиснутий Shift — людини (велика літера шару)."""
+        now = time.monotonic()
+        is_shift = event.keysym.startswith("Shift")
+        if is_shift and event.keycode not in self._shifts:
+            self._shifts[event.keycode] = [now, False]
+        holder = self.layer_hold.holds.get(event.keysym)
+        if holder in self.shift_layers or (is_shift and self._hold_shift_at is not None
+                                           and now - self._hold_shift_at < SAME_REPORT):
+            if holder in self.shift_layers:
+                self._hold_shift_at = now
+            for code, shift in self._shifts.items():
+                if now - shift[0] < SAME_REPORT:
+                    shift[1] = True
+
+    def _user_shift(self) -> bool:
+        return any(not from_holder for _, from_holder in self._shifts.values())
+
+    def _char_for(self, event, layer: int = 0):
+        caps = self.caps.get() and self.mode in CAPS_MODES
+        shift_held = layer in self.shift_layers     # Shift від клавіші шару, не від людини
         if self.translate and self.corne:
-            ch = trainer.fit(self.corne_tr.translate(event.char), self.caps.get() and self.mode in TEXT_MODES)
-        elif self.translate:
-            ch = trainer.fit(self.translator.translate(event.keycode, event.char, event.state),
-                             self.caps.get() and self.mode in CAPS_MODES)
-        else:
-            ch = trainer.fit(trainer.as_is(event.char), self.caps.get() and self.mode in CAPS_MODES)
+            if shift_held:
+                char = event.char.upper() if self._user_shift() else event.char.lower()
+            else:
+                char = event.char
+            return trainer.fit(self.corne_tr.translate(char, layer), caps)
+        if self.translate:
+            state = event.state & ~self._modifier_mask() if self.layer_hold.holds else event.state
+            if shift_held and not self._user_shift():
+                state &= ~trainer.SHIFT_MASK
+            return trainer.fit(self.translator.translate(event.keycode, event.char, state, layer), caps)
+        return trainer.fit(trainer.as_is(event.char), caps)
+
+    def _on_key(self, event):
+        if event.keysym in ("Escape", "Tab", "ISO_Left_Tab") and not (
+                self._holding_layers() and self.layer_hold.is_hold(event.keysym)):
+            return None                  # Tab / Shift+Tab — штатний перехід між кнопками
+        if self._holding_layers():
+            if event.keysym in self._hold_release_pending:     # автоповтор утриманої клавіші шару
+                self.win.after_cancel(self._hold_release_pending.pop(event.keysym))
+                return "break"
+            self._flush_hold_releases()      # клавішу шару вже відпустили — спершу її тап
+            if self.layer_hold.is_hold(event.keysym):
+                self._hold_codes[event.keycode] = event.keysym
+            self._note_shift(event)
+            self._emit(self.layer_hold.press(event.keysym, event.keycode, _Press(event)))
+            return "break"
+        return self._type_char(self._char_for(event))
+
+    def _type_char(self, ch):
         if ch is None:
             return "break"
         if self.win.focus_get() is not self.win:

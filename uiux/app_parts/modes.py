@@ -28,8 +28,12 @@ class ModesMixin:
         self.geometry = dict(geometry_config(name))
         profile = self._personal()
         if self.hand_off:
-            # геометрія під руку: лише її половина + шари (та сама клавіша з утриманим шаром)
-            self.geometry = personal.derive_geometry(self.geometry, profile.hand, name, self._n_chars(name))
+            # геометрія під руку: лише її половина + шари (та сама клавіша з утриманим шаром);
+            # клавіші шару — перетягнуті / з файлу (_layer_keys), решта типові
+            wanted = self._layer_keys.get(self._mode_key())
+            self.geometry = personal.derive_geometry(self.geometry, profile.hand, name, self._n_chars(name),
+                                                     wanted)
+            self._layer_keys[self._mode_key()] = dict(self.geometry["layer_keys"])
         if "altgr" in self.geometry:
             # своя копія: мітку AltGr можна перетягнути на іншу літеру (_altgr_drop),
             # спільний GEOMETRIES не чіпаємо
@@ -37,7 +41,8 @@ class ModesMixin:
         self.positions_by_id = {p["id"]: p for p in self.geometry["positions"]}  # для ресинку при свопах
         self.base_moves = moves if moves is not None else load_moves(name)  # ваги з файлу
         if self.hand_off:
-            self.base_moves = personal.personal_moves(self.base_moves, profile, name)
+            self.base_moves = personal.layer_moves(personal.personal_moves(self.base_moves, profile, name),
+                                                   self.geometry)
         self.moves = self._effective_moves()                                # + повзунки
         self.key_width = px(self.geometry["key_width"])
         self.key_height = px(self.geometry["key_height"])
@@ -61,13 +66,53 @@ class ModesMixin:
     def _n_chars(name: str) -> int:
         return len(personal.movable_chars(start_layout(name)))
 
+    @property
+    def _layer_keys(self) -> dict:
+        """{(режим, рука): {шар: id службової клавіші}} — клавіші шару, вибрані в цій сесії."""
+        return self.__dict__.setdefault("_layer_keys_by_mode", {})
+
     def _fit_layout(self, layout: Layout) -> Layout:
         """Розкладка -> позиції поточної геометрії: вже під неї — як є; інакше (повна розкладка
-        в режимі однієї руки) — літери вимкненої руки йдуть на шари (personal.fit_chars)."""
+        в режимі однієї руки, або інша клавіша шару) — літери вимкненої руки / зайнятого пальця
+        йдуть на вільні місця шарів (personal.fit_chars)."""
         ids = {p["id"] for p in self.geometry["positions"]}
-        if {k.position_id for k in layout.keys} == ids:
+        if {k.position_id for k in layout.keys} == ids and not any(
+                k.layer and not k.char for k in layout.keys):
+            layout.layer_keys = dict(self.geometry.get("layer_keys") or {})
             return layout
-        return personal.fit_chars(build_layout(self.geometry), layout)
+        fitted = personal.fit_chars(build_layout(self.geometry), layout)
+        fitted.layer_keys = dict(self.geometry.get("layer_keys") or {})
+        return fitted
+
+    def set_layer_key(self, layer: int, position_id: int) -> bool:
+        """Мітку «шар N» перетягнули на службову клавішу position_id: вона тепер тримає шар
+        (там уже був інший шар — поміняються). Літери з клавіш пальця, що тепер тримає шар
+        (не великий), переїжджають на вільні місця. False — пошук іде / нічого не змінилось."""
+        current = dict(self.geometry.get("layer_keys") or {})
+        if self.processor.is_running or not self.hand_off or current.get(layer) == position_id:
+            return False
+        wanted = dict(current)
+        other = next((l for l, pid in current.items() if pid == position_id), None)
+        if other is not None:
+            wanted[other] = current[layer]
+        wanted[layer] = position_id
+        self._layer_keys[self._mode_key()] = wanted
+        source = personal.strip_fillers(copy.deepcopy(self.layout))
+        source.layer_keys = wanted
+        self._rebuild_mode(self.geometry_name, source, self.current_file, self.geometry.get("altgr"))
+        got = self.geometry.get("layer_keys") or {}
+        names = {p["id"]: self._mod_title(p) for p in self.geometry["positions"]}
+        self.toasts.show("; ".join(f"шар {l + 1} — тримає {names.get(pid, pid)}" for l, pid in sorted(got.items()))
+                         + ".")
+        return True
+
+    def _mod_title(self, position: dict) -> str:
+        """Назва службової клавіші для повідомлень: «пробіл», «Caps»…"""
+        from uiux import render
+        label = render.MOD_LABELS.get(self.geometry_name, {}).get(position.get("default", ""), position.get("default"))
+        if position.get("types_space"):
+            return "пробіл"
+        return f"«{label}»" if label else "порожній великий" if "thumb" in position.get("finger", "") else "клавіша"
 
     def _mode_key(self, name: str | None = None, hand_off=...):
         return (name or self.geometry_name, self.hand_off if hand_off is ... else hand_off)
@@ -104,14 +149,16 @@ class ModesMixin:
         source = cached[0] if cached else personal.strip_fillers(copy.deepcopy(self.layout))
         if not cached and self.hand_off:   # з однієї руки на іншу/обидві — від стартової режиму
             source = self._session_start_layout(self.geometry_name, hand_off)[0]
+        elif not cached:
+            source.layer_keys = {}          # клавіші шару іншої руки сюди не переносяться
         self.hand_off = hand_off
         settings.save(hand_off=hand_off)
         self.button_hands.config(text=self._hands_title())
         self._rebuild_mode(self.geometry_name, source, cached[1] if cached else None,
                            cached[2] if cached else None)
         what = {None: "обидві руки", "left": "лише права рука", "right": "лише ліва рука"}[hand_off]
-        self.toasts.show(f"Руки: {what}." + (" Літери, що не влізли, — на шарі праворуч "
-                                             "(та сама клавіша з утриманою клавішею шару)." if hand_off else ""))
+        self.toasts.show(f"Руки: {what}." + (" Літери, що не влізли, — на шарі " + ("ліворуч" if hand_off == "left" else "праворуч")
+                                             + " (та сама клавіша з утриманою клавішею шару)." if hand_off else ""))
         return True
 
     def set_geometry(self, name: str, layout: Layout | None = None) -> bool:
@@ -136,6 +183,8 @@ class ModesMixin:
 
     def _rebuild_mode(self, name: str, layout: Layout, current_file, altgr) -> None:
         """Геометрія name (з урахуванням рук) + layout на дошці, свіжі ваги, engine, сітка."""
+        if self.hand_off and getattr(layout, "layer_keys", None):   # клавіші шару — з розкладки (файлу)
+            self._layer_keys[(name, self.hand_off)] = dict(layout.layer_keys)
         self._load_geometry(name)
         if altgr is not None and "altgr" in self.geometry:
             self.geometry["altgr"] = dict(altgr)
@@ -203,8 +252,10 @@ class ModesMixin:
         return self.geometry_name in YCUKEN_GEOMETRIES and not self.hand_off
 
     def _board_is(self, layout) -> bool:
-        target = {k.position_id: k.char for k in layout.keys}
-        return all(target.get(k.position_id) == k.char for k in self.layout.keys)
+        # заповнювачі порожніх місць шару (однією рукою) — як порожньо
+        char = lambda k: "" if personal.is_filler(k.char) else k.char   # noqa: E731
+        target = {k.position_id: char(k) for k in layout.keys}
+        return all(target.get(k.position_id) == char(k) for k in self.layout.keys)
 
     def _is_ycuken(self) -> bool:
         return self._board_is(build_layout(self.geometry))
@@ -283,11 +334,16 @@ class ModesMixin:
     def _fit_start_file(name: str, hand_off: str, path, fallback: Layout):
         """Збережений файл режиму однієї руки -> (layout на похідній геометрії, файл)."""
         hand = personal.HandProfile(disabled=hand_off)
-        derived = personal.derive_geometry(geometry_config(name), hand, name,
-                                           len(personal.movable_chars(fallback)))
-        layout = personal.fit_chars(build_layout(derived), fallback)
         try:
             data = OptimizationProcessor.layout_load(path)
+        except (OSError, ValueError):
+            return fallback, None
+        wanted = personal.layer_keys_from_data(data)     # клавіші шару, з якими файл збережено
+        derived = personal.derive_geometry(geometry_config(name), hand, name,
+                                           len(personal.movable_chars(fallback)), wanted)
+        layout = personal.fit_chars(build_layout(derived), fallback)
+        layout.layer_keys = dict(derived["layer_keys"])
+        try:
             if layout_data_problem(data, layout) is None:
                 by_id = {d["position_id"]: d for d in data}
                 for key in layout.keys:

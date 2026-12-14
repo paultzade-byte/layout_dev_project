@@ -8,6 +8,8 @@
       "stages": 2,
       "start_layout": "layout_standard_A.json",
       "altgr": { "о": "'", "і": "ї", "г": "ґ" },
+      "layer_key_defaults": { "left": [36, 40], "right": [36, 41], "both": [36, 37] },
+      "_comment_layer_keys": "Однією рукою (core/personal.py): клавіші, що тримають шар 1, 2… — перші вільні зі списку активної руки (left = працює ліва). Пробіл (36, shared — обома великими) як Half-QWERTY: тап — пробіл, утримання — шар. keysym — назва клавіші для тренажера (Tk).",
       "_comment_altgr": "start_layout — з чого стартує режим у GUI (кандидат A, 2026-11-14); default у positions лишається ЙЦУКЕН (база для порівнянь). altgr — другий символ на клавіші з цією літерою (AltGr+літера): дублі ї/ґ і апостроф (scripts/apostrophe_altgr.py, логи logs/standard_2026-11-14/apostrophe_A.log). Не оцінюються, малюються на картинці й ідуть в експорт (фаза 5).",
       "_comment": "ANSI, одиниці u: x — лівий край клавіші від лівого краю Й (Q), w — ширина (типово 1). Зсуви рядів 0 / 0.25 / 0.75 u, як на справжній ANSI. col — номер у ряду (для сумісності). role: mod — службова (не переставляється, не оцінюється). ` (id 38) — 35-й слот для символів. key — xkb-назва фізичної клавіші (для експорту в ОС, core/export.py). homing — риска на клавіші (F і J, під вказівними): малюється в GUI, тренажері й на картинці.",
       "positions": [
@@ -21,7 +23,7 @@
         { "id": 7, "row": 1, "home_row": 0, "col": 2, "x": 2.25, "home_col": 1, "hand": "L", "finger": "L_middle", "key": "AC03", "default": "в" },
         { "id": 8, "row": 1, "home_row": 0, "col": 3, "x": 3.25, "home_col": 1, "hand": "L", "finger": "L_index", "key": "AC04", "default": "а", "homing": true },
         { "id": 9, "row": 1, "home_row": 0, "col": 4, "x": 4.25, "home_col": 0, "hand": "L", "finger": "L_index", "key": "AC05", "default": "п" },
-        { "id": 10, "row": 2, "home_row": 0, "col": -2, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Shft", "w": 2.25, "role": "mod" },
+        { "id": 10, "row": 2, "home_row": 0, "col": -2, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Shft", "w": 2.25, "role": "mod", "keysym": "Shift_L" },
         { "id": 11, "row": 2, "home_row": 0, "col": 0, "x": 0.75, "home_col": 1, "hand": "L", "finger": "L_pinky", "key": "AB01", "default": "я" },
         { "id": 12, "row": 2, "home_row": 0, "col": 1, "x": 1.75, "home_col": 1, "hand": "L", "finger": "L_ring", "key": "AB02", "default": "ч" },
         { "id": 13, "row": 2, "home_row": 0, "col": 2, "x": 2.75, "home_col": 1, "hand": "L", "finger": "L_middle", "key": "AB03", "default": "с" },
@@ -42,22 +44,24 @@
         { "id": 28, "row": 2, "home_row": 0, "col": 7, "x": 7.75, "home_col": 1, "hand": "R", "finger": "R_middle", "key": "AB08", "default": "б" },
         { "id": 29, "row": 2, "home_row": 0, "col": 8, "x": 8.75, "home_col": 1, "hand": "R", "finger": "R_ring", "key": "AB09", "default": "ю" },
         { "id": 30, "row": 2, "home_row": 0, "col": 9, "x": 9.75, "home_col": 1, "hand": "R", "finger": "R_pinky", "key": "AB10", "default": "." },
-        { "id": 31, "row": 2, "home_row": 0, "col": 11, "x": 10.75, "home_col": 0, "hand": "R", "finger": "R_pinky", "default": "Shft", "w": 2.75, "role": "mod" },
+        { "id": 31, "row": 2, "home_row": 0, "col": 11, "x": 10.75, "home_col": 0, "hand": "R", "finger": "R_pinky", "default": "Shft", "w": 2.75, "role": "mod", "keysym": "Shift_R" },
         { "id": 32, "row": 0, "home_row": 0, "col": 10, "x": 10.0, "home_col": 0, "hand": "R", "finger": "R_pinky", "key": "AD11", "default": "х" },
         { "id": 33, "row": 1, "home_row": 0, "col": 10, "x": 10.25, "home_col": 0, "hand": "R", "finger": "R_pinky", "key": "AC11", "default": "є" },
         { "id": 34, "row": 0, "home_row": 0, "col": 11, "x": 11.0, "home_col": 0, "hand": "R", "finger": "R_pinky", "key": "AD12", "default": "ї" },
         { "id": 35, "row": 0, "home_row": 0, "col": 12, "x": 12.0, "home_col": 0, "hand": "R", "finger": "R_pinky", "key": "BKSL", "default": "ґ", "w": 1.5 },
-        { "id": 36, "row": 3, "home_row": 0, "col": 2, "x": 2.25, "home_col": 3, "hand": "L", "finger": "L_thumb", "default": "SPA", "w": 6.25, "role": "mod" },
-        { "id": 37, "row": 3, "home_row": 0, "col": 8, "x": 8.5, "home_col": 3, "hand": "R", "finger": "R_thumb", "default": "CE", "w": 1.25, "role": "mod" },
+        { "id": 36, "row": 3, "home_row": 0, "col": 2, "x": 2.25, "home_col": 3, "hand": "L", "finger": "L_thumb", "default": "SPA", "w": 6.25, "role": "mod", "keysym": "space", "types_space": true, "shared": true },
+        { "id": 37, "row": 3, "home_row": 0, "col": 8, "x": 8.5, "home_col": 3, "hand": "R", "finger": "R_thumb", "default": "CE", "w": 1.25, "role": "mod", "keysym": "ISO_Level3_Shift" },
         { "id": 38, "row": -1, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "key": "TLDE", "default": "," },
-        { "id": 39, "row": 0, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Tab", "w": 1.5, "role": "mod" },
-        { "id": 40, "row": 1, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Caps", "w": 1.75, "role": "mod" },
-        { "id": 41, "row": 1, "home_row": 0, "col": 11, "x": 11.25, "home_col": 0, "hand": "R", "finger": "R_pinky", "default": "Enter", "w": 2.25, "role": "mod" }
+        { "id": 39, "row": 0, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Tab", "w": 1.5, "role": "mod", "keysym": "Tab" },
+        { "id": 40, "row": 1, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Caps", "w": 1.75, "role": "mod", "keysym": "Caps_Lock" },
+        { "id": 41, "row": 1, "home_row": 0, "col": 11, "x": 11.25, "home_col": 0, "hand": "R", "finger": "R_pinky", "default": "Enter", "w": 2.25, "role": "mod", "keysym": "Return" }
       ]
     },
     "corne_42": {
       "start_layout": "layout_paul_corne_2026-12-05.json",
       "altgr_positions": {"10": "ґ"},
+      "layer_key_defaults": { "left": [33, 32], "right": [37, 36], "both": [33, 37] },
+      "_comment_layer_keys": "keysym — що бачить ОС, поки великий ТРИМАЄ клавішу (прошивка CYR: 32 &mt LCTRL, 33 &mt LALT BSPC, 34 &mt LGUI TAB, 37 &mt LA(RSHFT)); 35 (&sl CYR_S) і 36 (&lt DIGITS SPACE) тримають шари прошивки — тренажер їх не бачить. types_space — тап друкує пробіл (скорер: space_hold); hold_shift — утримання шле ще й Shift (37: Alt+RShift), тренажер його не рахує",
       "key_width": 50,
       "key_height": 50,
       "tolerance_x": 25,
@@ -105,13 +109,13 @@
 
         { "id": 31, "row": 1, "home_row": 1, "col": 6, "home_col": 0, "hand": "R", "finger": "R_pinky", "default": "ї" },
 
-        { "id": 32, "row": 3, "home_row": 3, "home_col": 3, "col": 3, "hand": "L", "finger": "L_thumb", "role": "mod", "tap": null, "hold": null, "default": "" },
-        { "id": 33, "row": 3, "home_row": 3, "home_col": 3, "col": 4, "hand": "L", "finger": "L_thumb", "role": "mod", "tap": null, "hold": null, "default": "SPA" },
-        { "id": 34, "row": 3, "home_row": 3, "home_col": 3, "col": 5, "hand": "L", "finger": "L_thumb", "role": "mod", "tap": null, "hold": null, "default": "" },
+        { "id": 32, "row": 3, "home_row": 3, "home_col": 3, "col": 3, "hand": "L", "finger": "L_thumb", "role": "mod", "tap": null, "hold": null, "default": "", "keysym": "Control_L" },
+        { "id": 33, "row": 3, "home_row": 3, "home_col": 3, "col": 4, "hand": "L", "finger": "L_thumb", "role": "mod", "tap": null, "hold": null, "default": "SPA", "keysym": "Alt_L" },
+        { "id": 34, "row": 3, "home_row": 3, "home_col": 3, "col": 5, "hand": "L", "finger": "L_thumb", "role": "mod", "tap": null, "hold": null, "default": "", "keysym": "Super_L" },
 
         { "id": 35, "row": 3, "home_row": 3, "home_col": 3, "col": 1, "hand": "R", "finger": "R_thumb", "role": "mod", "tap": null, "hold": null, "default": "" },
-        { "id": 36, "row": 3, "home_row": 3, "home_col": 3, "col": 2, "hand": "R", "finger": "R_thumb", "role": "mod", "tap": null, "hold": null, "default": "CE" },
-        { "id": 37, "row": 3, "home_row": 3, "home_col": 3, "col": 3, "hand": "R", "finger": "R_thumb", "role": "mod", "tap": null, "hold": null, "default": "" },
+        { "id": 36, "row": 3, "home_row": 3, "home_col": 3, "col": 2, "hand": "R", "finger": "R_thumb", "role": "mod", "tap": null, "hold": null, "default": "CE", "types_space": true },
+        { "id": 37, "row": 3, "home_row": 3, "home_col": 3, "col": 3, "hand": "R", "finger": "R_thumb", "role": "mod", "tap": null, "hold": null, "default": "", "keysym": "Alt_L", "hold_shift": true },
 
         { "id": 38, "row": 2, "home_row": 0, "col": 0, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "й" },
         { "id": 39, "row": 2, "home_row": 0, "col": 6, "home_col": 0, "hand": "R", "finger": "R_pinky", "default": "щ" }

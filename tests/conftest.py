@@ -1,5 +1,6 @@
 """Спільне для тестів. Запуск — під квотою CPU (CLAUDE.md):
     systemd-run --user --scope -q -p CPUQuota=60% nice -n 10 .venv/bin/python -m pytest
+На Linux вікна тестів — на невидимому Xvfb (_hidden_display); UKR_TEST_DISPLAY=real — на екрані.
 """
 import os
 import sys
@@ -14,6 +15,32 @@ os.environ.setdefault("LAYOUT_USER_DIR", tempfile.mkdtemp(prefix="ukr-layout-tes
 # фічафлаги (core/features.py): старі тести перевіряють функції увімкненими; вимкнений стан
 # (як у збірці) — tests/test_features.py
 os.environ.setdefault("UKR_FEATURES", "all")
+
+
+def _hidden_display():
+    """Linux: вікна тестів — на власному невидимому екрані (Xvfb), не на робочому столі:
+    десятки tk.Tk() не блимають і не крадуть фокус, поки людина друкує.
+    UKR_TEST_DISPLAY=real — на справжньому екрані (подивитися вікна); у CI — свій xvfb-run."""
+    import atexit
+    import shutil
+    import subprocess
+    if (sys.platform != "linux" or os.environ.get("UKR_TEST_DISPLAY") == "real"
+            or os.environ.get("CI") or not shutil.which("Xvfb")):
+        return
+    read, write = os.pipe()
+    proc = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", "1920x1080x24", "-nolisten", "tcp"],
+                            pass_fds=(write,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.close(write)
+    with os.fdopen(read) as f:
+        number = f.readline().strip()        # Xvfb пише номер вільного дисплея, коли готовий
+    if not number:
+        proc.kill()
+        return
+    os.environ["DISPLAY"] = f":{number}"
+    atexit.register(proc.terminate)
+
+
+_hidden_display()
 
 from config.main_config import GEOMETRIES, STATISTIC, geometry_config, load_moves  # noqa: E402
 from core.layout_factory import build_layout  # noqa: E402

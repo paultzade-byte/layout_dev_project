@@ -4,8 +4,9 @@ import math
 import tkinter as tk
 from core.layout_factory import build_key_from_position
 from uiux import layer_view, render, tooltip
-from uiux.app_parts.keys import KeyLabel, Slot, _extra_char, layout_key, style_key
-from uiux.theme import DROP_BLOCKED, DROP_OK, DROP_TEXT, FONT, SLOT, px, ui_scale
+from core import personal
+from uiux.app_parts.keys import KeyLabel, Slot, _extra_char, layer_mark, layout_key, style_key
+from uiux.theme import DROP_BLOCKED, DROP_OK, DROP_TEXT, FONT, SLOT, TEXT_DIM, px, ui_scale
 
 
 class BoardMixin:
@@ -42,11 +43,18 @@ class BoardMixin:
                 width=width,
                 height=self.key_height).place(x=x, y=y)
             self.slots.append(Slot(pos, x, y, width, self.key_height))
+        # однією рукою: над кожним шаром — що він і яку клавішу тримати (інакше шар — як друга рука)
+        for text, cx, top in render.layer_captions(self.geometry, self.geometry_name, ui_scale()):
+            tk.Label(self.board, text=text, bg=self.board.cget("bg"), fg=TEXT_DIM,
+                     font=(FONT, 9, "bold")).place(x=base_x + cx, y=base_y + top - px(3), anchor="s")
 
     def populate_initial_keys(self):
         """Автоматична прив'язка літер до гріда
         Прив'язує кожен tkinter-віджет до реального доменного Key."""
         homing_ids = {p["id"] for p in self.geometry["positions"] if p.get("homing")}
+        # однією рукою: {id службової клавіші: шар, який вона тримає} — спільний для всіх клавіш
+        layer_holds = {pid: layer for layer, pid in (self.geometry.get("layer_keys") or {}).items()}
+        holder_ids = {p["id"] for p in self.geometry["positions"] if personal.can_hold_layer(p)}
         mod_ids = {p["id"] for p in self.geometry["positions"] if p.get("role") == "mod"}
         for pos, slot in zip(self.geometry["positions"], self.slots):
             key = self.keys_by_position[pos["id"]]
@@ -60,6 +68,8 @@ class BoardMixin:
             widget.altgr_fixed = {int(pid): ch for pid, ch in self.geometry.get("altgr_positions", {}).items()}
             widget.homing_ids = homing_ids
             widget.mod_ids = mod_ids
+            widget.layer_holds = layer_holds
+            widget.can_hold = pos["id"] in holder_ids
             widget.key = key
             widget.is_frozen = key.is_frozen
             style_key(widget)
@@ -130,8 +140,59 @@ class BoardMixin:
             widget.config(cursor="hand2")
             style_key(widget)
 
+    # ------------------------------------------------------------------
+    # Мітка «шар N» (однією рукою): яка службова клавіша тримає шар
+    # ------------------------------------------------------------------
+    def _layer_draggable(self, widget) -> bool:
+        return (not self.processor.is_running and bool(self.hand_off)
+                and widget.key.position_id in getattr(widget, "layer_holds", {}))
+
+    def _layer_target(self, source, x_root, y_root):
+        """(клавіша під курсором або None, чи може вона тримати шар)."""
+        target, _ = self._altgr_target(source, x_root, y_root)
+        return target, target is not None and getattr(target, "can_hold", False)
+
+    def _layer_press(self, event):
+        widget = event.widget
+        layer = widget.layer_holds[widget.key.position_id]
+        ghost = tk.Label(self.board, text=layer_mark(layer), font=(FONT, 12, "bold"),
+                         bg=DROP_OK, fg=DROP_TEXT, bd=0, padx=px(4), pady=0)
+        self._layer_drag = {"source": widget, "layer": layer, "ghost": ghost, "target": None}
+        self._layer_motion(event)
+
+    def _layer_motion(self, event):
+        drag = self._layer_drag
+        ghost = drag["ghost"]
+        ghost.place(x=event.x_root - self.board.winfo_rootx(), y=event.y_root - self.board.winfo_rooty(),
+                    anchor="center")
+        ghost.lift()
+        target, ok = self._layer_target(drag["source"], event.x_root, event.y_root)
+        if target is not drag["target"]:
+            if drag["target"] is not None and drag["target"].winfo_exists():
+                style_key(drag["target"])
+            if target is not None:
+                style_key(target, DROP_OK if ok else DROP_BLOCKED)
+            drag["target"] = target
+        ghost.config(bg=DROP_BLOCKED if target is not None and not ok else DROP_OK)
+
+    def _layer_release(self, event):
+        drag, self._layer_drag = self._layer_drag, None
+        drag["ghost"].destroy()
+        target, ok = self._layer_target(drag["source"], event.x_root, event.y_root)
+        for slot in self.slots:
+            if slot.current_key is not None:
+                style_key(slot.current_key)
+        if ok:
+            # дошку буде перебудовано (інший палець тримає шар — інші місця на шарі)
+            self.root.after_idle(lambda: self.set_layer_key(drag["layer"], target.key.position_id))
+        elif target is not None:
+            self.toasts.show("Шар тримає службова клавіша (пробіл, великий палець, Caps, Tab, Shift…), "
+                             "не літера.")
+
     def _key_press(self, event):
         widget = event.widget
+        if self._layer_draggable(widget):
+            return self._layer_press(event)
         if not (self._altgr_draggable(widget) and self._altgr_hit(widget, event.x, event.y)):
             return self.on_drag_start(event)
         # тінь символу — окремий віджет поверх дошки (сусід клавіш, не їхній нащадок)
@@ -145,11 +206,15 @@ class BoardMixin:
         self._altgr_motion(event)
 
     def _key_motion(self, event):
+        if self._layer_drag is not None:
+            return self._layer_motion(event)
         if self._altgr_drag is None:
             return self.on_drag_motion(event)
         self._altgr_motion(event)
 
     def _key_release(self, event):
+        if self._layer_drag is not None:
+            return self._layer_release(event)
         if self._altgr_drag is None:
             return self.on_drag_release(event)
         self._altgr_release(event)
