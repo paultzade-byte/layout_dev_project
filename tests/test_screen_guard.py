@@ -162,6 +162,54 @@ def test_keep_on_screen_pulls_grown_window_in(tkroot):
     assert win.winfo_x() + 300 <= sw and win.winfo_y() + 200 <= sh
 
 
+class _XfwmWin:
+    """Вікно як під Xfwm4: winfo_x/y — кут вмісту (рамка + бордюр 2 і заголовок 30),
+    wm_geometry / geometry("+x+y") — кут рамки."""
+    def __init__(self, x, y, w=300, h=900):
+        self.x, self.y, self.w, self.h = x, y, w, h
+
+    def update_idletasks(self):
+        pass
+
+    def wm_geometry(self):
+        return f"{self.w}x{self.h}+{self.x}+{self.y}"
+
+    def geometry(self, spec):
+        _, x, y = spec.split("+")
+        self.x, self.y = int(x), int(y)
+
+    def winfo_x(self):
+        return self.x + 2
+
+    def winfo_y(self):
+        return self.y + 30
+
+    winfo_width = winfo_reqwidth = lambda self: self.w
+    winfo_height = winfo_reqheight = lambda self: self.h
+    winfo_screenwidth = lambda self: 1920
+    winfo_screenheight = lambda self: 1080
+
+
+def test_keep_on_screen_does_not_drift_right():
+    """Esc у тренажері -> _fit_text -> keep_on_screen: вікно, притиснуте до низу екрана, щоразу
+    їхало вправо на бордюр (бралось winfo_x — кут вмісту — і писалось як кут рамки)."""
+    from uiux.widgets import keep_on_screen
+    win = _XfwmWin(500, 300)                      # високе: низ вилазить — y підтягується
+    keep_on_screen(win)
+    first = (win.x, win.y)
+    for _ in range(5):
+        keep_on_screen(win)
+    assert win.x == 500 and (win.x, win.y) == first
+
+
+def test_frame_xy_negative_and_fallback():
+    from uiux.screen_guard import frame_xy
+    win = _XfwmWin(-40, 10)
+    assert frame_xy(win) == (-40, 10)             # Tk пише «+-40»
+    win.wm_geometry = lambda: "300x900-5+10"      # відлік від правого краю — як раніше, winfo
+    assert frame_xy(win) == (-38, 40)
+
+
 @needs_display
 def test_place_over_centers_and_fits(tkroot):
     import tkinter as tk
