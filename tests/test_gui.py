@@ -370,11 +370,15 @@ def test_board_centered_when_window_wider():
                                 on_layout_changed=A.make_score_display(A.STATISTIC, A.MOVES_CONFIG),
                                 geometry_name="generic_105_alpha")
         root.update()
-        ui._resize(root.winfo_width() + 300, root.winfo_height())
+        # вікно не ширше за екран (screen guard): у CI Windows екран ~1024 px — ширимо, наскільки влазить
+        grow = min(300, root.winfo_screenwidth() - root.winfo_width() - 40)
+        if grow < 100:
+            pytest.skip("екран завузький, щоб розширити вікно")
+        ui._resize(root.winfo_width() + grow, root.winfo_height())
         for _ in range(5):
             root.update()
         area, board = ui.board_area, ui.board
-        assert area.winfo_width() >= board.winfo_width() + 250
+        assert area.winfo_width() >= board.winfo_width() + grow - 50
         left = board.winfo_x()
         right = area.winfo_width() - board.winfo_x() - board.winfo_width()
         assert abs(left - right) <= 2, (left, right)
