@@ -37,9 +37,9 @@ def test_set_geometry_round_trip(tmp_path):
 
 
 def test_mode_toggle_hides_zmk_and_remembers(tmp_path, monkeypatch):
-    # як у збірці (фічафлаги вимкнені): межа ширини вікна — для того, що бачать люди; з усіма
-    # функціями (шестерня + «Руки ▾») верхній ряд ширший — його переносить редизайн
-    monkeypatch.setenv("UKR_FEATURES", "")
+    # як у збірці (config/features.json: скіни увімкнені, «Руки» й Dactyl — ні): межа ширини вікна —
+    # для того, що бачать люди; з усіма функціями (+ «Руки ▾») верхній ряд ширший — його переносить редизайн
+    monkeypatch.setenv("UKR_FEATURES", "skins")
     import json
     from config import settings
     from config.main_config import CONFIG_DIR, geometry_config
@@ -356,6 +356,32 @@ def test_board_fits_after_knobs_then_mode_switch():
         ui.toggle_knobs()
         root.update()
         assert ui.board.winfo_height() >= bottom
+    finally:
+        root.destroy()
+
+
+def test_board_centered_when_window_wider():
+    """Вікно ширше за дошку (верхній ряд кнопок у нових скінах, «Детальніше» на Corne) —
+    клавіші по центру панелі, а не притиснуті вліво з порожньою смугою справа."""
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.MOVES_CONFIG,
+                                on_layout_changed=A.make_score_display(A.STATISTIC, A.MOVES_CONFIG),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        # вікно не ширше за екран (screen guard): у CI Windows екран ~1024 px — ширимо, наскільки влазить
+        grow = min(300, root.winfo_screenwidth() - root.winfo_width() - 40)
+        if grow < 100:
+            pytest.skip("екран завузький, щоб розширити вікно")
+        ui._resize(root.winfo_width() + grow, root.winfo_height())
+        for _ in range(5):
+            root.update()
+        area, board = ui.board_area, ui.board
+        assert area.winfo_width() >= board.winfo_width() + grow - 50
+        left = board.winfo_x()
+        right = area.winfo_width() - board.winfo_x() - board.winfo_width()
+        assert abs(left - right) <= 2, (left, right)
     finally:
         root.destroy()
 
@@ -850,18 +876,29 @@ def test_unfreeze_all_button(monkeypatch):
                                 on_layout_changed=A.make_score_display(A.STATISTIC, A.MOVES_CONFIG),
                                 geometry_name="corne_42")
         root.update()
-        assert ui.button_unfreeze.winfo_manager()
+        assert not ui.button_unfreeze.winfo_manager()      # заморожених нема — кнопки нема
         widgets = [s.current_key for s in ui.slots if s.current_key is not None][:3]
         for w in widgets:
             ui.toggle_freeze(type("E", (), {"widget": w})())
         assert all(w.is_frozen for w in widgets)
+        assert ui.button_unfreeze.winfo_manager()
         before = [k.char for k in ui.layout.keys]
         ui.on_unfreeze_all()
-        assert not any(k.is_frozen for k in ui.layout.keys)
+        assert not ui._user_frozen()
         assert not any(w.is_frozen for w in widgets)
         assert [k.char for k in ui.layout.keys] == before
+        assert not ui.button_unfreeze.winfo_manager()
+        # службові (Shift, пробіл…) заморожені програмою — локер і ПКМ їх не чіпають
+        mods = [k for k in ui.layout.keys if k.position_id in ui._fixed_ids()]
+        assert mods and all(k.is_frozen for k in mods)
+        mod_widget = next(s.current_key for s in ui.slots if s.current_key.key in mods)
+        ui.toggle_freeze(type("E", (), {"widget": mod_widget})())
+        assert mod_widget.is_frozen and mod_widget.key.is_frozen
         ui.on_unfreeze_all()                       # нема чого — нічого не падає
+        assert all(k.is_frozen for k in mods)
         ui.on_mode("generic_105_alpha")
+        root.update()
+        ui.toggle_freeze(type("E", (), {"widget": ui.slots[5].current_key})())
         root.update()
         assert ui.button_unfreeze.winfo_manager()
         # ⓘ найправіша, локер — одразу лівіше, далі ↺-кнопки

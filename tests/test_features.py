@@ -10,10 +10,15 @@ from core import features
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_shipped_flags_are_off():
-    """У репо (і в exe) незавершене сховане: вмикати — лише свідомо, разом зі злиттям функції."""
+SHIPPED = {"skins": True, "hand_select": False, "dactyl": False}
+
+
+def test_shipped_flags():
+    """У репо (і в exe) незавершене сховане: вмикати — лише свідомо, разом зі злиттям функції.
+    Скіни готові (2026-12-13); «Руки» й Dactyl — ще ні (ними займається інша гілка)."""
     data = json.loads((ROOT / "config" / "features.json").read_text(encoding="utf-8"))
-    assert {k: v for k, v in data.items() if not k.startswith("_")} == dict.fromkeys(features.FLAGS, False)
+    assert {k: v for k, v in data.items() if not k.startswith("_")} == SHIPPED
+    assert set(SHIPPED) == set(features.FLAGS)
 
 
 def test_env_overrides(monkeypatch):
@@ -24,7 +29,7 @@ def test_env_overrides(monkeypatch):
     monkeypatch.setenv("UKR_FEATURES", "")
     assert not any(features.enabled(f) for f in features.FLAGS)
     monkeypatch.delenv("UKR_FEATURES")
-    assert not any(features.enabled(f) for f in features.FLAGS)   # з файлу
+    assert {f: features.enabled(f) for f in features.FLAGS} == SHIPPED   # з файлу
     with pytest.raises(KeyError):
         features.enabled("skin")                                  # описка — помилка, а не тихе «вимкнено»
 

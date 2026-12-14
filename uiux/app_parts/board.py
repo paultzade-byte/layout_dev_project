@@ -367,11 +367,23 @@ class BoardMixin:
         widget.current_slot = slot
         slot.current_key = widget
 
+    def _fixed_ids(self) -> set:
+        """Позиції, заморожені самою програмою (core/layout_factory): службові (role mod — Shift, пробіл,
+        Tab…); порожні (без літери) — за k.char. Їх не розморожують ні ПКМ, ні «Кинути локер» — інакше пошук пересуне Shift на літеру."""
+        return {p["id"] for p in self.geometry["positions"] if p.get("role") == "mod"}
+
+    def _user_frozen(self) -> list:
+        """Клавіші, заморожені користувачем (ПКМ / з файлу), без службових."""
+        fixed = self._fixed_ids()
+        return [k for k in self.layout.keys if k.is_frozen and k.position_id not in fixed and k.char]
+
     def toggle_freeze(self, event):
         # early exit
         if self.processor.is_running:
             return
         widget = event.widget
+        if widget.key.position_id in self._fixed_ids() or not widget.key.char:
+            return                       # службова чи порожня — завжди на місці
         widget.is_frozen = not widget.is_frozen
         widget.key.is_frozen = widget.is_frozen
         style_key(widget)
@@ -382,7 +394,7 @@ class BoardMixin:
         if self.processor.is_running:
             self.status_var.set("Спершу зупини оптимізацію (Stop), потім знімай заморозку.")
             return
-        frozen = [k for k in self.layout.keys if k.is_frozen]
+        frozen = self._user_frozen()
         if not frozen:
             self.toasts.show("Заморожених клавіш нема.")
             return
@@ -390,14 +402,33 @@ class BoardMixin:
             key.is_frozen = False
         for slot in self.slots:
             widget = slot.current_key
-            if widget is not None and widget.is_frozen:
+            if widget is not None and widget.is_frozen and not widget.key.is_frozen:
                 widget.is_frozen = False
                 style_key(widget)
         self._notify_layout_changed()
         self.toasts.show(f"Розморожено клавіш: {len(frozen)}.")
 
+    def _sync_unfreeze_button(self):
+        """«Кинути локер» — лише коли є заморожені клавіші (FEATURES.md §4: менше кнопок у верхньому ряду).
+        Повертається на своє місце: одразу лівіше від ⓘ / ⚙ / «Файли», до ↺-кнопок. -> чи змінилась видимість."""
+        button = getattr(self, "button_unfreeze", None)
+        if button is None or not hasattr(self, "layout"):
+            return False
+        want = bool(self._user_frozen())
+        if want == bool(button.winfo_manager()):
+            return False
+        if want:
+            right = [w for w in (self.button_about, self.button_settings, self.button_files)
+                     if w is not None and w.winfo_manager()]
+            button.pack(side="right", padx=(px(6), 0), after=right[-1])
+        else:
+            button.pack_forget()
+        return True
+
     def _notify_layout_changed(self):
         """Рядок стану: штраф у «Редакторі», незаписані зміни — на вкладках шарів."""
+        if self._sync_unfreeze_button() and getattr(self, "_size", None):
+            self._fit_window()     # ряд кнопок став ширшим / вужчим — вікно за ним
         tab = getattr(self, "current_tab", "Редактор")
         if tab != "Редактор":
             pending = self.layer_view.pending()
