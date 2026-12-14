@@ -6,7 +6,7 @@ from config import settings
 from core import trainer
 from uiux import tooltip
 from uiux.theme import BG, FONT, PANEL, TEXT, TEXT_DIM, px
-from uiux.trainer_parts.consts import NO_LEVEL_MODES, TEXT_MODES, _saved_dict
+from uiux.trainer_parts.consts import CAPS_MODES, NO_LEVEL_MODES, TEXT_MODES, _saved_dict
 
 
 class InputMixin:
@@ -65,9 +65,9 @@ class InputMixin:
             return None                  # Tab / Shift+Tab — штатний перехід між кнопками
         if self.translate:
             ch = trainer.fit(self.translator.translate(event.keycode, event.char, event.state),
-                             self.caps.get() and self.mode in TEXT_MODES)
+                             self.caps.get() and self.mode in CAPS_MODES)
         else:
-            ch = trainer.fit(trainer.as_is(event.char), self.caps.get() and self.mode in TEXT_MODES)
+            ch = trainer.fit(trainer.as_is(event.char), self.caps.get() and self.mode in CAPS_MODES)
         if ch is None:
             return "break"
         if self.win.focus_get() is not self.win:

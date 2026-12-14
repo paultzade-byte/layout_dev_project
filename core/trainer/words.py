@@ -46,6 +46,9 @@ PUNCT_DASH = 0.04                      # « - » після слова
 
 PUNCT_WRAP = {'"': 0.04, "(": 0.03}    # слово в лапках / дужках
 
+# «Слова» з «Великими»: імовірність, що слово почнеться з великої (тренує Shift).
+CAPS_WORD = 0.15
+
 
 DRILL_REPEAT = (3, 4)    # «Літери»: скільки бі/триграм поспіль на одну вибрану літеру
 
@@ -123,11 +126,13 @@ class WordSource:
         return word
 
     def line(self, allowed: list[str] | set[str], focus: str | None = None,
-             chars: int = LINE_CHARS, weak=(), words: int | None = None, punct: bool = False) -> str:
+             chars: int = LINE_CHARS, weak=(), words: int | None = None, punct: bool = False,
+             caps: bool = False) -> str:
         """weak — слабкі літери: слова з ними у WEAK_WEIGHT разів частіше.
         Відкриті , і . — після слів (PUNCT_AFTER; нові чи слабкі — частіше).
         words — рівно стільки слів (кнопка «10 сл.» у «Словах»); None — ~chars знаків.
-        punct — ще ! ? : ; - " ( ) незалежно від рівня (перемикач «Розділові»)."""
+        punct — ще ! ? : ; - " ( ) незалежно від рівня (перемикач «Розділові»).
+        caps — випадкове слово (CAPS_WORD) з великої літери (перемикач «Великі»)."""
         allowed = set(allowed)
         marks = [(m, PUNCT_FOCUS if m == focus or m in weak else p)
                  for m, p in PUNCT_AFTER.items() if m in allowed]
@@ -149,6 +154,8 @@ class WordSource:
             if w == last and len(weighted) > 1:
                 continue
             last = w
+            if caps and self.rng.random() < CAPS_WORD:
+                w = w[0].upper() + w[1:]
             if punct:
                 for m, p in PUNCT_WRAP.items():
                     if self.rng.random() < p:
