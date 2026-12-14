@@ -14,7 +14,7 @@ HISTORY_FILE = "trainer_history.json"   # результати дописани�
 HISTORY_MAX = 5000       # записів на геометрію (старіші відкидаються)
 
 
-HISTORY_MODES = ("words", "ngrams", "alternation", "rolls", "quotes", "own")
+HISTORY_MODES = ("words", "ngrams", "alternation", "rolls", "quotes", "own", "letters")
 
 
 HISTORY_MAX_CPM = 3000.0

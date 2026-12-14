@@ -1,4 +1,4 @@
-"""Генерація рядків: порядок відкриття літер (рівні), WordSource — Слова / Поєднання / Чергування / Перекати."""
+"""Генерація рядків: порядок відкриття літер (рівні), WordSource — Слова / Поєднання / Чергування / Перекати / Літери."""
 
 from __future__ import annotations
 
@@ -45,6 +45,15 @@ PUNCT_DASH = 0.04                      # « - » після слова
 
 
 PUNCT_WRAP = {'"': 0.04, "(": 0.03}    # слово в лапках / дужках
+
+# «Слова» з «Великими»: імовірність, що слово почнеться з великої (тренує Shift).
+CAPS_WORD = 0.15
+
+
+DRILL_REPEAT = (3, 4)    # «Літери»: скільки бі/триграм поспіль на одну вибрану літеру
+
+
+DRILL_TRIGRAM = 0.5      # ... частка триграм (решта — біграми)
 
 
 # ----------------------------------------------------------------------
@@ -117,11 +126,13 @@ class WordSource:
         return word
 
     def line(self, allowed: list[str] | set[str], focus: str | None = None,
-             chars: int = LINE_CHARS, weak=(), words: int | None = None, punct: bool = False) -> str:
+             chars: int = LINE_CHARS, weak=(), words: int | None = None, punct: bool = False,
+             caps: bool = False) -> str:
         """weak — слабкі літери: слова з ними у WEAK_WEIGHT разів частіше.
         Відкриті , і . — після слів (PUNCT_AFTER; нові чи слабкі — частіше).
         words — рівно стільки слів (кнопка «10 сл.» у «Словах»); None — ~chars знаків.
-        punct — ще ! ? : ; - " ( ) незалежно від рівня (перемикач «Розділові»)."""
+        punct — ще ! ? : ; - " ( ) незалежно від рівня (перемикач «Розділові»).
+        caps — випадкове слово (CAPS_WORD) з великої літери (перемикач «Великі»)."""
         allowed = set(allowed)
         marks = [(m, PUNCT_FOCUS if m == focus or m in weak else p)
                  for m, p in PUNCT_AFTER.items() if m in allowed]
@@ -143,6 +154,8 @@ class WordSource:
             if w == last and len(weighted) > 1:
                 continue
             last = w
+            if caps and self.rng.random() < CAPS_WORD:
+                w = w[0].upper() + w[1:]
             if punct:
                 for m, p in PUNCT_WRAP.items():
                     if self.rng.random() < p:
@@ -178,6 +191,44 @@ class WordSource:
                     w = self.pseudo_word(allowed, start=t)
                 out.append(w)
                 length += len(w) + 1
+        return " ".join(out)
+
+    def drill_gram(self, letter: str, fillers: list[str], length: int) -> str:
+        """Випадкова бі/триграма (length 2–3) з letter на випадковому місці; решта — з fillers.
+        Сусіда біля вже готового шматка вибираємо за біграмами корпусу, але з коренем і +1:
+        частіші пари трапляються частіше, рідкісні («жф») — теж можливі."""
+        gram = letter
+        at = self.rng.randrange(length)          # скільки літер буде перед letter
+        while len(gram) < length:
+            if at > 0:
+                weights = [(self.bigrams.get(c + gram[0], 0) + 1) ** 0.5 for c in fillers]
+                gram = self.rng.choices(fillers, weights)[0] + gram
+                at -= 1
+            else:
+                weights = [(self.bigrams.get(gram[-1] + c, 0) + 1) ** 0.5 for c in fillers]
+                gram += self.rng.choices(fillers, weights)[0]
+        return gram
+
+    def letter_drill_line(self, letters, allowed, chars: int = LINE_CHARS) -> str:
+        """Рядок «Літер»: випадкові біграми й триграми, у кожній — рівно одна з вибраних
+        letters (кожна літера окремо: по DRILL_REPEAT поєднань поспіль на літеру, літери по
+        колу у випадковому порядку). Решта знаків — з allowed без вибраних (усі вибрано —
+        з усіх)."""
+        letters = [c for c in dict.fromkeys(letters) if c in ALPHABET and c != "'"]
+        if not letters:
+            return ""
+        base = sorted(c for c in set(allowed) if c in ALPHABET and c != "'")
+        fillers = [c for c in base if c not in letters] or base
+        order = self.rng.sample(letters, len(letters))
+        out, length, i = [], 0, 0
+        while length < chars:
+            letter = order[i % len(order)]
+            i += 1
+            for _ in range(self.rng.randint(*DRILL_REPEAT)):
+                n = 3 if self.rng.random() < DRILL_TRIGRAM else 2
+                gram = self.drill_gram(letter, fillers, n)
+                out.append(gram)
+                length += len(gram) + 1
         return " ".join(out)
 
     def alternating_word(self, allowed: set[str], fingers: dict, focus: str | None = None) -> str:

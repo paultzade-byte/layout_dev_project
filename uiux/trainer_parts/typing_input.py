@@ -10,7 +10,7 @@ from config import settings
 from core import trainer
 from uiux import tooltip
 from uiux.theme import BG, FONT, PANEL, TEXT, TEXT_DIM, px
-from uiux.trainer_parts.consts import TEXT_MODES, _saved_dict
+from uiux.trainer_parts.consts import CAPS_MODES, NO_LEVEL_MODES, TEXT_MODES, _saved_dict
 
 
 ZMK_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "zmk"
@@ -223,7 +223,7 @@ class InputMixin:
         return any(not from_holder for _, from_holder in self._shifts.values())
 
     def _char_for(self, event, layer: int = 0):
-        caps = self.caps.get() and self.mode in TEXT_MODES
+        caps = self.caps.get() and self.mode in CAPS_MODES
         shift_held = layer in self.shift_layers     # Shift від клавіші шару, не від людини
         if self.translate and self.corne:
             if shift_held:
@@ -274,9 +274,9 @@ class InputMixin:
                                                            curve=self.last_curve))
             if self.charts_window is not None:
                 self.charts_window.refresh()
-            if self.mode not in TEXT_MODES:          # цитата / свій текст — усі літери, рівень не міряє
+            if self.mode not in NO_LEVEL_MODES:      # цитата / свій текст / літери — рівень не міряє
                 self.level_lines.append(line)
-            if self.mode not in TEXT_MODES and self.auto_level and self.level < self.levels - 1 and trainer.should_level_up(self.level_lines):
+            if self.mode not in NO_LEVEL_MODES and self.auto_level and self.level < self.levels - 1 and trainer.should_level_up(self.level_lines):
                 level = self.level + 1
                 self.scale.set(level)                # може сам викликати _on_level
                 self.win.update_idletasks()
