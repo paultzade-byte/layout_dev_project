@@ -2,12 +2,13 @@
 
 import sys
 import threading
+import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import messagebox
 from uiux import layer_view
 from uiux.app_parts.consts import SCORE_SCALE, ZMK_SCRIPTS
-from uiux.theme import ACCENT, BUTTON, BUTTON_HOVER, INK, TEXT, px
+from uiux.theme import ACCENT, ACCENT_TEXT, BUTTON, BUTTON_HOVER, FONT, INK, TEXT, px
 
 
 class ZmkMixin:
@@ -24,6 +25,39 @@ class ZmkMixin:
             b.config(bg=color if on else BUTTON, fg=INK if on else TEXT,
                      activebackground=color if on else BUTTON_HOVER,
                      text=name + (" •" if name in pending else ""))
+        b = getattr(self, "button_layers", None)
+        if b is not None:   # нові скіни: «Шари ▾» показує вибраний шар і його колір
+            on = self.current_tab != "Редактор"
+            color = layer_view.LAYER_COLORS.get(self.current_tab, ACCENT)
+            title = (self.current_tab + (" •" if self.current_tab in pending else "")) if on else \
+                "Шари" + (" •" if pending else "")
+            b.config(text=title + " ▾", bg=color if on else BUTTON, fg=INK if on else TEXT,
+                     activebackground=color if on else BUTTON_HOVER)
+
+    def show_layers_menu(self):
+        """«Шари ▾» (нові скіни): 11 шарів клавіатури; ✓ — відкритий, • — є незаписані зміни."""
+        pending = self.layer_view.pending()
+        menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
+                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
+        for name in layer_view.lh.ORDER:
+            mark = "✓ " if name == self.current_tab else "    "
+            menu.add_command(label=mark + name + ("  •" if name in pending else ""),
+                             command=lambda n=name: self.show_tab(n))
+        b = self.button_layers
+        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+        return menu
+
+    def _sync_layer_tools(self):
+        """Нові скіни: «⟳ з клави» і «↺ скинути шар» — лише на вкладці шару (FEATURES.md §4)."""
+        if getattr(self, "button_layers", None) is None:
+            return
+        tools = (self.button_refresh_layers, self.button_reset_layer)
+        if self.current_tab == "Редактор":
+            for b in tools:
+                b.pack_forget()
+        elif not self.button_refresh_layers.winfo_manager():
+            self.button_refresh_layers.pack(side="right")
+            self.button_reset_layer.pack(side="right", padx=(0, px(4)))
 
     def _layers_changed(self):
         if hasattr(self, "button_panel"):
@@ -68,6 +102,7 @@ class ZmkMixin:
             self.layer_view.show(name)
         previous, self.current_tab = self.current_tab, name
         self._style_tabs()
+        self._sync_layer_tools()
         self._set_editor_buttons()
         self._notify_layout_changed()
         if (previous == "Редактор") != (name == "Редактор"):

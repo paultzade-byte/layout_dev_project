@@ -21,21 +21,57 @@ class FilesMixin:
     # ------------------------------------------------------------------
     # Файли розкладки: «Відкрити…», «Зберегти», «Зберегти як…»
     # ------------------------------------------------------------------
+    # гарячі клавіші «Файлів»: (літера, Shift) -> дія; підписи — у меню
+    FILE_KEYS = {("o", False): ("button_open", "Ctrl+O"), ("s", False): ("button_save", "Ctrl+S"),
+                 ("s", True): ("button_save_as", "Ctrl+Shift+S")}
+    # код фізичної клавіші O / S — щоб Ctrl+O працював і з українською розкладкою (keysym тоді «щ» / «і»)
+    FILE_KEYCODES = {"x11": {32: "o", 39: "s"}, "win32": {0x4F: "o", 0x53: "s"}, "aqua": {}}
+
+    def _bind_file_keys(self):
+        """Ctrl+O / Ctrl+S / Ctrl+Shift+S — у всіх скінах; діють, як і кнопки, лише коли ті доступні."""
+        self.root.bind("<Control-KeyPress>", self._on_file_key, add="+")
+
+    def _file_key_target(self, event):
+        letter = (event.keysym or "").lower()
+        if letter not in ("o", "s"):
+            letter = self.FILE_KEYCODES.get(self.root.tk.call("tk", "windowingsystem"), {}).get(event.keycode)
+        if letter is None:
+            return None
+        return self.FILE_KEYS.get((letter, bool(event.state & 0x1)))
+
+    def _on_file_key(self, event):
+        target = self._file_key_target(event)
+        if target is None:
+            return None
+        button = getattr(self.button_panel, target[0])
+        if str(button.cget("state")) != "disabled":
+            button.cget("command")()
+        return "break"
+
     def show_file_menu(self):
-        """Меню «Файли» (нові скіни): ті самі дії й той самий стан, що й у файлових кнопок."""
+        """Меню «Файли» (нові скіни): ті самі дії й той самий стан, що й у файлових кнопок;
+        «Почати з…» — ↺ ЙЦУКЕН (лише «Звичайна») і ↺ За замовчуванням замість кнопок над дошкою."""
         p = self.button_panel
         menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
                        activeforeground=ACCENT_TEXT, disabledforeground=TEXT_DIM, font=(FONT, 10), bd=0)
-        items = [("Відкрити…", p.button_open), ("Зберегти", p.button_save), ("Зберегти як…", p.button_save_as),
-                 None, ("Скрін", p.button_screenshot)]
-        if self._export_mode():         # експорт в ОС — лише «Звичайна», як і кнопка
-            items.append(("Експорт…", p.button_export))
-        for item in items:
-            if item is None:
-                menu.add_separator()
-                continue
-            label, b = item
-            menu.add_command(label=label, command=b.cget("command"), state=b.cget("state"))
+        keys = {name: label for name, label in self.FILE_KEYS.values()}
+        for label, name in (("Відкрити…", "button_open"), ("Зберегти", "button_save"),
+                            ("Зберегти як…", "button_save_as")):
+            b = getattr(p, name)
+            menu.add_command(label=label, accelerator=keys[name], command=b.cget("command"), state=b.cget("state"))
+        menu.add_separator()
+        # «Почати з…» — заголовок розділу (неактивний пункт), далі дві дії; під час пошуку / на вкладці шару — ні
+        board_state = p.button_open.cget("state")
+        menu.add_command(label="Почати з…", state="disabled")
+        menu.add_command(label="    ↺ ЙЦУКЕН", command=self.on_ycuken,
+                         state=board_state if self._ycuken_mode() else "disabled")
+        menu.add_command(label="    ↺ За замовчуванням", command=self.on_default_layout, state=board_state)
+        menu.add_separator()
+        menu.add_command(label="Скрін", command=p.button_screenshot.cget("command"),
+                         state=p.button_screenshot.cget("state"))
+        # експорт в ОС — лише «Звичайна»: в інших режимах видно, але неактивний (як ↺ ЙЦУКЕН)
+        menu.add_command(label="Експорт…", command=p.button_export.cget("command"),
+                         state=p.button_export.cget("state") if self._export_mode() else "disabled")
         b = self.button_files or self.button_settings
         menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
         return menu

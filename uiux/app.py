@@ -154,8 +154,10 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
                                         small=True)
         self.button_about.pack(side="right", padx=(px(6), 0))
         # шестерня «Налаштування» (скін) — ліворуч від ⓘ, у всіх скінах (інакше скін не повернути)
+        # нові скіни: CPU і «Статистика» — розділами цього вікна (FEATURES.md §4)
         self.button_settings = settings_window.gear_button(
-            self.mode_bar, "ukr-layout", can_restart=self._can_restart, before_restart=self._before_restart)
+            self.mode_bar, "ukr-layout", can_restart=self._can_restart, before_restart=self._before_restart,
+            sections=self._settings_sections if NEW_LOOK else None)
         if features.enabled("skins"):   # без скінів у «Налаштуваннях» нічого нема (core/features.py)
             self.button_settings.pack(side="right", padx=(px(6), 0))
         self.button_files = None
@@ -200,13 +202,20 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self.tabs = {}
         for name in ["Редактор"] + layer_view.lh.ORDER:
             b = make_button(self.tab_bar, name, lambda n=name: self.show_tab(n), small=True)
-            b.pack(side="left", padx=(0, px(4)))
+            if not NEW_LOOK or name == "Редактор":
+                b.pack(side="left", padx=(0, px(4)))
             self.tabs[name] = b
-        # справа: скинути зміни шару / перечитати клавіатуру
+        # нові скіни: шари — у випадному «Шари ▾» біля «Редактора», а не 11 вкладок (FEATURES.md §4)
+        self.button_layers = None
+        if NEW_LOOK:
+            self.button_layers = make_button(self.tab_bar, "Шари ▾", self.show_layers_menu, small=True)
+            self.button_layers.pack(side="left", padx=(0, px(4)))
+        # справа: скинути зміни шару / перечитати клавіатуру (нові скіни — лише на вкладці шару, _sync_layer_tools)
         self.button_refresh_layers = make_button(self.tab_bar, "⟳ з клави", self.on_layers_refresh, small=True)
-        self.button_refresh_layers.pack(side="right")
         self.button_reset_layer = make_button(self.tab_bar, "↺ скинути шар", self.on_layer_reset, small=True)
-        self.button_reset_layer.pack(side="right", padx=(0, px(4)))
+        if not NEW_LOOK:
+            self.button_refresh_layers.pack(side="right")
+            self.button_reset_layer.pack(side="right", padx=(0, px(4)))
 
         # frame main
         # board_area тягнеться на всю ширину вікна (вікно буває ширше за дошку — верхній ряд кнопок
@@ -247,6 +256,7 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self._notify_layout_changed()
         self._apply_mode_ui()
         self._add_tooltips()
+        self._bind_file_keys()
         self._center_window()
 
     # ------------------------------------------------------------------
