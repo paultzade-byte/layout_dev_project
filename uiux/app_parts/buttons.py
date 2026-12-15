@@ -89,7 +89,21 @@ class ButtonPanel:
              buttons = g.winfo_children()
              for b in buttons:
                  b.pack(side="left", padx=(0, px(INNER_GAP)) if b is not buttons[-1] else 0)
+         if NEW_LOOK:   # Reheat — лише під час пошуку (FEATURES.md §4), show_reheat
+             self.button_reheat.pack_forget()
+             self.button_start.pack_configure(padx=0)
          self.arrange(keyboard=True, export=True)
+
+     def show_reheat(self, on: bool) -> None:
+         """Нові скіни: Reheat видно лише під час пошуку; «Ностальгія» — завжди (як було)."""
+         if not NEW_LOOK or on == bool(self.button_reheat.winfo_manager()):
+             return
+         if on:
+             self.button_start.pack_configure(padx=(0, px(INNER_GAP)))
+             self.button_reheat.pack(side="left", after=self.button_start)
+         else:
+             self.button_reheat.pack_forget()
+             self.button_start.pack_configure(padx=0)
 
      def arrange(self, keyboard: bool, export: bool) -> None:
          """Групи в ряд з пружинами між ними; keyboard / export — чи видно «На клаву / З клави»

@@ -17,6 +17,7 @@ class SearchMixin:
             return  # ще рахуються нові ваги: done() підмінить processor
         if not self.processor.is_running:
             self.button_panel.button_start.config(text="Stop")
+            self.button_panel.show_reheat(True)
             self._set_file_buttons("disabled")
             self._set_keyboard_buttons("disabled")
             self._set_knobs_state("disabled")
@@ -63,6 +64,7 @@ class SearchMixin:
         self.keys_by_position = {key.position_id: key for key in self.layout.keys}
         self.redraw_keys()
         self.button_panel.button_start.config(text="Start")
+        self.button_panel.show_reheat(False)
         self._set_file_buttons("normal")
         self._set_keyboard_buttons("normal")
         self._set_knobs_state("normal")
