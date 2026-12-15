@@ -63,10 +63,11 @@ class SettingsWindow:
 
     can_restart() -> bool — чи можна зараз перезапустити (оптимізатор: не йде пошук);
     before_restart() -> bool — підготуватись (зберегти розкладку…); False — не перезапускати;
-    restart — сам перезапуск (тести підміняють)."""
+    restart — сам перезапуск (тести підміняють);
+    sections(body) — дописати розділи програми під скіном (оптимізатор: «Обчислення», «Статистика текстів»)."""
 
     def __init__(self, root: tk.Misc, program: str = "ukr-layout", can_restart=None, before_restart=None,
-                 restart=None):
+                 restart=None, sections=None):
         self.root = root
         self.program = program
         self.can_restart = can_restart or (lambda: True)
@@ -118,6 +119,8 @@ class SettingsWindow:
         tooltip.add(self.icons_check, "Іконки вікон і ярликів (меню застосунків, робочий стіл, «Пуск»), "
                                       "створених нашим інсталятором, — у кольорах скіна.\n"
                                       "Вимкнено — звичні іконки.")
+        if sections is not None:
+            sections(body)
 
         self.note = tk.Label(body, text="", bg=BG, fg=TEXT_DIM, font=(FONT, 10), anchor="w", justify="left")
         self.note.pack(fill="x", pady=(px(10), 0))
