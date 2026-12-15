@@ -363,13 +363,23 @@ for skin in sys.argv[1:]:
     extra = dict(reheat=bool(p.button_reheat.winfo_ismapped()), cpu=bool(ui.button_cpu.winfo_ismapped()),
                  tabs=sum(bool(b.winfo_ismapped()) for b in ui.tabs.values()),
                  refresh=bool(ui.button_refresh_layers.winfo_ismapped()))
-    if ui.button_layers is not None:
+    if A.NEW_LOOK:
+        closed = sum(bool(b.winfo_ismapped()) for b in ui.tabs.values())
+        ui.on_editor_tab(); root.update()        # «Редактор ▸» — відкрити ряд шарів
+        opened = sum(bool(b.winfo_ismapped()) for b in ui.tabs.values())
         ui.show_tab("CYR"); root.update()
-        extra.update(layer_title=ui.button_layers.cget("text"), refresh_on_layer=bool(ui.button_refresh_layers.winfo_ismapped()))
-        ui.show_tab("Редактор"); root.update()
+        extra.update(layers=(closed, opened), editor_title=ui.tabs["Редактор"].cget("text"),
+                     refresh_on_layer=bool(ui.button_refresh_layers.winfo_ismapped()))
+        ui.on_editor_tab(); root.update()        # з шару — назад до дошки
+        extra.update(back=ui.current_tab)
+        ui.on_editor_tab(); root.update()        # ще раз — сховати ряд
+        extra.update(hidden=sum(bool(b.winfo_ismapped()) for b in ui.tabs.values()))
+        ui.status_var.set("Штраф: 100.00"); root.update()   # велика цифра і рядок стану внизу (app_parts/score.py)
+        extra.update(score=ui.score_number.cget("text"), line=ui.status_line.cget("text"),
+                     caption=ui.board_title.cget("text"))
         sw = __import__("uiux.settings_window", fromlist=["x"]).SettingsWindow.show(root, sections=ui._settings_sections)
         root.update()
-        extra.update(cpu_radios=sorted(ui.settings_cpu_radios), stats=ui.settings_stats_button.cget("text"))
+        extra.update(cpu_radios=sorted(ui.settings_cpu_buttons), stats=ui.settings_stats_button.cget("text"))
         sw.close()
     ui.on_mode("generic_105_alpha"); root.update()
     extra.update(ycuken_top=bool(ui.button_ycuken.winfo_ismapped()), top_w=ui.mode_bar.winfo_reqwidth())
@@ -409,12 +419,15 @@ def test_main_window_builds_under_every_skin():
             assert not r["new"] and not r["files"] and r["open_mapped"] and r["caps"] == 0
         else:
             assert r["new"] and r["files"] and not r["open_mapped"], skin
-            menu = ["Відкрити…", "Зберегти", "Зберегти як…", "Почати з…", "    ↺ ЙЦУКЕН",
+            menu = ["Відкрити…", "Зберегти", "Зберегти як…", "ПОЧАТИ З…", "    ↺ ЙЦУКЕН",
                     "    ↺ За замовчуванням", "Скрін", "Експорт…"]
             assert r["labels"] == menu and r["labels2"] == menu, skin   # «Почати з…» замість ↺-кнопок
             assert not r["ycuken_top"] and r["top_w"] < 1000, (skin, r["top_w"])
             assert not r["reheat"] and not r["cpu"] and not r["refresh"], skin
-            assert r["tabs"] == 1 and r["layer_title"] == "CYR ▾" and r["refresh_on_layer"], skin
+            assert r["tabs"] == 1 and r["layers"] == [1, 12] and r["hidden"] == 1, (skin, r["layers"])
+            assert r["score"] == "100.00" and r["line"].startswith("Штраф 100.00 — "), (skin, r["line"])
+            assert r["caption"].startswith("Corne"), skin
+            assert r["editor_title"] == "Редактор ▾" and r["refresh_on_layer"] and r["back"] == "Редактор", skin
             assert r["cpu_radios"] == [25, 50, 75, 100] and r["stats"].startswith("Вбудована"), skin
             assert r["train_center"] <= 2, (skin, r["train_center"])     # «Тренування» справді по центру
             assert r["caps"] > 0, skin                                     # ковпачки в стилі скіна
