@@ -62,15 +62,16 @@ class FilesMixin:
         menu.add_separator()
         # «Почати з…» — заголовок розділу (неактивний пункт), далі дві дії; під час пошуку / на вкладці шару — ні
         board_state = p.button_open.cget("state")
-        menu.add_command(label="Почати з…", state="disabled")
-        menu.add_command(label="    ↺ ЙЦУКЕН", command=self.on_ycuken,
+        only = "лише «Звичайна»"   # як на макеті: чому пункт неактивний — видно одразу
+        menu.add_command(label="ПОЧАТИ З…", state="disabled", font=(FONT, 8, "bold"))
+        menu.add_command(label="    ↺ ЙЦУКЕН", command=self.on_ycuken, accelerator=only,
                          state=board_state if self._ycuken_mode() else "disabled")
         menu.add_command(label="    ↺ За замовчуванням", command=self.on_default_layout, state=board_state)
         menu.add_separator()
         menu.add_command(label="Скрін", command=p.button_screenshot.cget("command"),
                          state=p.button_screenshot.cget("state"))
         # експорт в ОС — лише «Звичайна»: в інших режимах видно, але неактивний (як ↺ ЙЦУКЕН)
-        menu.add_command(label="Експорт…", command=p.button_export.cget("command"),
+        menu.add_command(label="Експорт…", command=p.button_export.cget("command"), accelerator=only,
                          state=p.button_export.cget("state") if self._export_mode() else "disabled")
         b = self.button_files or self.button_settings
         menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
@@ -129,6 +130,8 @@ class FilesMixin:
         self._last_dir = self.current_file.parent if self.current_file else self._last_dir
         name = f" — {self.current_file.name}" if self.current_file else ""
         self.root.title(f"Оптимізатор розкладки {VERSION}{name}")
+        if hasattr(self, "board_title"):
+            self._sync_board_caption()
 
     def on_save(self):
         """Перезаписує відкритий/збережений файл; якщо його ще нема — як «Зберегти як…»."""

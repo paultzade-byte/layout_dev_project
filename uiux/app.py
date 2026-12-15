@@ -38,6 +38,7 @@ from uiux.app_parts.board import BoardMixin
 from uiux.app_parts.buttons import ButtonPanel, make_button
 from uiux.app_parts.consts import GEOMETRIES_ORDER, HEAT_TITLES, NEW_LOOK, geometry_enabled
 from uiux.app_parts.files import FilesMixin
+from uiux.app_parts.score import ScoreMixin
 from uiux.app_parts.knobs import KnobsMixin
 from uiux.app_parts.menus import MenusMixin
 from uiux.app_parts.modes import ModesMixin
@@ -63,7 +64,7 @@ from uiux.app_parts.layout_data import (  # noqa: E402,F401
 
 
 class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMixin, MenusMixin, KnobsMixin,
-                       FilesMixin, ZmkMixin):
+                       FilesMixin, ZmkMixin, ScoreMixin):
     def __init__(
         self,
         root,
@@ -194,7 +195,10 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
             font=(FONT, 13, "bold"),
             anchor="w"
         )
-        self.status_label.pack(side="left", fill="x", expand=True)
+        if NEW_LOOK:   # макети: «ШТРАФ», велика цифра, «−N%»; рядок стану — внизу (app_parts/score.py)
+            self._build_score_block(self.status_row)
+        else:
+            self.status_label.pack(side="left", fill="x", expand=True)
 
         # вкладки: редактор розкладки (CYR з оптимізатора) або перегляд шару клавіатури
         self.tab_bar = tk.Frame(self.root, bg=BG)
@@ -237,6 +241,9 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
 
         # button frame
         self.button_panel = ButtonPanel(self.root, self)
+        if NEW_LOOK:
+            self._build_board_caption()
+            self._build_status_line()
         self._build_knob_panel()
         self._style_tabs()
         self.button_reset_layer.config(state="disabled")
