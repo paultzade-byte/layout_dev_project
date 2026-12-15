@@ -118,6 +118,8 @@ class TipsMixin:
             if widget is not None:
                 widget.heat_map = cells
                 style_key(widget)
+        if hasattr(self, "board_legend"):
+            self._sync_board_caption()
         for k, b in self.heat_buttons.items():
             on = k == self.heat_latched
             b.config(bg=ACCENT if on else BUTTON, fg=ACCENT_TEXT if on else TEXT,

@@ -1047,3 +1047,30 @@ def test_altgr_mark_drag_moves_symbol(tmp_path):
         assert A.altgr_from_data(data, ui.layout) == saved
     finally:
         root.destroy()
+
+
+def test_file_hotkeys_work_with_cyrillic_layout():
+    """Ctrl+O / Ctrl+S / Ctrl+Shift+S (FEATURES.md §4): за літерою або кодом фізичної клавіші —
+    з українською розкладкою keysym «щ» / «і»; вимкнена кнопка (пошук, вкладка шару) — нічого."""
+    from types import SimpleNamespace as E
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.MOVES_CONFIG, geometry_name="generic_105_alpha")
+        root.update()
+        called = []
+        p = ui.button_panel
+        for name in ("button_open", "button_save", "button_save_as"):
+            getattr(p, name).config(command=lambda n=name: called.append(n))
+        ws = root.tk.call("tk", "windowingsystem")
+        code = {v: k for k, v in ui.FILE_KEYCODES.get(ws, {}).items()}
+        assert ui._on_file_key(E(keysym="o", keycode=0, state=4)) == "break"
+        assert ui._on_file_key(E(keysym="S", keycode=0, state=5)) == "break"
+        if code:   # X11 / Windows: та сама фізична клавіша з кириличною розкладкою
+            ui._on_file_key(E(keysym="Ukrainian_i", keycode=code["s"], state=4))
+        assert ui._on_file_key(E(keysym="x", keycode=0, state=4)) is None
+        p.button_save.config(state="disabled")
+        ui._on_file_key(E(keysym="s", keycode=0, state=4))
+        assert called == ["button_open", "button_save_as"] + (["button_save"] if code else [])
+    finally:
+        root.destroy()

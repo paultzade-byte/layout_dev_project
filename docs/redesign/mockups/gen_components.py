@@ -141,7 +141,7 @@ def page(name):
 </label>''')
 
     settings = f'''<div role="dialog" aria-label="Налаштування" style="width: 560px; color: {text}; overflow: hidden; {st["win"]}">
-<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; {st["winbar"]}"><b style="font-size: 16px">Налаштування</b><span style="font-size: 12px; color: {dim}">закривається системним ✕</span></div>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; {st["winbar"]}"><b style="font-size: 16px">Налаштування</b></div>
 <div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 18px">
 <fieldset style="border: 0; margin: 0; padding: 0"><legend style="{lbl}; padding: 0; margin-bottom: 10px">ВИГЛЯД</legend>
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">{"".join(opts)}</div></fieldset>

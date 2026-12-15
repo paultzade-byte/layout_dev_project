@@ -10,7 +10,7 @@ from core.models import Layout
 from core.scorer import MovementScoringEngine
 from pathlib import Path
 from tkinter import messagebox
-from uiux.app_parts.consts import YCUKEN_GEOMETRIES, ZMK_GEOMETRY, ZMK_SCRIPTS, geometry_enabled
+from uiux.app_parts.consts import NEW_LOOK, YCUKEN_GEOMETRIES, ZMK_GEOMETRY, ZMK_SCRIPTS, geometry_enabled
 from uiux.app_parts.layout_data import altgr_from_data, layout_data_problem, make_score_display
 from uiux.processors import OptimizationProcessor
 from uiux.theme import ACCENT, ACCENT_TEXT, BUTTON, BUTTON_HOVER, TEXT, px
@@ -236,7 +236,9 @@ class ModesMixin:
             if self.current_tab != "Редактор":
                 self.show_tab("Редактор")
             self.tab_bar.pack_forget()
-        if self._ycuken_mode():
+        if NEW_LOOK:
+            pass   # нові скіни: «↺ ЙЦУКЕН» / «↺ За замовчуванням» — у меню «Файли» → «Почати з…» (FEATURES.md §4)
+        elif self._ycuken_mode():
             if not self.button_ycuken.winfo_manager():
                 self.button_ycuken.pack(side="right")
                 self.button_default.pack(side="right", padx=(0, px(4)))

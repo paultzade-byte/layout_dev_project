@@ -2,12 +2,13 @@
 
 import sys
 import threading
+import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import messagebox
 from uiux import layer_view
-from uiux.app_parts.consts import SCORE_SCALE, ZMK_SCRIPTS
-from uiux.theme import ACCENT, BUTTON, BUTTON_HOVER, INK, TEXT, px
+from uiux.app_parts.consts import NEW_LOOK, SCORE_SCALE, ZMK_SCRIPTS
+from uiux.theme import ACCENT, ACCENT_TEXT, BUTTON, BUTTON_HOVER, FONT, INK, TEXT, px
 
 
 class ZmkMixin:
@@ -24,6 +25,41 @@ class ZmkMixin:
             b.config(bg=color if on else BUTTON, fg=INK if on else TEXT,
                      activebackground=color if on else BUTTON_HOVER,
                      text=name + (" •" if name in pending else ""))
+        if getattr(self, "layers_open", None) is not None and "Редактор" in self.tabs and NEW_LOOK:
+            arrow = " ▾" if self.layers_open else " ▸"
+            self.tabs["Редактор"].config(text="Редактор" + (" •" if pending else "") + arrow)
+
+    def on_editor_tab(self):
+        """Нові скіни: «Редактор» на вкладці шару — назад до дошки (ряд шарів лишається);
+        у «Редакторі» — відкрити / сховати ряд шарів."""
+        if self.current_tab != "Редактор":
+            self.show_tab("Редактор")
+        else:
+            self._set_layers_row(not self.layers_open)
+
+    def _set_layers_row(self, on: bool):
+        self.layers_open = on
+        for name in layer_view.lh.ORDER:
+            b = self.tabs[name]
+            if on and not b.winfo_manager():
+                b.pack(side="left", padx=(0, px(4)))
+            elif not on:
+                b.pack_forget()
+        self._style_tabs()
+        if getattr(self, "_size", None):
+            self._fit_window()
+
+    def _sync_layer_tools(self):
+        """Нові скіни: «⟳ з клави» і «↺ скинути шар» — лише на вкладці шару (FEATURES.md §4)."""
+        if not NEW_LOOK:
+            return
+        tools = (self.button_refresh_layers, self.button_reset_layer)
+        if self.current_tab == "Редактор":
+            for b in tools:
+                b.pack_forget()
+        elif not self.button_refresh_layers.winfo_manager():
+            self.button_refresh_layers.pack(side="right")
+            self.button_reset_layer.pack(side="right", padx=(0, px(4)))
 
     def _layers_changed(self):
         if hasattr(self, "button_panel"):
@@ -68,6 +104,7 @@ class ZmkMixin:
             self.layer_view.show(name)
         previous, self.current_tab = self.current_tab, name
         self._style_tabs()
+        self._sync_layer_tools()
         self._set_editor_buttons()
         self._notify_layout_changed()
         if (previous == "Редактор") != (name == "Редактор"):

@@ -11,7 +11,7 @@ from tkinter import messagebox, simpledialog
 from types import SimpleNamespace
 from uiux import tooltip
 from uiux.app_parts.buttons import make_button
-from uiux.app_parts.consts import KNOB_TIPS
+from uiux.app_parts.consts import KNOB_TIPS, NEW_LOOK
 from uiux.app_parts.layout_data import make_score_display
 from uiux.processors import OptimizationProcessor
 from uiux.theme import ACCENT, ACCENT_TEXT, BG, BUTTON, FONT, PANEL, SLOT, TEXT, TEXT_DIM, px
@@ -122,12 +122,15 @@ class KnobsMixin:
         self.knob_bar.pack(fill="x", padx=px(20), pady=(0, px(6)), before=self.button_panel.button_frame)
         self.button_knobs = make_button(self.knob_bar, "Детальніше ▸", self.toggle_knobs, small=True)
         self.button_knobs.pack(side="left")
+        # CPU і «Статистика»: у «Ностальгії» — тут; у нових скінах — у вікні «Налаштування»
+        # (FEATURES.md §4, menus._settings_sections). Кнопки є завжди — стан і підказки спільні.
         self.button_cpu = make_button(self.knob_bar, "", self.show_cpu_menu, small=True)
-        self.button_cpu.pack(side="left", padx=(px(8), 0))
         self._update_cpu_button()
         self.button_stats = make_button(self.knob_bar, "", self.show_stats_menu, small=True)
-        self.button_stats.pack(side="left", padx=(px(8), 0))
         self._update_stats_button()
+        if not NEW_LOOK:
+            self.button_cpu.pack(side="left", padx=(px(8), 0))
+            self.button_stats.pack(side="left", padx=(px(8), 0))
         self.button_knobs_reset = make_button(self.knob_bar, "Скинути до рекомендованих",
                                               self.on_knobs_reset, small=True)
         self.knob_frame = tk.Frame(self.root, bg=PANEL)
