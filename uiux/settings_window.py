@@ -96,11 +96,10 @@ class SettingsWindow:
 
         body = tk.Frame(win, bg=BG)
         body.pack(fill="both", expand=True, padx=px(22), pady=(px(14), px(16)))
-        # шапка: назва і підказка, що закривається системним ✕ (власного ✕ нема — як «Про програму»)
+        # шапка: лише назва (закривається системним ✕ або Esc — пояснювати не треба, автор 2026-12-15)
         head = tk.Frame(body, bg=BG)
         head.pack(fill="x")
         tk.Label(head, text="Налаштування", bg=BG, fg=TEXT, font=(FONT, 15, "bold"), anchor="w").pack(side="left")
-        tk.Label(head, text="закривається системним ✕", bg=BG, fg=TEXT_DIM, font=(FONT, 9)).pack(side="right")
         self._rule(body, dash=True).pack(fill="x", pady=(px(8), 0))
         section(body, "Вигляд")
 
