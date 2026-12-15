@@ -201,15 +201,14 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self.tab_bar.pack(fill="x", padx=px(20), pady=(px(8), 0))
         self.tabs = {}
         for name in ["Редактор"] + layer_view.lh.ORDER:
-            b = make_button(self.tab_bar, name, lambda n=name: self.show_tab(n), small=True)
+            command = self.on_editor_tab if NEW_LOOK and name == "Редактор" else (lambda n=name: self.show_tab(n))
+            b = make_button(self.tab_bar, name, command, small=True)
             if not NEW_LOOK or name == "Редактор":
                 b.pack(side="left", padx=(0, px(4)))
             self.tabs[name] = b
-        # нові скіни: шари — у випадному «Шари ▾» біля «Редактора», а не 11 вкладок (FEATURES.md §4)
-        self.button_layers = None
-        if NEW_LOOK:
-            self.button_layers = make_button(self.tab_bar, "Шари ▾", self.show_layers_menu, small=True)
-            self.button_layers.pack(side="left", padx=(0, px(4)))
+        # нові скіни: «Редактор ▸» відкриває / ховає ряд шарів (за замовчуванням закритий) — шарів буває
+        # багато на будь-якій клавіатурі, а потрібні вони не щодня (_set_layers_row)
+        self.layers_open = False
         # справа: скинути зміни шару / перечитати клавіатуру (нові скіни — лише на вкладці шару, _sync_layer_tools)
         self.button_refresh_layers = make_button(self.tab_bar, "⟳ з клави", self.on_layers_refresh, small=True)
         self.button_reset_layer = make_button(self.tab_bar, "↺ скинути шар", self.on_layer_reset, small=True)

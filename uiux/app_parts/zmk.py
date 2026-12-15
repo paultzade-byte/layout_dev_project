@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from tkinter import messagebox
 from uiux import layer_view
-from uiux.app_parts.consts import SCORE_SCALE, ZMK_SCRIPTS
+from uiux.app_parts.consts import NEW_LOOK, SCORE_SCALE, ZMK_SCRIPTS
 from uiux.theme import ACCENT, ACCENT_TEXT, BUTTON, BUTTON_HOVER, FONT, INK, TEXT, px
 
 
@@ -25,31 +25,33 @@ class ZmkMixin:
             b.config(bg=color if on else BUTTON, fg=INK if on else TEXT,
                      activebackground=color if on else BUTTON_HOVER,
                      text=name + (" •" if name in pending else ""))
-        b = getattr(self, "button_layers", None)
-        if b is not None:   # нові скіни: «Шари ▾» показує вибраний шар і його колір
-            on = self.current_tab != "Редактор"
-            color = layer_view.LAYER_COLORS.get(self.current_tab, ACCENT)
-            title = (self.current_tab + (" •" if self.current_tab in pending else "")) if on else \
-                "Шари" + (" •" if pending else "")
-            b.config(text=title + " ▾", bg=color if on else BUTTON, fg=INK if on else TEXT,
-                     activebackground=color if on else BUTTON_HOVER)
+        if getattr(self, "layers_open", None) is not None and "Редактор" in self.tabs and NEW_LOOK:
+            arrow = " ▾" if self.layers_open else " ▸"
+            self.tabs["Редактор"].config(text="Редактор" + (" •" if pending else "") + arrow)
 
-    def show_layers_menu(self):
-        """«Шари ▾» (нові скіни): 11 шарів клавіатури; ✓ — відкритий, • — є незаписані зміни."""
-        pending = self.layer_view.pending()
-        menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
+    def on_editor_tab(self):
+        """Нові скіни: «Редактор» на вкладці шару — назад до дошки (ряд шарів лишається);
+        у «Редакторі» — відкрити / сховати ряд шарів."""
+        if self.current_tab != "Редактор":
+            self.show_tab("Редактор")
+        else:
+            self._set_layers_row(not self.layers_open)
+
+    def _set_layers_row(self, on: bool):
+        self.layers_open = on
         for name in layer_view.lh.ORDER:
-            mark = "✓ " if name == self.current_tab else "    "
-            menu.add_command(label=mark + name + ("  •" if name in pending else ""),
-                             command=lambda n=name: self.show_tab(n))
-        b = self.button_layers
-        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
-        return menu
+            b = self.tabs[name]
+            if on and not b.winfo_manager():
+                b.pack(side="left", padx=(0, px(4)))
+            elif not on:
+                b.pack_forget()
+        self._style_tabs()
+        if getattr(self, "_size", None):
+            self._fit_window()
 
     def _sync_layer_tools(self):
         """Нові скіни: «⟳ з клави» і «↺ скинути шар» — лише на вкладці шару (FEATURES.md §4)."""
-        if getattr(self, "button_layers", None) is None:
+        if not NEW_LOOK:
             return
         tools = (self.button_refresh_layers, self.button_reset_layer)
         if self.current_tab == "Редактор":
