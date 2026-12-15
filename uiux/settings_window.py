@@ -58,6 +58,17 @@ def restart_program(command: list[str] | None = None) -> None:
     os.execve(command[0], command, env)
 
 
+def section(parent, title: str) -> tk.Frame:
+    """Заголовок розділу: моноширинні великі літери і лінія до правого краю (як на макетах C1–C5).
+    Ним же користуються розділи програми (оптимізатор: «Обчислення», «Статистика текстів»)."""
+    row = tk.Frame(parent, bg=BG)
+    row.pack(fill="x", pady=(px(14), px(6)))
+    tk.Label(row, text=title.upper(), bg=BG, fg=TEXT_DIM, font=(theme.MONO_FONT, 9, "bold")).pack(side="left")
+    line = tk.Frame(row, bg=theme.LINE, height=1)
+    line.pack(side="left", fill="x", expand=True, padx=(px(6), 0))
+    return row
+
+
 class SettingsWindow:
     """SettingsWindow.show(root, program, can_restart=, before_restart=) — відкрити або підняти.
 
@@ -84,37 +95,48 @@ class SettingsWindow:
         theme.set_window_icon(win, program)
 
         body = tk.Frame(win, bg=BG)
-        body.pack(fill="both", expand=True, padx=px(22), pady=(px(16), px(16)))
-        tk.Label(body, text="Налаштування", bg=BG, fg=TEXT, font=(FONT, 15, "bold"),
-                 anchor="w").pack(fill="x")
-        tk.Label(body, text="Скін", bg=BG, fg=ACCENT, font=(FONT, 10, "bold"),
-                 anchor="w").pack(fill="x", pady=(px(10), px(4)))
+        body.pack(fill="both", expand=True, padx=px(22), pady=(px(14), px(16)))
+        # шапка: назва і підказка, що закривається системним ✕ (власного ✕ нема — як «Про програму»)
+        head = tk.Frame(body, bg=BG)
+        head.pack(fill="x")
+        tk.Label(head, text="Налаштування", bg=BG, fg=TEXT, font=(FONT, 15, "bold"), anchor="w").pack(side="left")
+        tk.Label(head, text="закривається системним ✕", bg=BG, fg=TEXT_DIM, font=(FONT, 9)).pack(side="right")
+        self._rule(body, dash=True).pack(fill="x", pady=(px(8), 0))
+        section(body, "Вигляд")
 
         self.skin_var = tk.StringVar(value=saved_skin())
         self.radios: dict[str, tk.Radiobutton] = {}
-        for name in theme.SKIN_ORDER:
+        self.cards: dict[str, tk.Frame] = {}
+        grid = tk.Frame(body, bg=BG)
+        grid.pack(fill="x")
+        grid.columnconfigure((0, 1), weight=1, uniform="card")
+        for i, name in enumerate(theme.SKIN_ORDER):
             skin = theme.SKINS[name]
-            row = tk.Frame(body, bg=BG)
-            row.pack(fill="x", pady=px(2))
-            r = tk.Radiobutton(row, variable=self.skin_var, value=name, command=self._skin_changed,
+            # картка скіна: рамка (вибраний — кольору акценту, товща), кружечок, зразок, назва
+            card = tk.Frame(grid, bg=BG, highlightthickness=1, highlightbackground=TEXT, highlightcolor=TEXT)
+            card.grid(row=i // 2, column=i % 2, sticky="ew", padx=(0 if i % 2 == 0 else px(4), px(4) if i % 2 == 0 else 0),
+                      pady=px(3))
+            r = tk.Radiobutton(card, variable=self.skin_var, value=name, command=self._skin_changed,
                                bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT,
                                highlightthickness=0, bd=0, takefocus=0)
-            r.pack(side="left")
-            sw = self._swatch(row, skin)
-            sw.pack(side="left", padx=(px(2), px(10)))
-            label = tk.Label(row, text=skin.get("title", name) + (" (зараз)" if name == theme.SKIN else ""),
-                             bg=BG, fg=TEXT, font=(FONT, 11), anchor="w")
-            label.pack(side="left")
-            for w in (sw, label):        # клік по зразку / назві — як по кружечку
+            r.pack(side="left", padx=(px(8), 0), pady=px(6))
+            sw = self._swatch(card, skin)
+            sw.pack(side="left", padx=(px(4), px(10)))
+            label = tk.Label(card, text=skin.get("title", name) + (" (зараз)" if name == theme.SKIN else ""),
+                             bg=BG, fg=TEXT, font=(FONT, 11, "bold"), anchor="w")
+            label.pack(side="left", padx=(0, px(10)))
+            for w in (card, sw, label):        # клік по картці / зразку / назві — як по кружечку
                 w.bind("<Button-1>", lambda e, n=name: self._pick(n))
             self.radios[name] = r
+            self.cards[name] = card
+        self._style_cards()
 
         self.icons_var = tk.BooleanVar(value=theme.skin_icons_on())
         self._icons_last = self.icons_var.get()     # з чим ярлики зараз (для _icons_sync)
         self.icons_check = tk.Checkbutton(
             body, text="Іконки програм у стилі скіна", variable=self.icons_var, command=self._icons_changed,
             bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT,
-            disabledforeground=TEXT_DIM, highlightthickness=0, bd=0, font=(FONT, 10), takefocus=0)
+            disabledforeground=TEXT_DIM, highlightthickness=0, bd=0, font=(FONT, 10, "bold"), takefocus=0)
         self.icons_check.pack(anchor="w", pady=(px(10), 0))
         tooltip.add(self.icons_check, "Іконки вікон і ярликів (меню застосунків, робочий стіл, «Пуск»), "
                                       "створених нашим інсталятором, — у кольорах скіна.\n"
@@ -122,11 +144,16 @@ class SettingsWindow:
         if sections is not None:
             sections(body)
 
-        self.note = tk.Label(body, text="", bg=BG, fg=TEXT_DIM, font=(FONT, 10), anchor="w", justify="left")
-        self.note.pack(fill="x", pady=(px(10), 0))
-        self.button_restart = RoundButton(body, text="Перезапустити зараз", command=self.on_restart,
-                                          font=(FONT, 10, "bold"), bg=BUTTON, fg=BUTTON_TEXT,
-                                          activebackground=BUTTON_HOVER, disabledforeground=TEXT_DIM,
+        # низ: лінія, ліворуч — «застосується після перезапуску», праворуч — «Перезапустити зараз»
+        self._rule(body).pack(fill="x", pady=(px(14), px(8)))
+        foot = tk.Frame(body, bg=BG)
+        foot.pack(fill="x")
+        self.note = tk.Label(foot, text="", bg=BG, fg=TEXT_DIM, font=(FONT, 10), anchor="w", justify="left")
+        self.note.pack(side="left", fill="x", expand=True)
+        self.button_restart = RoundButton(foot, text="Перезапустити зараз", command=self.on_restart,
+                                          font=(FONT, 10, "bold"), bg=ACCENT, fg=theme.ACCENT_TEXT,
+                                          activebackground=theme.blend(TEXT, ACCENT, 0.12),
+                                          disabledforeground=TEXT_DIM,
                                           padx=12, pady=4, radius=theme.RADIUS, parent_bg=BG)
         tooltip.add(self.button_restart, self._restart_tip)
         self._update()
@@ -136,6 +163,21 @@ class SettingsWindow:
         win.lift()
         win.focus_force()
         self._poll()
+
+    @staticmethod
+    def _rule(parent, dash: bool = False) -> tk.Canvas:
+        """Горизонтальна лінія (макет: «лінія важливіша за картку»); dash — пунктир під шапкою."""
+        c = tk.Canvas(parent, height=2, bg=BG, highlightthickness=0, bd=0)
+        c.bind("<Configure>", lambda e: (c.delete("all"), c.create_line(
+            0, 1, e.width, 1, fill=TEXT if dash else theme.LINE, dash=(2, 3) if dash else None)))
+        return c
+
+    def _style_cards(self) -> None:
+        """Вибраний скін — рамка кольору акценту, товща."""
+        chosen = self.skin_var.get()
+        for name, card in self.cards.items():
+            on = name == chosen
+            card.config(highlightthickness=2 if on else 1, highlightbackground=ACCENT if on else theme.LINE)
 
     @staticmethod
     def _swatch(parent, skin: dict) -> tk.Canvas:
@@ -155,6 +197,7 @@ class SettingsWindow:
         self._skin_changed()
 
     def _skin_changed(self) -> None:
+        self._style_cards()
         settings.save(skin=self.skin_var.get())
         self._icons_sync()
         self._update()
@@ -190,7 +233,7 @@ class SettingsWindow:
         if self.pending():
             self.note.config(text=RESTART_NOTE)
             if not self.button_restart.winfo_manager():
-                self.button_restart.pack(anchor="w", pady=(px(6), 0))
+                self.button_restart.pack(side="right")
             self.button_restart.config(state="normal" if self.can_restart() else "disabled")
         else:
             self.note.config(text="")

@@ -10,7 +10,7 @@ from config.paths import layouts_dir
 from core import throttle
 from pathlib import Path
 from tkinter import filedialog, messagebox
-from uiux.theme import ACCENT, ACCENT_TEXT, BG, BUTTON, FONT, PANEL, TEXT, TEXT_DIM, px
+from uiux.theme import ACCENT, ACCENT_TEXT, BG, BUTTON, FONT, TEXT, TEXT_DIM, px
 
 
 def _alive(widget) -> bool:
@@ -25,34 +25,34 @@ class MenusMixin:
 
     def _update_cpu_button(self):
         self.button_cpu.config(text=f"CPU: {self.processor.cpu_percent}% ▾")
-        if hasattr(self, "settings_cpu_var") and _alive(getattr(self, "settings_stats_button", None)):
-            self.settings_cpu_var.set(self.processor.cpu_percent)
+        for percent, b in getattr(self, "settings_cpu_buttons", {}).items():
+            if _alive(b):   # пігулки у «Налаштуваннях»: вибрана — кольору акценту
+                on = percent == self.processor.cpu_percent
+                b.config(bg=ACCENT if on else BUTTON, fg=ACCENT_TEXT if on else TEXT)
 
     # ------------------------------------------- розділи вікна «Налаштування» (нові скіни)
     def _settings_sections(self, body):
-        """«Обчислення» (частка процесора) і «Статистика текстів» — у вікні «Налаштування»."""
+        """«Обчислення» (частка процесора) і «Статистика текстів» — у вікні «Налаштування» (макети C1–C5)."""
         from uiux.app_parts.buttons import make_button
-        head = dict(bg=BG, fg=ACCENT, font=(FONT, 10, "bold"), anchor="w")
-        tk.Label(body, text="Обчислення", **head).pack(fill="x", pady=(px(14), px(2)))
-        tk.Label(body, text="Частка процесора для пошуку", bg=BG, fg=TEXT, font=(FONT, 10),
-                 anchor="w").pack(fill="x")
+        from uiux.settings_window import section
+        section(body, "Обчислення")
         row = tk.Frame(body, bg=BG)
-        row.pack(fill="x", pady=(px(2), 0))
-        self.settings_cpu_var = tk.IntVar(value=self.processor.cpu_percent)
-        self.settings_cpu_radios = {}
+        row.pack(fill="x")
+        tk.Label(row, text="Частка процесора для пошуку", bg=BG, fg=TEXT, font=(FONT, 10)).pack(side="left")
+        self.settings_cpu_buttons = {}
         for percent in throttle.CHOICES:
-            r = tk.Radiobutton(row, text=f"{percent}%", variable=self.settings_cpu_var, value=percent,
-                               command=lambda p=percent: self.set_cpu(p), bg=BG, fg=TEXT, selectcolor=PANEL,
-                               activebackground=BG, activeforeground=TEXT, highlightthickness=0, bd=0,
-                               font=(FONT, 10), takefocus=0)
-            r.pack(side="left", padx=(0, px(10)))
-            self.settings_cpu_radios[percent] = r
-        tk.Label(body, text="Статистика текстів", **head).pack(fill="x", pady=(px(14), px(4)))
-        self.settings_stats_button = make_button(body, self._stats_menu_title(),
+            b = make_button(row, f"{percent}%", lambda p=percent: self.set_cpu(p), small=True)
+            b.pack(side="left", padx=(px(8) if not self.settings_cpu_buttons else px(4), 0))
+            self.settings_cpu_buttons[percent] = b
+        self._update_cpu_button()
+        section(body, "Статистика текстів")
+        row = tk.Frame(body, bg=BG)
+        row.pack(fill="x")
+        self.settings_stats_button = make_button(row, self._stats_menu_title(),
                                                  lambda: self.show_stats_menu(self.settings_stats_button), small=True)
-        self.settings_stats_button.pack(anchor="w")
-        tk.Label(body, text="або файл зі «Статистики текстів»", bg=BG, fg=TEXT_DIM, font=(FONT, 9),
-                 anchor="w").pack(fill="x", pady=(px(2), 0))
+        self.settings_stats_button.pack(side="left")
+        tk.Label(row, text="або файл зі «Статистики текстів»", bg=BG, fg=TEXT_DIM, font=(FONT, 9)).pack(
+            side="left", padx=(px(8), 0))
 
     def _stats_menu_title(self) -> str:
         if self.statistic_file is stats_files.BUILTIN:
