@@ -45,7 +45,7 @@ from core.trainer.quotes import (  # noqa: F401
 )
 from core.trainer.words import (  # noqa: F401
     STEP, LINE_CHARS, FOCUS_WEIGHT, WEAK_WEIGHT, MIN_REAL_WORDS, HARD_TOP, REPEAT, PUNCT_AFTER, PUNCT_FOCUS,
-    PUNCT_EXTRA_AFTER, PUNCT_DASH, PUNCT_WRAP, DRILL_REPEAT, DRILL_TRIGRAM, unlock_order, Order, make_order, level_count, letters_at,
+    PUNCT_EXTRA_AFTER, PUNCT_DASH, PUNCT_WRAP, DRILL_REPEAT, DRILL_TRIGRAM, DRILL_CHARS, unlock_order, Order, make_order, level_count, letters_at,
     WordSource, hard_targets, _FINGER_NO, ALT_MIN_SHARE, ALT_MIN_LEN, ROLL_TOP, ROLL_MAX_ROWS, key_fingers,
     is_alternation, is_roll, alternation_share, alternation_words, roll_targets,
 )

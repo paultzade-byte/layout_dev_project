@@ -95,7 +95,7 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         if self.mode == "own" and not self._load_own(self.own_file):
             self.mode = "words"
         drill = saved.get("trainer_drill_letters")    # «Літери…»: вибрані літери (рядок)
-        self.drill = [c for c in dict.fromkeys(drill) if c in trainer.ALPHABET and c != "'" and c in self.order] \
+        self.drill = [c for c in dict.fromkeys(drill) if c in trainer.DRILL_CHARS and c in self.order] \
             if isinstance(drill, str) else []
         if self.mode == "letters" and not self.drill:
             self.mode = "words"

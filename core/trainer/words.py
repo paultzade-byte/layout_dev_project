@@ -56,6 +56,9 @@ DRILL_REPEAT = (3, 4)    # «Літери»: скільки бі/триграм 
 DRILL_TRIGRAM = 0.5      # ... частка триграм (решта — біграми)
 
 
+DRILL_CHARS = ALPHABET + WORD_PUNCT   # що можна вибрати в «Літерах»: літери, апостроф, кома, крапка
+
+
 # ----------------------------------------------------------------------
 # Рівні: порядок відкриття літер
 # ----------------------------------------------------------------------
@@ -198,7 +201,12 @@ class WordSource:
         Сусіда біля вже готового шматка вибираємо за біграмами корпусу, але з коренем і +1:
         частіші пари трапляються частіше, рідкісні («жф») — теж можливі."""
         gram = letter
-        at = self.rng.randrange(length)          # скільки літер буде перед letter
+        if letter in WORD_PUNCT:                 # , . — як у тексті: після літер
+            at = length - 1
+        elif letter == "'":                      # апостроф — не на початку
+            at = self.rng.randrange(1, length)
+        else:
+            at = self.rng.randrange(length)      # скільки літер буде перед letter
         while len(gram) < length:
             if at > 0:
                 weights = [(self.bigrams.get(c + gram[0], 0) + 1) ** 0.5 for c in fillers]
@@ -212,9 +220,9 @@ class WordSource:
     def letter_drill_line(self, letters, allowed, chars: int = LINE_CHARS) -> str:
         """Рядок «Літер»: випадкові біграми й триграми, у кожній — рівно одна з вибраних
         letters (кожна літера окремо: по DRILL_REPEAT поєднань поспіль на літеру, літери по
-        колу у випадковому порядку). Решта знаків — з allowed без вибраних (усі вибрано —
-        з усіх)."""
-        letters = [c for c in dict.fromkeys(letters) if c in ALPHABET and c != "'"]
+        колу у випадковому порядку). Решта знаків — літери з allowed без вибраних (усі вибрано —
+        з усіх); апостроф, кома й крапка — лише як вибрані (DRILL_CHARS)."""
+        letters = [c for c in dict.fromkeys(letters) if c in DRILL_CHARS]
         if not letters:
             return ""
         base = sorted(c for c in set(allowed) if c in ALPHABET and c != "'")
