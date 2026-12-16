@@ -12,6 +12,7 @@ import {
   WordSource, Session, makeOrder, levelCount, lettersAt, weakLetters, shouldLevelUp,
   mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP, WORD_COUNTS, DEFAULT_WORDS, nextWordCount,
   speedCurve, cleanHistory, historyRecord, nextRunIndex, lastRunCaption, allRunsCaption, HISTORY_MAX,
+  wordCount, runSpeed, runCurve, UNITS,
   keyFingers, rollTargets, seeded,
 } from "./trainer.js";
 import { drawChart } from "./charts.js";
@@ -50,7 +51,7 @@ const S = {
   timer: null,
   imported: {},           // статистика з інших пристроїв: {пристрій: {n, s}}
   offer: null,            // статистика з посилання (#S=), чекає на «Взяти статистику»
-  lastLine: null,         // [зн/хв, точність, помилки] останнього завершеного рядка
+  lastLine: null,         // [зн/хв, точність, помилки, сл/хв] останнього завершеного рядка
   justDone: false,        // рядок щойно завершено: один пробіл «за інерцією» — не помилка
   runs: [],               // історія дописаних рядків цієї розкладки (графік «Усі прогони»)
   settings: {},
@@ -69,6 +70,7 @@ function loadSettings() {
     size: store.int(s.size, 3, 0, SIZES.length - 1),
     board: store.bool(s.board, true),
     words: store.oneOf(s.words, WORD_COUNTS, DEFAULT_WORDS),   // «Слова»: слів у рядку
+    chartUnit: store.oneOf(s.chartUnit, Object.keys(UNITS), "cpm"),   // 📈: зн/хв чи сл/хв
     ...cleanSkinSettings(s),   // skin, skinIcon — ⚙ → Вигляд (js/skins.js)
   };
 }
@@ -162,16 +164,19 @@ function applyHash(initial) {
 // Історія — history.<розкладка> у localStorage (як stats), до HISTORY_MAX записів: може зникнути разом з
 // даними сайту, це ок. «Стерти статистику» її не чіпає — є своя кнопка «Очистити історію».
 const historyKey = () => `history.${layoutId(S.payload)}`;
-const CPM_UNIT = "зн/\u2060хв";   // word joiner: підпис не рветься після «/»
+const nobreak = (unit) => unit.replace("/", "/\u2060");   // word joiner: підпис не рветься після «/»
 
 function renderCharts() {
+  const unit = S.settings.chartUnit;
+  const label = UNITS[unit];
   const last = S.runs.length ? S.runs[S.runs.length - 1] : null;   // крива — у записі, переживає перезавантаження
-  drawChart($("chartLast"), last ? last.c : [], { xLabel: "слова" });
-  $("lastCaption").textContent = lastRunCaption(last).replace("зн/хв", CPM_UNIT);
-  const values = S.runs.map((r) => r.cpm);
-  drawChart($("chartRuns"), values, { xLabel: "прогони (№)", avg: true, xNames: S.runs.map((r) => `№${r.i}`) });
-  $("runsCaption").textContent = allRunsCaption(S.runs).replace("зн/хв", CPM_UNIT);
+  drawChart($("chartLast"), last ? runCurve(last, unit) : [], { xLabel: "слова", unit: label });
+  $("lastCaption").textContent = lastRunCaption(last, unit).replace(label, nobreak(label));
+  const values = S.runs.map((r) => runSpeed(r, unit));
+  drawChart($("chartRuns"), values, { xLabel: "прогони (№)", avg: true, xNames: S.runs.map((r) => `№${r.i}`), unit: label });
+  $("runsCaption").textContent = allRunsCaption(S.runs, 10, unit).replace(label, nobreak(label));
   $("clearHistory").disabled = !values.length;
+  document.querySelectorAll("[data-unit]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.unit === unit)));
 }
 
 // Панелі ⚙ / 📈 / ⓘ: одна за раз — відкриття будь-якої ховає інші.
@@ -434,13 +439,13 @@ function finishLine() {
   clearInterval(S.timer);
   S.timer = null;
   const s = S.session;
-  S.lastLine = [s.cpm(now()), s.accuracy(), s.errors];
+  S.lastLine = [s.cpm(now()), s.accuracy(), s.errors, s.wpm(now())];
   S.justDone = true;
   renderMeta();
   mergeStats(S.stats, s);
   store.save(`stats.${layoutId(S.payload)}`, S.stats);
   S.runs.push(historyRecord(Date.now() / 1000, s.cpm(now()), s.accuracy(), S.settings.mode, s.text.length,
-    speedCurve(s.text, s.stamps), nextRunIndex(S.runs)));
+    speedCurve(s.text, s.stamps), nextRunIndex(S.runs), wordCount(s.text)));
   if (S.runs.length > HISTORY_MAX) S.runs = S.runs.slice(-HISTORY_MAX);
   store.save(historyKey(), S.runs);
   if (!$("charts").hidden) renderCharts();
@@ -651,8 +656,9 @@ function renderMeta() {
   const t = now();
   // новий рядок ще не почато — показуємо попередній, а не нулі
   const last = s.pos === 0 && s.errors === 0 && S.lastLine;
-  const [cpm, acc, errors] = last ? S.lastLine : [s.cpm(t), s.accuracy(), s.errors];
+  const [cpm, acc, errors, wpm] = last ? S.lastLine : [s.cpm(t), s.accuracy(), s.errors, s.wpm(t)];
   $("cpm").textContent = String(Math.round(cpm));
+  $("wpm").textContent = String(Math.round(wpm));
   $("acc").textContent = `${acc.toFixed(acc === 100 ? 0 : 1)}%`;
   $("err").textContent = String(errors);
   $("lastNote").classList.toggle("off", !last);
@@ -1093,6 +1099,11 @@ function bind() {
   $("aboutBtn").addEventListener("click", () => toggleAbout());
   $("closeAbout").addEventListener("click", () => toggleAbout(false));
   fillAbout(document);
+  document.querySelectorAll("[data-unit]").forEach((b) => b.addEventListener("click", () => {
+    S.settings.chartUnit = b.dataset.unit;
+    saveSettings();
+    renderCharts();
+  }));
   $("clearHistory").addEventListener("click", () => {
     if (!window.confirm("Очистити історію прогонів для цієї розкладки на цьому пристрої?")) return;
     S.runs = [];

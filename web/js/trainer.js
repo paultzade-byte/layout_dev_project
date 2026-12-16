@@ -328,6 +328,12 @@ export class Session {
     return elapsed >= MIN_ELAPSED_S ? (60 * (this.pos - 1)) / elapsed : 0;
   }
 
+  // слів за хвилину: зн/хв × слів / знаків рядка (дзеркало Session.wpm)
+  wpm(now) {
+    const words = wordCount(this.text);
+    return words ? (this.cpm(now) * words) / this.text.length : 0;
+  }
+
   accuracy() {
     const total = this.pos + this.errors;
     return total ? (100 * this.pos) / total : 100;
@@ -363,10 +369,25 @@ export function speedCurve(text, stamps) {
   return out;
 }
 
-// запис історії: дописаний рядок
-// запис історії: дописаний рядок; i — номер прогону (nextRunIndex), curve — speedCurve рядка
-export function historyRecord(t, cpm, acc, mode, n, curve = [], i = 1) {
-  return { i, t: Math.floor(t), cpm: round1(cpm), acc: round1(acc), mode, n, c: curve.slice(0, CURVE_MAX).map(round1) };
+// слів у тексті (між пробілами; як str.split() у Python); text — рядок або масив символів (Session.text)
+export const wordCount = (text) => (Array.isArray(text) ? text.join("") : text).split(/\s+/).filter(Boolean).length;
+
+export const WORD_CHARS = 6;   // знаків на слово з пробілом — для старих записів без w
+export const UNITS = { cpm: "зн/хв", wpm: "сл/хв" };
+
+// запис історії: дописаний рядок; i — номер прогону (nextRunIndex), curve — speedCurve рядка, words — слів у рядку
+export function historyRecord(t, cpm, acc, mode, n, curve = [], i = 1, words = 0) {
+  const rec = { i, t: Math.floor(t), cpm: round1(cpm), acc: round1(acc), mode, n, c: curve.slice(0, CURVE_MAX).map(round1) };
+  if (words >= 1 && words <= n) rec.w = words;
+  return rec;
+}
+
+// зн/хв × це = сл/хв прогону (дзеркало history.wpm_factor)
+export const wpmFactor = (rec) => (rec.w && rec.n ? rec.w / rec.n : 1 / WORD_CHARS);
+export const runSpeed = (rec, unit = "cpm") => (unit === "wpm" ? rec.cpm * wpmFactor(rec) : rec.cpm);
+export function runCurve(rec, unit = "cpm") {
+  const f = unit === "wpm" ? wpmFactor(rec) : 1;
+  return (rec.c || []).map((v) => v * f);
 }
 
 // номер наступного прогону: найбільший наявний + 1
@@ -379,22 +400,22 @@ export function runByIndex(runs, i) {
 }
 
 // підписи графіків — ті самі рядки, що core/trainer.py last_run_caption / all_runs_caption
-export function lastRunCaption(rec) {
+export function lastRunCaption(rec, unit = "cpm") {
   if (!rec || !rec.c || !rec.c.length) return LAST_RUN_EMPTY;
-  const c = rec.c;
-  return `Прогін №${rec.i} · слів ${c.length} · рядок ${Math.round(rec.cpm)} · найшвидше ${Math.round(Math.max(...c))}`
-    + ` · найповільніше ${Math.round(Math.min(...c))} зн/хв`;
+  const c = runCurve(rec, unit);
+  return `Прогін №${rec.i} · слів ${c.length} · рядок ${Math.round(runSpeed(rec, unit))} · найшвидше ${Math.round(Math.max(...c))}`
+    + ` · найповільніше ${Math.round(Math.min(...c))} ${UNITS[unit]}`;
 }
 
-export function allRunsCaption(runs, k = 10) {
+export function allRunsCaption(runs, k = 10, unit = "cpm") {
   if (!runs.length) return ALL_RUNS_EMPTY;
-  const s = runsSummary(runs.map((r) => r.cpm), k);
+  const s = runsSummary(runs.map((r) => runSpeed(r, unit)), k);
   return `Прогонів: ${s.count} (№${runs[0].i}–${runs[runs.length - 1].i}) · середнє ${Math.round(s.mean)}`
-    + ` (останні ${Math.min(k, s.count)}) · найкраще ${Math.round(s.best)} зн/хв`;
+    + ` (останні ${Math.min(k, s.count)}) · найкраще ${Math.round(s.best)} ${UNITS[unit]}`;
 }
 
-// Історія зі сховища — недовірена: лише записи {i, t, cpm, acc, mode, n, c} з правильними типами, останні HISTORY_MAX
-// (i — ціле ≥ 1; бита крива c — порожня, запис лишається)
+// Історія зі сховища — недовірена: лише записи {i, t, cpm, acc, mode, n, c[, w]} з правильними типами, останні HISTORY_MAX
+// (i — ціле ≥ 1; бита крива c — порожня, запис лишається; w — слів 1..n, бите — без w)
 export function cleanHistory(data) {
   if (!Array.isArray(data)) return [];
   const num = (v, hi) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= hi;
@@ -404,7 +425,9 @@ export function cleanHistory(data) {
     if (!Number.isInteger(r.i) || r.i < 1 || !Number.isInteger(r.t) || r.t < 0 || !num(r.cpm, MAX_CPM) || !num(r.acc, 100)
       || !HISTORY_MODES.includes(r.mode) || !Number.isInteger(r.n) || r.n < 0) continue;
     const c = Array.isArray(r.c) && r.c.length <= CURVE_MAX && r.c.every((v) => num(v, MAX_CPM)) ? r.c.map(round1) : [];
-    out.push({ i: r.i, t: r.t, cpm: round1(r.cpm), acc: round1(r.acc), mode: r.mode, n: r.n, c });
+    const rec = { i: r.i, t: r.t, cpm: round1(r.cpm), acc: round1(r.acc), mode: r.mode, n: r.n, c };
+    if (Number.isInteger(r.w) && r.w >= 1 && r.w <= r.n) rec.w = r.w;
+    out.push(rec);
   }
   return out.slice(-HISTORY_MAX);
 }

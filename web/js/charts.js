@@ -25,8 +25,8 @@ function niceMax(v) {
 
 const fmt = (v) => String(Math.round(v));
 
-// values — точки (зн/хв); xLabel — підпис осі X; avg — ще й ковзне середнє останніх 10 тонкою лінією
-export function drawChart(svg, values, { xLabel = "", avg = false, empty = "Ще нема прогонів", xNames = null } = {}) {
+// values — точки (у unit: зн/хв чи сл/хв); xLabel — підпис осі X; avg — ще й ковзне середнє останніх 10 тонкою лінією
+export function drawChart(svg, values, { xLabel = "", avg = false, empty = "Ще нема прогонів", xNames = null, unit = "зн/хв" } = {}) {
   const W = Math.max(240, Math.round(svg.getBoundingClientRect().width) || 340);
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.setAttribute("height", String(H));
@@ -41,10 +41,10 @@ export function drawChart(svg, values, { xLabel = "", avg = false, empty = "Ще
   // сітка й підписи осі Y
   for (const v of [0, top / 2, top]) {
     parts.push(el("line", { class: v ? "grid" : "axis", x1: PAD.left, x2: W - PAD.right, y1: y(v), y2: y(v) }));
-    parts.push(el("text", { class: "tick", x: PAD.left - 6, y: y(v) + 4, "text-anchor": "end" }, fmt(v)));
+    parts.push(el("text", { class: "tick", x: PAD.left - 6, y: y(v) + 4, "text-anchor": "end" }, Number.isInteger(v) ? String(v) : v.toFixed(1)));   // 25 / 2 — «12.5», не «13»
   }
   parts.push(el("line", { class: "axis", x1: PAD.left, x2: PAD.left, y1: PAD.top, y2: bottom }));
-  parts.push(el("text", { class: "unit", x: PAD.left + 4, y: PAD.top - 3 }, "зн/хв"));
+  parts.push(el("text", { class: "unit", x: PAD.left + 4, y: PAD.top - 3 }, unit));
   parts.push(el("text", { class: "unit", x: PAD.left + plotW / 2, y: H - 6, "text-anchor": "middle" }, xLabel));
 
   if (!values.length) {
@@ -62,7 +62,7 @@ export function drawChart(svg, values, { xLabel = "", avg = false, empty = "Ще
   const r = values.length > 60 ? 1.6 : 3;
   values.forEach((v, i) => {
     const c = el("circle", { class: "pt", cx: x(i).toFixed(1), cy: y(v).toFixed(1), r });
-    c.appendChild(el("title", {}, `${i + 1}: ${fmt(v)} зн/хв`));
+    c.appendChild(el("title", {}, `${i + 1}: ${fmt(v)} ${unit}`));
     parts.push(c);
   });
   svg.replaceChildren(...parts);

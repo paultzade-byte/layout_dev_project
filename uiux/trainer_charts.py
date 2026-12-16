@@ -14,6 +14,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import messagebox
 
+from config import settings
 from core import trainer
 from core.models import Finger
 from uiux import tooltip
@@ -30,9 +31,10 @@ EMPTY_TEXT = "Ще нема прогонів"
 
 
 def _nice_max(value: float) -> float:
-    """Верх осі: трохи вище за максимум, кругле число (50, 100, 200…)."""
-    top = max(value * 1.1, 50.0)
-    step = 50 if top <= 300 else 100 if top <= 1000 else 250
+    """Верх осі: трохи вище за максимум, кругле число (40, 60, 100, 200…)."""
+    top = max(value * 1.1, 10.0)
+    # кратне 4 на малих (сл/хв): сітка — чверті осі, підписи цілі (не 12 / 38)
+    step = 4 if top <= 40 else 20 if top <= 100 else 50 if top <= 300 else 100 if top <= 1000 else 250
     return float(-(-top // step) * step)
 
 
@@ -48,15 +50,15 @@ def rolling_mean(values: list[float], n: int = AVG_RUNS) -> list[float]:
 
 
 def draw_chart(canvas: tk.Canvas, values: list[float], x_label: str, avg: list[float] | None = None,
-               x_names: list[str] | None = None) -> None:
-    """Осі з підписами (зн/хв), лінія + точки (тег "point"), avg — тонка лінія (тег "avg").
+               x_names: list[str] | None = None, unit: str = "зн/хв") -> None:
+    """Осі з підписами (unit), лінія + точки (тег "point"), avg — тонка лінія (тег "avg").
     x_names — підписи точок на осі X (типово 1..n; показуємо перший і останній).
     Порожньо — текст EMPTY_TEXT (тег "empty")."""
     c = canvas
     c.delete("all")
     w, h = px(CHART_W), px(CHART_H)
     x0, x1, y0, y1 = px(PAD_L), w - px(PAD_R), h - px(PAD_B), px(PAD_T)
-    c.create_text(px(6), px(4), text="зн/хв", anchor="nw", fill=TEXT_DIM, font=(FONT, 9))
+    c.create_text(px(6), px(4), text=unit, anchor="nw", fill=TEXT_DIM, font=(FONT, 9))
     c.create_text((x0 + x1) / 2, h - px(4), text=x_label, anchor="s", fill=TEXT_DIM, font=(FONT, 9))
     if not values:
         c.create_line(x0, y0, x1, y0, fill=SLOT)
@@ -97,7 +99,7 @@ class ChartsWindow:
         pad = px(16)
         self.canvases, self.captions = [], []
         for title, tip in (("Останній прогін", "Швидкість по словах щойно дописаного рядка: кожна точка — "
-                                                "слово з пробілом після нього (зн/хв). Видно, де "
+                                                "слово з пробілом після нього. Видно, де "
                                                 "пригальмував."),
                            ("Усі прогони", "Швидкість кожного дописаного рядка на цій клавіатурі, від "
                                            "першого до останнього (зберігається між запусками). "
@@ -119,6 +121,13 @@ class ChartsWindow:
         self.button_about = info_button(bottom, lambda p, t, c: _button(p, t, c, small=False),
                                         "ukr-layout", "Графіки")
         self.button_about.pack(side="right", padx=(px(8), 0))
+        unit = settings.load().get("trainer_chart_unit")
+        self.unit = unit if unit in trainer.UNITS else "cpm"
+        self.unit_button = _button(bottom, self._unit_text(), self._toggle_unit, small=False)
+        self.unit_button.pack(side="left", padx=(px(8), 0))
+        tooltip.add(self.unit_button, "Одиниці графіків: знаки за хвилину (зн/хв) чи слова за хвилину "
+                                      "(сл/хв). Слова — у середніх словах рядка: зн/хв × слів / знаків; "
+                                      f"старі прогони без числа слів — по {trainer.WORD_CHARS:.0f} знаків на слово.")
         close = _button(bottom, "Закрити", self.close, small=False)
         close.pack(side="right")
         tooltip.add(close, "Закрити графіки (Esc). Тренування триває.")
@@ -145,15 +154,25 @@ class ChartsWindow:
             return None
         return self.tw._on_key(event)
 
+    def _unit_text(self) -> str:
+        return "зн/хв ⇄ сл/хв" if self.unit == "cpm" else "сл/хв ⇄ зн/хв"
+
+    def _toggle_unit(self):
+        self.unit = "wpm" if self.unit == "cpm" else "cpm"
+        settings.save(trainer_chart_unit=self.unit)
+        self.unit_button.config(text=self._unit_text())
+        self.refresh()
+
     def refresh(self):
-        tw = self.tw
+        tw, unit = self.tw, self.unit
+        label = trainer.UNITS[unit]
         last = tw.history[-1] if tw.history else None
-        draw_chart(self.last_canvas, last["c"] if last else [], "слова рядка →")
-        self.captions[0].config(text=trainer.last_run_caption(last))
-        cpms = [r["cpm"] for r in tw.history]
-        draw_chart(self.all_canvas, cpms, "прогони (№) →", rolling_mean(cpms) if len(cpms) > 1 else None,
-                   [f"№{r['i']}" for r in tw.history])
-        self.captions[1].config(text=trainer.all_runs_caption(tw.history, AVG_RUNS))
+        draw_chart(self.last_canvas, trainer.run_curve(last, unit) if last else [], "слова рядка →", unit=label)
+        self.captions[0].config(text=trainer.last_run_caption(last, unit))
+        speeds = [trainer.run_speed(r, unit) for r in tw.history]
+        draw_chart(self.all_canvas, speeds, "прогони (№) →", rolling_mean(speeds) if len(speeds) > 1 else None,
+                   [f"№{r['i']}" for r in tw.history], unit=label)
+        self.captions[1].config(text=trainer.all_runs_caption(tw.history, AVG_RUNS, unit))
 
     def _clear(self):
         if not messagebox.askyesno("Історія", "Забути всі прогони для цієї клавіатури?", parent=self.win):

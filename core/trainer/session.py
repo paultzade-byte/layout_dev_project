@@ -70,6 +70,12 @@ class Session:
         elapsed = (self.finished or now) - self.started
         return 60.0 * (self.pos - 1) / elapsed if elapsed >= MIN_ELAPSED_S else 0.0
 
+    def wpm(self, now: float) -> float:
+        """Слів за хвилину: зн/хв × (слів у рядку / знаків у рядку) — середня довжина слова
+        саме цього тексту з пробілом; для дописаного рядка ≈ слів / хвилин."""
+        words = len(self.text.split())
+        return self.cpm(now) * words / len(self.text) if words else 0.0
+
     def accuracy(self) -> float:
         total = self.pos + self.errors
         return 100.0 * self.pos / total if total else 100.0

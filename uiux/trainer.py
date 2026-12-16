@@ -108,7 +108,7 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         # якщо з бажаними вікно не влазить в екран (Dactyl, масштаб Windows 200%), див. _fit_screen
         self.board_want, self.text_want = self.board_scale, self.text_size
         self._fit_ctx = None
-        self.done_lines = []        # (cpm, accuracy) завершених рядків цієї сесії
+        self.done_lines = []        # (cpm, accuracy, wpm) завершених рядків цієї сесії
         self.level_lines = []       # ... лише на поточному рівні (для «Сам підвищуй»)
         self._just_done = False     # рядок щойно завершено: перший зайвий пробіл у новому — не помилка
         self.stats = trainer.load_stats(geometry_name)          # лише натискання на цьому комп'ютері
@@ -289,7 +289,8 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         self.stats_label = tk.Label(bottom, bg=BG, fg=TEXT, font=(FONT, 10), anchor="nw", justify="left",
                                     width=self._stats_chars(), height=2)
         self.stats_label.pack(side="left")
-        tooltip.add(self.stats_label, "Швидкість — правильних знаків за хвилину (зн/хв). Точність — "
+        tooltip.add(self.stats_label, "Швидкість — правильних знаків за хвилину (зн/хв) і слів за хвилину "
+                                      "(сл/хв = зн/хв × слів / знаків рядка). Точність — "
                                       "частка натискань без помилки. «Сесія» — середнє за всі "
                                       "завершені рядки, відколи відкрито вікно. Поки новий рядок "
                                       "не почато — зверху результат попереднього.")

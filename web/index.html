@@ -112,6 +112,7 @@
   <span id="lastNote" class="last-note off">Останній рядок:</span>
   <span class="nums">
     <span><b id="cpm">0</b> зн/хв</span>
+    <span><b id="wpm">0</b> сл/хв</span>
     <span><b id="acc">100%</b> точність</span>
     <span><b id="err">0</b> помилок</span>
   </span>
@@ -181,6 +182,10 @@
   <div class="settings-head">
     <h2 id="chartsTitle">Графіки</h2>
     <button id="closeCharts" type="button" class="icon" aria-label="Закрити графіки" title="Закрити (Esc)">✕</button>
+  </div>
+  <div class="buttons unit-switch" role="group" aria-label="Одиниці графіків">
+    <button type="button" data-unit="cpm" aria-pressed="true" title="Знаки за хвилину">зн/хв</button>
+    <button type="button" data-unit="wpm" aria-pressed="false" title="Слова за хвилину: зн/хв × слів / знаків рядка">сл/хв</button>
   </div>
   <fieldset>
     <legend>Останній прогін</legend>
