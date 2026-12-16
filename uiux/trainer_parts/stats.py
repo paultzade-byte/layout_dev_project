@@ -15,9 +15,9 @@ class StatsMixin:
         """Ширина stats_label у «знаках» Tk (ширина «0» шрифту) — під найширший текст _show_stats."""
         font = (FONT, 10)
         widest = max(int(self.win.tk.call("font", "measure", font, t)) for t in (
-            "Останній рядок: 9999 зн/хв · 100%",
-            "Швидкість: 9999 зн/хв · Точність: 100%",
-            "Сесія (9999 ряд.): 9999 зн/хв · 100%"))
+            "Останній рядок: 9999 зн/хв · 999 сл/хв · 100%",
+            "Швидкість: 9999 зн/хв · 999 сл/хв · Точність: 100%",
+            "Сесія (9999 ряд.): 9999 зн/хв · 999 сл/хв · 100%"))
         zero = max(1, int(self.win.tk.call("font", "measure", font, "0")))
         return -(-widest // zero) + 1
 
@@ -64,12 +64,13 @@ class StatsMixin:
         s = self.session
         now = time.monotonic()
         if s.pos == 0 and s.errors == 0 and self.done_lines:
-            cpm, acc = self.done_lines[-1]       # новий рядок ще не почато — не нулі, а попередній
-            line = f"Останній рядок: {cpm:.0f} зн/хв · {acc:.0f}%"
+            cpm, acc, wpm = self.done_lines[-1]  # новий рядок ще не почато — не нулі, а попередній
+            line = f"Останній рядок: {cpm:.0f} зн/хв · {wpm:.0f} сл/хв · {acc:.0f}%"
         else:
-            line = f"Швидкість: {s.cpm(now):.0f} зн/хв · Точність: {s.accuracy():.0f}%"
+            line = (f"Швидкість: {s.cpm(now):.0f} зн/хв · {s.wpm(now):.0f} сл/хв"
+                    f" · Точність: {s.accuracy():.0f}%")
         if self.done_lines:
-            cpm = sum(c for c, _ in self.done_lines) / len(self.done_lines)
-            acc = sum(a for _, a in self.done_lines) / len(self.done_lines)
-            line += f"\nСесія ({len(self.done_lines)} ряд.): {cpm:.0f} зн/хв · {acc:.0f}%"
+            n = len(self.done_lines)
+            cpm, acc, wpm = (sum(r[k] for r in self.done_lines) / n for k in range(3))
+            line += f"\nСесія ({n} ряд.): {cpm:.0f} зн/хв · {wpm:.0f} сл/хв · {acc:.0f}%"
         self.stats_label.config(text=line)

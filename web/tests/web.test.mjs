@@ -16,7 +16,7 @@ import {
   cleanStats, mergeStats, pickQuote,
   WORD_COUNTS, DEFAULT_WORDS, HISTORY_MAX, nextWordCount, speedCurve, cleanHistory, historyRecord,
   movingAverage, runsSummary, nextRunIndex, runByIndex, lastRunCaption, allRunsCaption,
-  LAST_RUN_EMPTY, ALL_RUNS_EMPTY, CURVE_MAX,
+  LAST_RUN_EMPTY, ALL_RUNS_EMPTY, CURVE_MAX, wordCount, runSpeed, runCurve, WORD_CHARS,
 } from "../js/trainer.js";
 import { VERSION } from "../js/about.js";
 
@@ -355,6 +355,27 @@ test("run index and captions match Python (tests/test_trainer.py)", () => {
   assert.equal(lastRunCaption({ i: 1, cpm: 0, c: [] }), LAST_RUN_EMPTY);
   assert.equal(lastRunCaption({ i: 7, cpm: 212.5, c: [180.5, 250.6, 199.5] }),
     "Прогін №7 · слів 3 · рядок 213 · найшвидше 251 · найповільніше 181 зн/хв");
+});
+
+test("words per minute: session, records, captions (mirror of test_wpm_session_records_and_captions)", () => {
+  const s = new Session("аб вг де ");
+  assert.equal(s.wpm(0), 0);
+  [...s.text].forEach((ch, i) => s.type(ch, i * 0.25));
+  assert.ok(Math.abs(s.wpm(99) - (s.cpm(99) * 3) / 9) < 1e-9);
+  assert.equal(new Session("   ").wpm(1), 0);
+  assert.equal(wordCount(" аб  вг\nде "), 3);
+  const rec = historyRecord(1, 300, 97, "words", 60, [240, 360], 7, 10);
+  assert.equal(rec.w, 10);
+  assert.equal(cleanHistory([rec])[0].w, 10);
+  assert.equal("w" in historyRecord(1, 300, 97, "words", 60, [], 1, 0), false);
+  for (const bad of [0, 61, 2.5, true, "10", null]) assert.equal("w" in cleanHistory([{ ...rec, w: bad }])[0], false);
+  assert.equal(runSpeed(rec, "wpm"), 50);
+  assert.equal(runSpeed(rec), 300);
+  assert.deepEqual(runCurve(rec, "wpm"), [40, 60]);
+  const { w, ...old } = rec;
+  assert.equal(runSpeed(old, "wpm"), 300 / WORD_CHARS);
+  assert.equal(lastRunCaption(rec, "wpm"), "Прогін №7 · слів 2 · рядок 50 · найшвидше 60 · найповільніше 40 сл/хв");
+  assert.equal(allRunsCaption([old, rec], 10, "wpm"), "Прогонів: 2 (№7–7) · середнє 50 (останні 2) · найкраще 50 сл/хв");
 });
 
 // ---------------------------------------------------------------- «Про тренажер» (ⓘ)

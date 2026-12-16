@@ -783,7 +783,7 @@ def test_new_line_shows_last_result_and_forgives_trailing_space(tmp_path, monkey
         assert tw.session.errors == 0
         key(" ")                                   # другий — уже помилка
         assert tw.session.errors == 1
-        assert tw.stats_label.cget("text").startswith("Швидкість: 0 зн/хв · Точність: 0%")
+        assert tw.stats_label.cget("text").startswith("Швидкість: 0 зн/хв · 0 сл/хв · Точність: 0%")
         tw.close()
     finally:
         root.destroy()
@@ -1079,6 +1079,17 @@ def test_charts_window_history_and_clear(tmp_path, monkeypatch):
             key(ch)
         root.update()
         assert len(cw.all_canvas.find_withtag("point")) == 2 and cw.all_canvas.find_withtag("avg")
+        from config import settings
+        assert all(r["w"] >= 1 for r in T.load_history("generic_105_alpha"))   # число слів у записі
+        assert cw.captions[1].cget("text").endswith("зн/хв")
+        cw._toggle_unit()                            # сл/хв: підписи, вісь і збережений вибір
+        assert cw.unit == "wpm" and cw.captions[1].cget("text").endswith("сл/хв")
+        assert cw.captions[0].cget("text").endswith("сл/хв")
+        assert any(cw.all_canvas.itemcget(i, "text") == "сл/хв" for i in cw.all_canvas.find_all()
+                   if cw.all_canvas.type(i) == "text")
+        assert settings.load().get("trainer_chart_unit") == "wpm"
+        cw._toggle_unit()
+        assert cw.unit == "cpm" and settings.load().get("trainer_chart_unit") == "cpm"
         monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
         tw._reset_stats()
         assert len(T.load_history("generic_105_alpha")) == 2                  # історію не чіпає
@@ -1108,7 +1119,31 @@ def test_rolling_mean_and_captions():
     assert T.last_run_caption(None) == T.last_run_caption({"i": 1, "cpm": 0, "c": []}) == T.LAST_RUN_EMPTY
     assert (T.last_run_caption({"i": 7, "cpm": 212.5, "c": [180.5, 250.6, 199.5]})
             == "Прогін №7 · слів 3 · рядок 213 · найшвидше 251 · найповільніше 181 зн/хв")
-    assert C._nice_max(0) == 50 and C._nice_max(270) == 300 and C._nice_max(950) == 1250
+    assert C._nice_max(0) == 12 and C._nice_max(270) == 300 and C._nice_max(950) == 1250
+    assert C._nice_max(45) == 60 and C._nice_max(20) == 24 and C._nice_max(80) == 100
+
+
+def test_wpm_session_records_and_captions():
+    s = T.Session("аб вг де ")                  # 3 слова, 9 знаків
+    assert s.wpm(0.0) == 0.0
+    for i, ch in enumerate(s.text):
+        s.type(ch, i * 0.25)
+    assert s.wpm(99) == pytest.approx(s.cpm(99) * 3 / 9)
+    assert T.Session("   ").wpm(1.0) == 0.0
+    rec = T.history_record(300, 97, "words", 60, now=1, curve=[240, 360], i=7, words=10)
+    assert rec["w"] == 10 and T.clean_history([rec])[0]["w"] == 10
+    assert "w" not in T.history_record(300, 97, "words", 60, now=1, words=0)
+    for bad in (0, 61, 2.5, True, "10", None):           # бите w — запис лишається, але без w
+        assert "w" not in T.clean_history([{**rec, "w": bad}])[0]
+    assert T.run_speed(rec, "wpm") == pytest.approx(50.0) and T.run_speed(rec) == 300
+    assert T.run_curve(rec, "wpm") == pytest.approx([40.0, 60.0])
+    old = {k: v for k, v in rec.items() if k != "w"}       # старий запис — 6 знаків на слово
+    assert T.run_speed(old, "wpm") == pytest.approx(300 / T.WORD_CHARS)
+    # ті самі рядки, що й у web/tests/web.test.mjs
+    assert (T.last_run_caption(rec, "wpm")
+            == "Прогін №7 · слів 2 · рядок 50 · найшвидше 60 · найповільніше 40 сл/хв")
+    assert (T.all_runs_caption([old, rec], 10, "wpm")
+            == "Прогонів: 2 (№7–7) · середнє 50 (останні 2) · найкраще 50 сл/хв")
 
 
 def test_session_stamps_only_correct_keys():

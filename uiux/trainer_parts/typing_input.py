@@ -267,11 +267,11 @@ class InputMixin:
         if s.done:
             self._just_done = True
             line = (s.cpm(time.monotonic()), s.accuracy())
-            self.done_lines.append(line)
+            self.done_lines.append((*line, s.wpm(time.monotonic())))
             self.last_curve = trainer.speed_curve(s.text, s.stamps)
             self.history = trainer.append_history(
                 self.geometry_name, trainer.history_record(line[0], line[1], self.mode, len(s.text),
-                                                           curve=self.last_curve))
+                                                           curve=self.last_curve, words=len(s.text.split())))
             if self.charts_window is not None:
                 self.charts_window.refresh()
             if self.mode not in NO_LEVEL_MODES:      # цитата / свій текст / літери — рівень не міряє

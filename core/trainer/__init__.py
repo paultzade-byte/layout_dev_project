@@ -57,6 +57,7 @@ from core.trainer.stats import (  # noqa: F401
 )
 from core.trainer.history import (  # noqa: F401
     HISTORY_FILE, HISTORY_MAX, HISTORY_MODES, HISTORY_MAX_CPM, CURVE_MAX, LAST_RUN_EMPTY, ALL_RUNS_EMPTY,
+    WORD_CHARS, UNITS, wpm_factor, run_speed, run_curve,
     speed_curve, _number, clean_history, next_run_index, history_record, _r0, last_run_caption,
     all_runs_caption, _history_path, _read_history_file, _write_history_file, run_by_index, load_history,
     append_history, clear_history,

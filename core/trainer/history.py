@@ -23,6 +23,12 @@ HISTORY_MAX_CPM = 3000.0
 CURVE_MAX = 60           # точок кривої «Останнього прогону» в записі (слів у рядку ≤ 50)
 
 
+WORD_CHARS = 6.0         # знаків на слово з пробілом — для старих записів без "w" (середнє слово ≈ 5 літер)
+
+
+UNITS = {"cpm": "зн/хв", "wpm": "сл/хв"}   # одиниці графіків
+
+
 LAST_RUN_EMPTY = "Допиши рядок — тут буде, як мінялась швидкість від слова до слова."
 
 
@@ -54,9 +60,10 @@ def _number(v) -> bool:
 
 
 def clean_history(data) -> list[dict]:
-    """Недовірені дані -> [{"i", "t", "cpm", "acc", "mode", "n", "c"}]: лише записи з правильними типами,
+    """Недовірені дані -> [{"i", "t", "cpm", "acc", "mode", "n", "c"[, "w"]}]: лише записи з правильними типами,
     скінченні числа ≥ 0, cpm ≤ HISTORY_MAX_CPM, acc ≤ 100; i — номер прогону (ціле ≥ 1), c — швидкість
-    по словах (≤ CURVE_MAX чисел; бите — порожньо); останні HISTORY_MAX."""
+    по словах (≤ CURVE_MAX чисел; бите — порожньо); w — слів у рядку (ціле 1..n; бите чи нема — без w,
+    як у старих записах); останні HISTORY_MAX."""
     if not isinstance(data, list):
         return []
     out = []
@@ -73,8 +80,12 @@ def clean_history(data) -> list[dict]:
         if not (isinstance(c, list) and len(c) <= CURVE_MAX
                 and all(_number(v) and v <= HISTORY_MAX_CPM for v in c)):
             c = []
-        out.append({"i": i, "t": t, "cpm": round(float(cpm), 1), "acc": round(float(acc), 1),
-                    "mode": mode, "n": n, "c": [round(float(v), 1) for v in c]})
+        item = {"i": i, "t": t, "cpm": round(float(cpm), 1), "acc": round(float(acc), 1),
+                "mode": mode, "n": n, "c": [round(float(v), 1) for v in c]}
+        w = rec.get("w")
+        if isinstance(w, int) and not isinstance(w, bool) and 1 <= w <= n:
+            item["w"] = w
+        out.append(item)
     return out[-HISTORY_MAX:]
 
 
@@ -84,12 +95,32 @@ def next_run_index(history: list[dict]) -> int:
 
 
 def history_record(cpm: float, acc: float, mode: str, n: int, now: float | None = None,
-                   curve=(), i: int = 1) -> dict:
-    """Запис дописаного рядка для історії (номер i ставить append_history)."""
+                   curve=(), i: int = 1, words: int = 0) -> dict:
+    """Запис дописаного рядка для історії (номер i ставить append_history); words — слів у рядку."""
     import time
-    return {"i": int(i), "t": int(time.time() if now is None else now), "cpm": round(float(cpm), 1),
-            "acc": round(float(acc), 1), "mode": mode, "n": int(n),
-            "c": [round(float(v), 1) for v in list(curve)[:CURVE_MAX]]}
+    rec = {"i": int(i), "t": int(time.time() if now is None else now), "cpm": round(float(cpm), 1),
+           "acc": round(float(acc), 1), "mode": mode, "n": int(n),
+           "c": [round(float(v), 1) for v in list(curve)[:CURVE_MAX]]}
+    if 1 <= words <= n:
+        rec["w"] = int(words)
+    return rec
+
+
+def wpm_factor(rec: dict) -> float:
+    """зн/хв × це = сл/хв для прогону: слів / знаків його рядка (старий запис без "w" — 1 / WORD_CHARS)."""
+    w, n = rec.get("w"), rec.get("n")
+    return w / n if w and n else 1.0 / WORD_CHARS
+
+
+def run_speed(rec: dict, unit: str = "cpm") -> float:
+    """Швидкість рядка прогону в одиницях unit ("cpm" / "wpm")."""
+    return rec["cpm"] * wpm_factor(rec) if unit == "wpm" else rec["cpm"]
+
+
+def run_curve(rec: dict, unit: str = "cpm") -> list[float]:
+    """Крива по словах прогону в одиницях unit."""
+    f = wpm_factor(rec) if unit == "wpm" else 1.0
+    return [v * f for v in rec.get("c") or []]
 
 
 def _r0(x: float) -> int:
@@ -98,23 +129,23 @@ def _r0(x: float) -> int:
     return math.floor(x + 0.5)
 
 
-def last_run_caption(rec: dict | None) -> str:
+def last_run_caption(rec: dict | None, unit: str = "cpm") -> str:
     """Підпис графіка «Останній прогін» (однаковий у десктопі й вебі)."""
     if not rec or not rec.get("c"):
         return LAST_RUN_EMPTY
-    c = rec["c"]
-    return (f"Прогін №{rec['i']} · слів {len(c)} · рядок {_r0(rec['cpm'])} · найшвидше {_r0(max(c))}"
-            f" · найповільніше {_r0(min(c))} зн/хв")
+    c = run_curve(rec, unit)
+    return (f"Прогін №{rec['i']} · слів {len(c)} · рядок {_r0(run_speed(rec, unit))} · найшвидше {_r0(max(c))}"
+            f" · найповільніше {_r0(min(c))} {UNITS[unit]}")
 
 
-def all_runs_caption(history: list[dict], k: int = 10) -> str:
+def all_runs_caption(history: list[dict], k: int = 10, unit: str = "cpm") -> str:
     """Підпис графіка «Усі прогони» (однаковий у десктопі й вебі)."""
     if not history:
         return ALL_RUNS_EMPTY
-    cpms = [r["cpm"] for r in history]
-    last = cpms[-k:]
-    return (f"Прогонів: {len(cpms)} (№{history[0]['i']}–{history[-1]['i']}) · середнє"
-            f" {_r0(sum(last) / len(last))} (останні {len(last)}) · найкраще {_r0(max(cpms))} зн/хв")
+    speeds = [run_speed(r, unit) for r in history]
+    last = speeds[-k:]
+    return (f"Прогонів: {len(speeds)} (№{history[0]['i']}–{history[-1]['i']}) · середнє"
+            f" {_r0(sum(last) / len(last))} (останні {len(last)}) · найкраще {_r0(max(speeds))} {UNITS[unit]}")
 
 
 def _history_path() -> Path:
