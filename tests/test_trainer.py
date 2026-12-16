@@ -1396,10 +1396,27 @@ def test_letter_drill_line_one_chosen_letter_per_gram():
     # усі літери вибрано — заповнювачі все одно є (з усіх)
     line = src.letter_drill_line(list(T.ALPHABET), allowed)
     assert line and all(len(g) in (2, 3) for g in line.split(" "))
-    assert src.letter_drill_line([], allowed) == "" and src.letter_drill_line(["'"], allowed) == ""
+    assert src.letter_drill_line([], allowed) == "" and src.letter_drill_line(["ы"], allowed) == ""
     # позиція літери випадкова: і на початку, і в кінці
     grams = " ".join(src.letter_drill_line(["ж"], allowed) for _ in range(30)).split(" ")
     assert any(g[0] == "ж" for g in grams) and any(g[-1] == "ж" for g in grams)
+
+
+def test_letter_drill_line_apostrophe_and_punct():
+    """«Літери»: можна вибрати апостроф, кому й крапку — кома/крапка в кінці поєднання,
+    апостроф не на початку; самі вони заповнювачами не стають."""
+    allowed = list(T.ALPHABET) + list(T.WORD_PUNCT)
+    src = T.WordSource(T.quote_words(T.load_quotes()), STATISTIC["bigrams"], random.Random(5))
+    assert set("',.") <= set(T.DRILL_CHARS)
+    for mark in ("'", ",", "."):
+        grams = " ".join(src.letter_drill_line([mark], allowed) for _ in range(20)).split(" ")
+        assert all(g.count(mark) == 1 and len(g) in (2, 3) for g in grams)
+        assert all(g[0] != mark for g in grams)
+        if mark != "'":
+            assert all(g[-1] == mark for g in grams)
+        assert all(set(g) - {mark} <= set(T.ALPHABET) - {"'"} for g in grams)
+    line = src.letter_drill_line(["ж", ","], allowed)
+    assert "ж" in line and "," in line and "'" not in line and "." not in line
 
 
 @needs_display

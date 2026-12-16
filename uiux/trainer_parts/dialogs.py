@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from core.trainer.alphabet import _APOSTROPHES
 from uiux import tooltip
 from uiux.theme import ACCENT, ACCENT_TEXT, BG, BUTTON, BUTTON_HOVER, FONT, PANEL, TEXT, TEXT_DIM, px
 from uiux.trainer_parts.consts import _button
@@ -138,7 +139,7 @@ def ask_letters(parent, letters, chosen=()):
             toggle(ch)
 
     def on_key(event):
-        ch = (event.char or "").lower()
+        ch = (event.char or "").lower().translate(_APOSTROPHES)     # ʼ ’ з клавіатури — це '
         if ch in buttons:
             toggle(ch)
             return "break"

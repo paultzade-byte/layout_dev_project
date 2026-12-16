@@ -123,7 +123,7 @@ class SourcesMixin:
 
     def _ask_letters(self) -> bool:
         """«Літери…»: вибрати літери для вправи. True — вибрано хоч одну."""
-        letters = [c for c in trainer.ALPHABET if c in self.order and c != "'"]
+        letters = [c for c in trainer.DRILL_CHARS if c in self.order]
         chosen = ask_letters(self.win, letters, self.drill)
         if not chosen:
             return False
