@@ -564,7 +564,10 @@ def main(argv=None):
     parser.add_argument("--name", default=DEFAULT_NAME)
     args = parser.parse_args(argv)
     try:
-        paths = export_all(load_chars(args.layout), geometry_config(args.geometry), args.out_dir, args.name)
+        geometry = geometry_config(args.geometry)
+        # файл іншої геометрії з тими самими id (ANSI -> ISO): клавіші, яких у ньому нема, — з `default`
+        chars = {p["id"]: p.get("default") for p in geometry["positions"]} | load_chars(args.layout)
+        paths = export_all(chars, geometry, args.out_dir, args.name)
     except (OSError, ValueError, KeyError) as error:
         # поганий ввід — зрозуміле повідомлення і код 1, а не traceback
         message = error.args[0] if isinstance(error, KeyError) and error.args else error

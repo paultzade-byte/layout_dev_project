@@ -50,9 +50,14 @@ X11_KEYCODES = {v[0]: k for k, v in _ROWS.items()}
 WIN_VK = {v[1]: k for k, v in _ROWS.items()}
 
 
-BY_CHAR = {**{v[2]: k for k, v in _ROWS.items() if not k.startswith("AE")},
-           **{v[3]: k for k, v in _ROWS.items() if not k.startswith("AE")},
-           **{v[2]: k for k, v in _ROWS.items() if k.startswith("AE")}}
+# за символом (macOS: лише символ) — без LSGT: її «<» = Shift+кома на US, тоді Shift+, давав би LSGT
+# (як і web/js/input.js — там LSGT у BY_CHAR теж нема)
+_BY_CHAR_ROWS = {k: v for k, v in _ROWS.items() if k != "LSGT"}
+
+
+BY_CHAR = {**{v[2]: k for k, v in _BY_CHAR_ROWS.items() if not k.startswith("AE")},
+           **{v[3]: k for k, v in _BY_CHAR_ROWS.items() if not k.startswith("AE")},
+           **{v[2]: k for k, v in _BY_CHAR_ROWS.items() if k.startswith("AE")}}
 
 
 BY_CHAR.update({ch.upper(): k for ch, k in list(BY_CHAR.items()) if ch.isalpha()})

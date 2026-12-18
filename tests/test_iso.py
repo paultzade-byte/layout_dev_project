@@ -43,7 +43,7 @@ def test_iso_is_ansi_plus_lsgt():
 def test_ansi_file_opens_in_iso():
     data = [{"position_id": k.position_id, "char": k.char} for k in start_layout(ANSI).keys]
     adapted = adapt_layout_data(data, geometry_config(ISO))
-    assert adapted is not data and all(d["position_id"] < 42 for d in adapted)
+    assert adapted is not data and [d for d in adapted if d["position_id"] >= 42] == [{"position_id": 42, "char": "'"}]
     assert layout_data_problem(adapted, start_layout(ISO)) is None
 
 
@@ -102,3 +102,31 @@ def test_iso_has_ycuken_closeness_knob_and_preset():
         assert any(p.closeness for p in knobs.presets_for(name))
     assert "closeness" not in [k.id for k in knobs.knobs_for("corne_42")]
     assert not any(p.closeness for p in knobs.presets_for("corne_42"))
+
+
+def test_ansi_file_opens_in_iso_when_lsgt_holds_a_letter():
+    """Ревʼю: на дошці ISO на LSGT уже інша літера — файл ANSI однаково відкривається, апостроф іде на LSGT."""
+    board = start_layout(ISO)
+    keys = {k.position_id: k for k in board.keys}
+    keys[42].char, keys[32].char = keys[32].char, keys[42].char        # LSGT <-> х
+    data = [{"position_id": k.position_id, "char": k.char} for k in start_layout(ANSI).keys]
+    adapted = adapt_layout_data(data, geometry_config(ISO))
+    assert {"position_id": 42, "char": "'"} in adapted
+    assert layout_data_problem(adapted, board) is None
+
+
+def test_aqua_shift_comma_is_not_lsgt():
+    """macOS (лише символ): «<» = Shift+кома на US — не 102-га клавіша."""
+    from core import trainer as T
+    iso = {k.position_id: k.char for k in start_layout(ISO).keys}
+    got = T.Translator(iso, geometry_config(ISO), "aqua").translate(0, "<", T.SHIFT_MASK)
+    assert got != iso[42].upper() and got != "ʼ"
+
+
+def test_export_cli_ansi_file_as_iso(tmp_path):
+    import json
+    from core import export
+    from config.paths import CONFIG_DIR
+    export.main([str(CONFIG_DIR / "layout_standard_A.json"), str(tmp_path), "--geometry", ISO])
+    klc = next(tmp_path.glob("*.klc")).read_text(encoding="utf-16")
+    assert "OEM_102" in klc
