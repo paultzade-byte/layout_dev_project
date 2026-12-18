@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from config.main_config import ACTIVE, GEOMETRIES, STATISTIC, geometry_config, load_moves  # noqa: E402
+from config.main_config import ACTIVE, GEOMETRIES, STATISTIC, geometry_config, load_moves, YCUKEN_GEOMETRIES  # noqa: E402
 from core.layout_factory import build_layout  # noqa: E402
 from core.metrics import METRIC_TITLES, layout_metrics  # noqa: E402
 from core.models import ScoreMetrics  # noqa: E402
@@ -46,7 +46,7 @@ def main(argv=None):
     scores = [engine.update_layout(l.keys).score() for l in layouts]
     metrics = [layout_metrics(l.keys, STATISTIC) for l in layouts]
 
-    names = ["ЙЦУКЕН" if p == "-" and args.geometry == "generic_105_alpha" else Path(p).stem[:14]
+    names = ["ЙЦУКЕН" if p == "-" and args.geometry in YCUKEN_GEOMETRIES else Path(p).stem[:14]
              for p in args.layouts]
     width = max(14, *(len(n) for n in names))
     row = lambda title, cells: print(f"{title:<26}" + "".join(f"{c:>{width + 2}}" for c in cells))

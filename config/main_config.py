@@ -20,24 +20,17 @@ ALPHABET = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя' 
 LOWERING_ENABLED = True     # 1 - злизати все до нижнього регістру, 0 - залишити як є
 STRICT_LETTERS_ONLY = False # 1 - тільки букви, пробіл, кома, крапка; 0 - розширена пунктуація
 
-# Ваги для кожної геометрії. Спліт (corne_42) — ваги автора, не чіпати
-# заради звичайної клавіатури; звичайна (generic_105_alpha) — свій файл.
-MOVES_FILES = {
-    "corne_42": "moves.yaml",
-    "generic_105_alpha": "moves_standard.yaml",
-    "dactyl": "moves.yaml",   # той самий спліт: ваги Corne (поки окремих немає)
-}
-# Назви режимів для GUI
-GEOMETRY_TITLES = {
-    "corne_42": "Corne",
-    "dactyl": "Dactyl",
-    "generic_105_alpha": "Звичайна (ANSI)",
-}
-
 with open(CONFIG_DIR / "geometry.json", "r", encoding="utf-8") as file:
     _geometry_data = json.load(file)
 GEOMETRIES = _geometry_data["layouts"]
 DEFAULT_GEOMETRY = _geometry_data["active_layout"]
+
+# Опис режиму — у самій геометрії (geometry.json): `title` — назва в GUI, `moves` — файл ваг
+# (спліти Corne/Dactyl — moves.yaml, ваги автора; звичайні ANSI/ISO — moves_standard.yaml),
+# `ycuken` — `default` позицій = ЙЦУКЕН. Нова клавіатура = один блок у geometry.json.
+MOVES_FILES = {name: g.get("moves", "moves.yaml") for name, g in GEOMETRIES.items()}
+GEOMETRY_TITLES = {name: g.get("title", name) for name, g in GEOMETRIES.items()}
+YCUKEN_GEOMETRIES = frozenset(name for name, g in GEOMETRIES.items() if g.get("ycuken"))
 
 
 def geometry_config(name: str) -> dict:

@@ -1,5 +1,6 @@
 """Константи головного вікна: режими (порядок, фічафлаг Dactyl), шкала штрафу, підказки повзунків, NEW_LOOK."""
 
+from config.main_config import YCUKEN_GEOMETRIES  # noqa: F401  (`default` позицій = ЙЦУКЕН; geometry.json `ycuken`)
 from core import features
 from pathlib import Path
 from uiux.theme import DEFAULT_SKIN, SKIN
@@ -9,7 +10,7 @@ ZMK_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "zmk"   # uiux/a
 
 
 # порядок кнопок перемикача: спершу «Звичайна» (для більшості людей)
-GEOMETRIES_ORDER = ["generic_105_alpha", "corne_42", "dactyl"]
+GEOMETRIES_ORDER = ["generic_105_alpha", "generic_105_iso", "corne_42", "dactyl"]
 
 
 def geometry_enabled(name: str) -> bool:
@@ -33,7 +34,6 @@ NEW_LOOK = SKIN != DEFAULT_SKIN
 HEAT_TITLES = {"freq": "частота натискань, %", "pain": "незручність, % штрафу"}
 
 
-YCUKEN_GEOMETRIES = {"generic_105_alpha"}  # де `default` позицій = ЙЦУКЕН
 
 
 TITLE_ALLOWANCE = 70  # заголовок вікна + панель задач, px
