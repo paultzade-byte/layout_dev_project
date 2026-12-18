@@ -3,17 +3,20 @@
 import copy
 import tkinter as tk
 from config import settings
-from config.main_config import geometry_config, load_moves, start_layout
+from config.main_config import GEOMETRY_TITLES, geometry_config, load_moves, start_layout
 from core import features, personal
 from core.layout_factory import build_layout
 from core.models import Layout
 from core.scorer import MovementScoringEngine
 from pathlib import Path
 from tkinter import messagebox
-from uiux.app_parts.consts import NEW_LOOK, YCUKEN_GEOMETRIES, ZMK_GEOMETRY, ZMK_SCRIPTS, geometry_enabled
+from uiux.app_parts.buttons import make_menu, popup_below
+from uiux.app_parts.consts import (
+    GEOMETRIES_ORDER, NEW_LOOK, YCUKEN_GEOMETRIES, ZMK_GEOMETRY, ZMK_SCRIPTS, geometry_enabled,
+)
 from uiux.app_parts.layout_data import altgr_from_data, layout_data_problem, make_score_display
 from uiux.processors import OptimizationProcessor
-from uiux.theme import ACCENT, ACCENT_TEXT, BUTTON, BUTTON_HOVER, TEXT, px
+from uiux.theme import px
 
 
 class ModesMixin:
@@ -122,14 +125,32 @@ class ModesMixin:
                 "right": "Руки: лише ліва ▾"}[self.hand_off]
 
     def show_hands_menu(self):
-        menu = tk.Menu(self.root, tearoff=0)
+        menu = make_menu(self.root)
         self._hands_var = tk.StringVar(value=str(self.hand_off))   # тримати посилання: інакше GC
         for value, title in ((None, "Обидві руки"), ("left", "Лише права (ліва вимкнена)"),
                              ("right", "Лише ліва (права вимкнена)")):
             menu.add_radiobutton(label=title, value=str(value), variable=self._hands_var,
                                  command=lambda v=value: self.set_hand(v))
-        b = self.button_hands
-        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+        return popup_below(menu, self.button_hands)
+
+    # «Клавіатура ▾»: одна кнопка з назвою поточної, у меню — усі (GEOMETRIES_ORDER)
+    def _mode_title(self) -> str:
+        return f"{GEOMETRY_TITLES.get(self.geometry_name, self.geometry_name)} ▾"
+
+    def _mode_menu(self) -> tk.Menu:
+        """Меню вибору клавіатури: поточна — з «✓» (як CPU / пресети); вимкнена фічафлагом — видно,
+        але «незабаром». Пункти — у порядку GEOMETRIES_ORDER."""
+        menu = make_menu(self.root)
+        for name in GEOMETRIES_ORDER:
+            title = GEOMETRY_TITLES.get(name, name)
+            on = geometry_enabled(name)
+            mark = "✓ " if name == self.geometry_name else "    "
+            menu.add_command(label=mark + (title if on else features.coming_soon(title)),
+                             state="normal" if on else "disabled", command=lambda n=name: self.on_mode(n))
+        return menu
+
+    def show_mode_menu(self):
+        return popup_below(self._mode_menu(), self.button_mode)
 
     def set_hand(self, hand_off) -> bool:
         """Вимикає руку (None — обидві): похідна геометрія з шарами, ваги під одну руку,
@@ -208,7 +229,7 @@ class ModesMixin:
         self._fit_window(exact_height=True)
 
     def on_mode(self, name: str):
-        """Кнопка перемикача режиму: міняє геометрію і запам'ятовує вибір."""
+        """Пункт меню «Клавіатура ▾»: міняє геометрію і запам'ятовує вибір."""
         if name == self.geometry_name or not geometry_enabled(name):
             return
         if not self.set_geometry(name):
@@ -223,12 +244,9 @@ class ModesMixin:
         return self.geometry_name == ZMK_GEOMETRY and ZMK_SCRIPTS.is_dir() and not self.hand_off
 
     def _apply_mode_ui(self):
-        """Що видно в режимі: перемикач підсвічує поточний; ZMK-вкладки шарів
+        """Що видно в режимі: на перемикачі — назва поточної клавіатури; ZMK-вкладки шарів
         і кнопки клавіатури — лише в режимі спліта."""
-        for name, b in self.mode_buttons.items():
-            on = name == self.geometry_name
-            b.config(bg=ACCENT if on else BUTTON, fg=ACCENT_TEXT if on else TEXT,
-                     activebackground=ACCENT if on else BUTTON_HOVER)
+        self.button_mode.config(text=self._mode_title())
         if self._zmk_mode():
             if not self.tab_bar.winfo_manager():
                 self.tab_bar.pack(fill="x", padx=px(20), pady=(px(8), 0), before=self.board_area)
