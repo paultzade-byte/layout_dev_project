@@ -474,7 +474,7 @@ MAC_ISO_SWAP = {"TLDE": MAC_VK["LSGT"], "LSGT": MAC_VK["TLDE"]}
 
 
 def keylayout_text(km: dict[str, list], name: str = DEFAULT_NAME) -> str:
-    """LSGT у km (ISO-геометрія) — коди TLDE/LSGT за MAC_ISO_SWAP; без неї — LSGT як \ на ANSI-кодах."""
+    """LSGT у km (ISO-геометрія) — коди TLDE/LSGT за MAC_ISO_SWAP; без неї — LSGT як «\\» на ANSI-кодах."""
     full = dict(km)
     codes = {**MAC_VK, **(MAC_ISO_SWAP if "LSGT" in km else {})}
     full.setdefault("LSGT", LSGT_DEFAULT)
