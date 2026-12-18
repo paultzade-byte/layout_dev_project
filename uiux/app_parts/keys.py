@@ -43,7 +43,13 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
     text = getattr(widget, "labels", {}).get(key.char, key.char)
     if personal.is_filler(text):      # порожнє місце на шарі (однією рукою) — без підпису
         text = ""
-    widget.config(bg=bg, highlightthickness=px(2), highlightbackground=border, highlightcolor=border)
+    if getattr(widget, "notch", None):
+        # «Г» (ISO Enter): віджет прямокутний, тож рамка й заливка — фігурою на полотні (layout_key),
+        # а сам віджет — кольору дошки, щоб виріз був порожнім
+        widget.shape_colors = (bg, border)
+        widget.config(bg=tk.Canvas.cget(widget.master, "bg"), highlightthickness=0)
+    else:
+        widget.config(bg=bg, highlightthickness=px(2), highlightbackground=border, highlightcolor=border)
     widget.itemconfig(widget.text_id, text=text, fill=fg,
                       font=(FONT, 11, "bold") if len(text) > 2 else HEAT_KEY_FONT if cell is not None else KEY_FONT)
     # AltGr-символ клавіші (geometry["altgr"]: літера -> символ) — дрібно в
@@ -81,17 +87,23 @@ def layout_key(widget, width: int | None = None, height: int | None = None) -> N
     widget.coords(widget.layer_mark_id, px(5), px(2))
     cap = getattr(widget, "cap", None)
     lift = px(keycap.BOTTOM.get(KEY_STYLE, 0)) if cap is not None else 0   # нижній борт / смужка ковпачка
-    widget.coords(widget.note_id, w / 2, h - px(2))
+    notch = getattr(widget, "notch", None)
+    cx, cy = render.text_center(w, h, notch)     # у «Г» (ISO Enter) — посередині колони
+    widget.coords(widget.note_id, cx, h - px(2))
     # з тепловою мапою — літера (дрібніша, HEAT_KEY_FONT) посередині між верхом і відсотком:
     # за справжніми розмірами шрифту, тож хвостики у, р, ф не налазять на цифри (Windows, 175%)
     note_box = widget.bbox(widget.note_id) if getattr(widget, "heat_cell", False) else None
     top = note_box[1] if note_box else h
-    widget.coords(widget.text_id, w / 2, (edge + top) / 2 if note_box else h / 2)
+    widget.coords(widget.text_id, cx, (edge + top) / 2 if note_box else cy)
     bottom = h - px(render.HOMING_BOTTOM + (11 if getattr(widget, "heat_cell", False) else 0)) - lift
     half = px(render.HOMING_W) / 2
-    widget.coords(widget.homing_id, w / 2 - half, bottom - px(render.HOMING_H), w / 2 + half, bottom)
+    widget.coords(widget.homing_id, cx - half, bottom - px(render.HOMING_H), cx + half, bottom)
+    if notch:
+        fill, border = getattr(widget, "shape_colors", (SLOT, TEXT_DIM))
+        keycap.draw_shape(widget, 0, 0, render.cell_rects(w, h, notch), fill, border, edge)
+    left = notch[0] if notch else 0              # ковпачок скіна в «Г» — у колоні (прямокутником)
     if cap is not None:
-        keycap.draw(widget, edge, edge, w - edge, h - edge, cap, tag="cap")
+        keycap.draw(widget, edge + left, edge, w - edge, h - edge, cap, tag="cap")
     elif KEY_STYLE != "fill":
         widget.delete("cap")
 
@@ -115,7 +127,9 @@ class Slot:
         self.y = y
         self.width = width
         self.center_x = x + width / 2
+        self.height = height
         self.center_y = y + height / 2
+        self.notch = None        # виріз «Г» (render.cell_notch), px
         self.current_key = None  # the tkinter widget permanently anchored here
         self.finger = build_key_from_position(position).finger
 
@@ -130,10 +144,11 @@ class KeyLabel(tk.Canvas):
     is_frozen: bool
     current_slot: Slot
 
-    def __init__(self, master, width: int, height: int):
+    def __init__(self, master, width: int, height: int, notch: tuple[int, int] | None = None):
         super().__init__(master, width=width, height=height, bd=0, highlightthickness=px(2),
                          cursor="hand2", takefocus=0)
         self.size = (width, height)
+        self.notch = notch       # клавіша-«Г» (ISO Enter): виріз зліва знизу, render.cell_notch
         self.text_id = self.create_text(0, 0, text="", justify="center")
         # підсвітка AltGr-символу під курсором (його можна тягнути на іншу літеру) — під символом
         self.altgr_bg_id = self.create_rectangle(0, 0, 0, 0, width=0, state="hidden")

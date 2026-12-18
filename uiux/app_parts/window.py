@@ -18,7 +18,8 @@ class WindowMixin:
         Клавіші стоять через place(), тож розмір дошки задаємо явно."""
         cells = render.key_cells(self.geometry, self.geometry_name, ui_scale())
         board_w = max(x + width for _, x, _, width in cells) + 2 * px(layer_view.BASE_X)
-        board_h = max(y for _, _, y, _ in cells) + self.key_height + 2 * px(layer_view.BASE_Y)
+        board_h = (max(y + render.cell_height(pos, self.geometry, ui_scale()) for pos, _, y, _ in cells)
+                   + 2 * px(layer_view.BASE_Y))
         if self._zmk_mode():
             # вкладки шарів — на місці дошки, але вищі: під клавішами ще підпис
             # шару (не має обрізатись). Дошка редактора лишається без порожнечі,

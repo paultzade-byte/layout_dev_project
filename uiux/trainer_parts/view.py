@@ -25,9 +25,9 @@ class ViewMixin:
         b, s, fs = self.board, self.board_scale * ui_scale(), self.board_scale
         b.delete("all")
         cells = key_cells(self.geometry, self.geometry_name)
-        kh = self.geometry["key_height"]
+        heights = {pos["id"]: render.cell_height(pos, self.geometry) for pos, _, _, _ in cells}
         width = max(x + cw for _, x, _, cw in cells) * s
-        height = max(y for _, _, y, _ in cells) * s + kh * s
+        height = max(y + heights[pos["id"]] for pos, _, y, _ in cells) * s
         b.config(width=width + 4, height=height + 4)
         self.board_keys = {}
         self.board_boxes = {}      # pid -> (x0, y0, x1, y1, [написи]) — ковпачки скіна (uiux/keycap.py)
@@ -36,8 +36,11 @@ class ViewMixin:
         big, small = max(8, round(17 * fs)), max(6, round(11 * fs))
         for pos, x, y, cw in cells:
             ch = self.chars.get(pos["id"], "")
-            x0, y0 = x * s + 2, y * s + 2
-            x1, y1 = x0 + cw * s, y0 + kh * s
+            # «Г» (ISO Enter) на схемі — прямокутником-колоною на всю висоту (без вирізу, не налазить на BKSL)
+            notch = render.cell_notch(pos, self.geometry)
+            left = notch[0] if notch else 0
+            x0, y0 = (x + left) * s + 2, y * s + 2
+            x1, y1 = x0 + (cw - left) * s, y0 + heights[pos["id"]] * s
             rect = b.create_rectangle(x0, y0, x1, y1, outline="", width=0)
             label = ch if len(ch) == 1 else ""
             texts = [b.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=label, fill=ink, font=(FONT, big, "bold"))]

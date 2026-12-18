@@ -46,6 +46,8 @@ MOD_LABELS = {
     "dactyl": {"BSPC": "⌫", "SHFT": "⇧", "SPC": "␣"},
     "generic_105_alpha": {"Shft": "⇧ Shift", "SPA": "", "CE": "AltGr", "Enter": "Enter ⏎"},
 }
+# ISO — ті самі службові клавіші, що ANSI (same_ids_as у geometry.json)
+MOD_LABELS["generic_105_iso"] = MOD_LABELS["generic_105_alpha"]
 
 # Шрифти шукаються за іменем файлу в системних теках (Linux, Windows, macOS).
 TEXT_FONTS = ("Ubuntu-B.ttf", "DejaVuSans-Bold.ttf", "segoeuib.ttf", "arialbd.ttf", "Arial Bold.ttf")
@@ -119,6 +121,48 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tu
             for pos, x, y, width in raw]
 
 
+# Клавіша-«Г» (shape: "iso_enter" у geometry.json, ISO Enter): верхній ряд — на всю ширину w,
+# нижні ряди вужчі — зліва виріз на стільки u.
+ISO_ENTER_NOTCH = 0.25
+
+
+def cell_height(pos: dict, geometry: dict, scale: float = 1.0) -> int:
+    """Висота клавіші в px: h позиції — у рядах (типово 1), з проміжками між рядами всередині."""
+    rows = pos.get("h", 1)
+    return round((rows * (geometry["key_height"] + GAP) - GAP) * scale)
+
+
+def cell_notch(pos: dict, geometry: dict, scale: float = 1.0) -> tuple[int, int] | None:
+    """(ширина, висота) вирізу в лівому нижньому куті клавіші непрямокутної форми (shape), px;
+    None — звичайний прямокутник. Висота вирізу = усе нижче за перший ряд клавіші."""
+    if pos.get("shape") != "iso_enter":
+        return None
+    notch_w = round(ISO_ENTER_NOTCH * (geometry["key_width"] + GAP) * scale)
+    row_h = round(geometry["key_height"] * scale)
+    return notch_w, cell_height(pos, geometry, scale) - row_h
+
+
+def cell_rects(width: float, height: float, notch: tuple[int, int] | None) -> list[tuple]:
+    """Клавіша як об'єднання прямокутників (x0, y0, x1, y1) від її лівого верхнього кута:
+    звичайна — один, «Г» — верх на всю ширину + вужча колона на всю висоту. Рамка «Г» без шва
+    всередині: спершу всі прямокутники кольором рамки, потім ті самі, звужені на її товщину, — заливкою
+    (inset_rects)."""
+    if not notch:
+        return [(0, 0, width, height)]
+    notch_w, notch_h = notch
+    return [(0, 0, width, height - notch_h), (notch_w, 0, width, height)]
+
+
+def inset_rects(rects: list[tuple], by: float) -> list[tuple]:
+    return [(x0 + by, y0 + by, x1 - by, y1 - by) for x0, y0, x1, y1 in rects]
+
+
+def text_center(width: float, height: float, notch: tuple[int, int] | None) -> tuple[float, float]:
+    """Центр напису: посередині клавіші; у «Г» — посередині колони (щоб не налазив на виріз)."""
+    left = notch[0] if notch else 0
+    return (left + width) / 2, height / 2
+
+
 from core.personal import is_filler  # noqa: E402
 
 
@@ -145,7 +189,8 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
             cell = heat.get(pos["id"])
             color, ink, note = (cell["fill"], cell["ink"], cell["text"]) if cell else (SLOT, TEXT_DIM, "")
         out.append({
-            "x": x, "y": y, "w": width, "h": geometry["key_height"],
+            "x": x, "y": y, "w": width, "h": cell_height(pos, geometry),
+            "notch": cell_notch(pos, geometry),
             "label": labels.get(char, char) if is_mod else char,
             "mod": is_mod,
             "altgr": "" if is_mod else altgr.get(char, ""),
@@ -173,6 +218,18 @@ def default_title(geometry_name: str, score: float | None) -> tuple[str, str]:
     return title, datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
+def _png_shape(draw, x0, y0, cell: dict, s: int, fill: str, outline: str = "") -> None:
+    """Клавіша (прямокутник або «Г», cell_rects) із заокругленими кутами; outline — рамка s px."""
+    rects = [(x0 + a * s, y0 + b * s, x0 + c * s - 1, y0 + d * s - 1)
+             for a, b, c, d in cell_rects(cell["w"], cell["h"], cell["notch"])]
+    if outline:
+        for box in rects:
+            draw.rounded_rectangle(box, radius=3 * s, fill=outline)
+        rects = inset_rects(rects, s)
+    for box in rects:
+        draw.rounded_rectangle(box, radius=3 * s if not outline else 2 * s, fill=fill)
+
+
 def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", subtitle: str = "",
                scale: int = 2, heat: dict | None = None, footer: str = "") -> Path:
     cells = _cells(keys, geometry, geometry_name, heat)
@@ -198,10 +255,10 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
 
     for c in cells:
         x0, y0 = (MARGIN + c["x"]) * s, (MARGIN + TITLE_H + c["y"]) * s
-        box = (x0, y0, x0 + c["w"] * s - 1, y0 + c["h"] * s - 1)
-        center = (x0 + c["w"] * s / 2, y0 + c["h"] * s / 2)
+        cx, cy = text_center(c["w"], c["h"], c["notch"])
+        center = (x0 + cx * s, y0 + cy * s)
         if c["mod"]:
-            draw.rounded_rectangle(box, radius=3 * s, fill=FROZEN_BG, outline=FROZEN_FG, width=s)
+            _png_shape(draw, x0, y0, c, s, FROZEN_BG, FROZEN_FG)
             label = c["label"]
             if len(label) == 1:
                 font = symbol_font
@@ -211,7 +268,7 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
             if c["layer_key"]:  # однією рукою: ця клавіша тримає шар — дрібно в лівому верхньому куті
                 draw.text((x0 + 5 * s, y0 + 3 * s), c["layer_key"], font=altgr_font, fill=FROZEN_FG, anchor="la")
         else:
-            draw.rounded_rectangle(box, radius=3 * s, fill=c["color"])
+            _png_shape(draw, x0, y0, c, s, c["color"])
             draw.text(center, c["label"], font=key_font, fill=c["ink"], anchor="mm")
             if c["altgr"]:  # AltGr-символ — дрібно в правому верхньому куті
                 draw.text((x0 + (c["w"] - 5) * s, y0 + 3 * s), c["altgr"], font=altgr_font,
@@ -234,6 +291,19 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
     return path
 
 
+def _svg_shape(x, y, cell: dict, fill: str, outline: str = "") -> list[str]:
+    """Клавіша (прямокутник або «Г», cell_rects) для SVG; outline — рамка 1 px, як у PNG."""
+    rects = cell_rects(cell["w"], cell["h"], cell["notch"])
+    out = []
+    if outline:
+        out += [f'<rect x="{x + a}" y="{y + b}" width="{c - a}" height="{d - b}" rx="3" fill="{outline}"/>'
+                for a, b, c, d in rects]
+        rects = inset_rects(rects, 1)
+    out += [f'<rect x="{x + a}" y="{y + b}" width="{c - a}" height="{d - b}" rx="{2 if outline else 3}" '
+            f'fill="{fill}"/>' for a, b, c, d in rects]
+    return out
+
+
 def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtitle: str = "",
                heat: dict | None = None, footer: str = "") -> str:
     cells = _cells(keys, geometry, geometry_name, heat)
@@ -251,17 +321,17 @@ def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtit
                      f'text-anchor="end" fill="{TEXT_DIM}">{escape(subtitle)}</text>')
     for c in cells:
         x, y = MARGIN + c["x"], MARGIN + TITLE_H + c["y"]
-        cx, cy = x + c["w"] / 2, y + c["h"] / 2
+        cx, cy = text_center(c["w"], c["h"], c["notch"])
+        cx, cy = x + cx, y + cy
         if c["mod"]:
-            parts.append(f'<rect x="{x + 0.5}" y="{y + 0.5}" width="{c["w"] - 1}" height="{c["h"] - 1}" rx="3" '
-                         f'fill="{FROZEN_BG}" stroke="{FROZEN_FG}"/>')
+            parts += _svg_shape(x, y, c, FROZEN_BG, FROZEN_FG)
             size = 20 if len(c["label"]) == 1 else 12
             fill = FROZEN_FG
             if c["layer_key"]:
                 parts.append(f'<text x="{x + 5}" y="{y + 12}" font-family="{SVG_FONT}" font-weight="bold" '
                              f'font-size="10" fill="{FROZEN_FG}">{escape(c["layer_key"])}</text>')
         else:
-            parts.append(f'<rect x="{x}" y="{y}" width="{c["w"]}" height="{c["h"]}" rx="3" fill="{c["color"]}"/>')
+            parts += _svg_shape(x, y, c, c["color"])
             size, fill = 22, c["ink"]
         parts.append(f'<text x="{cx}" y="{cy}" font-family="{SVG_FONT}" font-weight="bold" font-size="{size}" '
                      f'text-anchor="middle" dominant-baseline="central" fill="{fill}">{escape(c["label"])}</text>')
