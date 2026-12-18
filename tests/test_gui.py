@@ -1092,10 +1092,11 @@ def test_mode_dropdown(tmp_path, monkeypatch):
         root.update()
         assert ui.button_mode.cget("text") == "Corne ▾"
         assert set(GEOMETRY_TIPS) == set(GEOMETRIES_ORDER)   # у кожної клавіатури — підказка
+        # tk_popup на Windows — модальний цикл меню: у CI ніхто його не закриє (тест зависав) — підміна, як вище
+        popups = []
+        monkeypatch.setattr(A.tk.Menu, "tk_popup", lambda self, *a, **k: popups.append(self))
         menu = ui.show_mode_menu()
-        # закрити як Tk (знімає grab і фокус меню); голий menu.unpost() лишає їх — і далі в тому ж процесі
-        # після перемикання режиму вікно «Налаштування» падало (segfault у focus_force)
-        root.tk.call("tk::MenuUnpost", menu)
+        assert popups == [menu]
         n = menu.index("end") + 1
         labels = [menu.entrycget(i, "label") for i in range(n)]
         assert [s.strip("✓ ") for s in labels] == [GEOMETRY_TITLES[g] for g in GEOMETRIES_ORDER]
