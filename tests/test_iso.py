@@ -77,3 +77,18 @@ def test_iso_delta_matches_full_score():
         full = MovementScoringEngine(layout.keys, load_moves(ISO))
         full.prepare_statistics(STATISTIC)
         assert delta_total == pytest.approx(full.score().total_penalty, rel=1e-9)
+
+
+def test_trainer_translates_lsgt_on_iso():
+    """Тренажер: 102-га клавіша (X11 keycode 94, Windows VK_OEM_102) друкує символ з LSGT; на ANSI — нічого."""
+    from core import trainer as T
+    iso = {k.position_id: k.char for k in start_layout(ISO).keys}
+    on_lsgt = iso[42]
+    assert on_lsgt == "'"
+    x11 = T.Translator(iso, geometry_config(ISO), "x11")
+    win = T.Translator(iso, geometry_config(ISO), "win32")
+    assert x11.translate(94, "?", 0) == on_lsgt
+    assert win.translate(0xE2, "?", 0) == on_lsgt
+    assert x11.translate(51, "?", 0) == iso[35]                 # \ — у домашньому ряду, той самий BKSL
+    ansi = {k.position_id: k.char for k in start_layout(ANSI).keys}
+    assert T.Translator(ansi, geometry_config(ANSI), "x11").translate(94, "", 0) is None

@@ -18,6 +18,9 @@ LOCK_MASK = 0x02          # біт Caps Lock у event.state (X11 і Windows)
 _ROWS = {  # XKB-назва -> (X11 keycode, Windows VK, QWERTY, ЙЦУКЕН)
     "TLDE": (49, 0xC0, "`", "'"),
     "BKSL": (51, 0xDC, "\\", "ґ"),
+    # ISO: 102-га клавіша між лівим Shift і Z (evdev KEY_102ND = 86, скан-код 0x56, VK_OEM_102);
+    # на ANSI її нема — у geometry generic_105_alpha без LSGT вона нічого не дає
+    "LSGT": (94, 0xE2, "<", "<"),
 }
 
 
