@@ -92,3 +92,13 @@ def test_trainer_translates_lsgt_on_iso():
     assert x11.translate(51, "?", 0) == iso[35]                 # \ — у домашньому ряду, той самий BKSL
     ansi = {k.position_id: k.char for k in start_layout(ANSI).keys}
     assert T.Translator(ansi, geometry_config(ANSI), "x11").translate(94, "", 0) is None
+
+
+def test_iso_has_ycuken_closeness_knob_and_preset():
+    """«Близькість до ЙЦУКЕН» і «Мінімум змін від ЙЦУКЕН» — для всіх ЙЦУКЕН-геометрій, не лише ANSI."""
+    from core import knobs
+    for name in (ANSI, ISO):
+        assert "closeness" in [k.id for k in knobs.knobs_for(name)]
+        assert any(p.closeness for p in knobs.presets_for(name))
+    assert "closeness" not in [k.id for k in knobs.knobs_for("corne_42")]
+    assert not any(p.closeness for p in knobs.presets_for("corne_42"))
