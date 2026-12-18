@@ -97,6 +97,20 @@ def test_corne_g_letter_follows_position():
         codec.make_payload(chars, geometry_config("corne_42"), "Corne", "corne_42")
 
 
+def test_iso_make_payload_roundtrip_keeps_lsgt():
+    """ISO (k generic_105_iso): b — KEYS + LSGT, символ 102-ї клавіші не губиться."""
+    from config.main_config import geometry_config, start_layout
+    name = "generic_105_iso"
+    chars = {k.position_id: k.char for k in start_layout(name).keys}
+    payload = codec.make_payload(chars, geometry_config(name), "ISO", name)
+    assert payload["k"] == name and len(payload["b"]) == len(codec.KEYS) + 1
+    assert payload["b"][codec.ISO_KEYS.index("LSGT")] == chars[42]
+    assert codec.decode(codec.encode(payload)) == payload
+    assert any(item["payload"] == payload for item in VECTORS["good"])
+    with pytest.raises(codec.CodecError):                       # 35 клавіш з k ISO — ні
+        codec.validate({**payload, "b": payload["b"][:-1]})
+
+
 def test_ansi_codes_unchanged_without_k():
     """Старі коди звичайної клавіатури — байт-у-байт ті самі (поля k нема)."""
     from scripts import build_web_data as build

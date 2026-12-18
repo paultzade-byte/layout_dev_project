@@ -24,6 +24,7 @@ GEOMETRY = "generic_105_alpha"
 DEFAULT_NAME = "Звичайна A"
 CORNE = "corne_42"
 CORNE_NAME = "Corne"
+ISO = "generic_105_iso"
 WEB = ROOT / "web"
 
 
@@ -42,6 +43,12 @@ def corne_payload() -> dict:
     """Стартова розкладка Corne (як у GUI: start_layout, без нього — `default` позицій)."""
     chars = {k.position_id: k.char for k in start_layout(CORNE).keys}
     return codec.make_payload(chars, geometry_config(CORNE), CORNE_NAME, CORNE)
+
+
+def iso_payload() -> dict:
+    """Стартова розкладка ISO (k generic_105_iso, + LSGT) — лише для тест-векторів."""
+    chars = {k.position_id: k.char for k in start_layout(ISO).keys}
+    return codec.make_payload(chars, geometry_config(ISO), "ISO", ISO)
 
 
 def corne_grid() -> tuple[list[dict], list[dict]]:
@@ -67,7 +74,7 @@ def corpus() -> dict:
 def fingers() -> dict:
     """{геометрія: {клавіша: [рука, палець 1..4, ряд]}} — для fingerOf у web/js/codec.js."""
     out = {}
-    for name in (GEOMETRY, CORNE):
+    for name in (GEOMETRY, ISO, CORNE):
         out[name] = {}
         for p in geometry_config(name)["positions"]:
             if p.get("role") == "mod":
@@ -125,7 +132,7 @@ def vectors(payload: dict, all_quotes: list[dict]) -> dict:
     cb = corne["b"]
     good = [payload, {**{k: v for k, v in payload.items() if k != "g"}, "n": "Без AltGr"},
             {**payload, "n": "Назва з пробілом і ' апострофом"},
-            corne, {**corne, "n": "Corne з AltGr", "g": {cb[0]: "ґ"}}]
+            corne, {**corne, "n": "Corne з AltGr", "g": {cb[0]: "ґ"}}, iso_payload()]
     base = payload["b"]
     no_k = {k: v for k, v in corne.items() if k != "k"}
     corne_bad = {
@@ -140,6 +147,8 @@ def vectors(payload: dict, all_quotes: list[dict]) -> dict:
         "Corne дубль": {**corne, "b": [cb[1]] + cb[1:]},
         "Corne порожня клавіша": {**corne, "b": [""] + cb[1:]},
         "k звичайної явно": {**payload, "k": "generic_105_alpha"},
+        "ISO 35 клавіш": {**payload, "k": ISO},
+        "ISO без k (36 клавіш)": {k: v for k, v in iso_payload().items() if k != "k"},
     }
     bad_objs = {
         "v2": {**payload, "v": 2},
@@ -217,6 +226,7 @@ def vectors(payload: dict, all_quotes: list[dict]) -> dict:
         "stats_good": [{"payload": p, "code": codec.encode_stats(p)} for p in stats_good],
         "stats_bad": stats_bad,
         "keys": codec.KEYS,
+        "iso_keys": codec.ISO_KEYS,
         "corne_ids": codec.CORNE_IDS,
         "corne_grid": grid,
         "corne_thumbs": thumbs,

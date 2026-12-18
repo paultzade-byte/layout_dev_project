@@ -9,6 +9,10 @@ export const KEYS = [
   ...Array.from({ length: 10 }, (_, i) => `AB${String(i + 1).padStart(2, "0")}`),
   "BKSL", "TLDE",
 ];
+// ISO (звичайна європейська, `"k":"generic_105_iso"`): `b` — 36 символів, KEYS + LSGT (102-га клавіша
+// між лівим Shift і Z); \ (BKSL) — у домашньому ряду. Решта — як у звичайної.
+export const ISO = "generic_105_iso";
+export const ISO_KEYS = [...KEYS, "LSGT"];
 // Corne (спліт 3x6+3, `"k":"corne_42"`): `b` — 34 символи в порядку CORNE_IDS (id позицій
 // config/geometry.json layouts.corne_42.positions без role "mod"). Ключі keymap — `P<id>`.
 export const CORNE = "corne_42";
@@ -33,6 +37,7 @@ const CORNE_HOME = new Set(CORNE_GRID.filter((p) => p.row === 1).map((p) => `P${
 const CORNE_SHIFT = { ",": ".", "'": "ʼ" };   // прошивка: кома/крапка на одній клавіші
 
 export const isCorne = (payload) => payload?.k === CORNE;
+export const isIso = (payload) => payload?.k === ISO;
 
 // Рука, палець і ряд клавіші (1 мізинець, 2 безіменний, 3 середній, 4 вказівний) — як `finger` у geometry.json
 // (тест звіряє з vectors.fingers). Звичайна: за номером колонки xkb; Corne: за колонкою CORNE_GRID.
@@ -40,19 +45,21 @@ const STD_FINGER = [0, 1, 2, 3, 4, 4, 4, 4, 3, 2, 1, 1, 1];          // коло
 const STD_ROW = { D: 0, C: 1, B: 2 };                                // AD / AC / AB — ряд як у geometry.json
 const CORNE_FINGER = { L: [1, 1, 2, 3, 4, 4], R: [0, 4, 4, 3, 2, 1, 1] };   // колонка 0..5 / 1..6
 const CORNE_BY_KEY = new Map(CORNE_GRID.map((p) => [`P${p.id}`, p]));
-export function fingerOf(key) {
+// kind — `k` коду: на ISO \ (BKSL) — у домашньому ряду.
+export function fingerOf(key, kind) {
   if (key === "TLDE") return ["L", 1, -1];
-  if (key === "BKSL") return ["R", 1, 0];
+  if (key === "BKSL") return ["R", 1, kind === ISO ? 1 : 0];
+  if (key === "LSGT") return ["L", 1, 2];
   const p = CORNE_BY_KEY.get(key);
   if (p) return [p.hand, CORNE_FINGER[p.hand][p.col], p.row];
   const col = Number(key.slice(2));
   return /^A[DCB]\d\d$/.test(key) && col >= 1 && col <= 12
     ? [col <= 5 ? "L" : "R", STD_FINGER[col], STD_ROW[key[1]]] : null;
 }
-// назви клавіш у порядку `b`: xkb (звичайна) або P<id> (Corne)
-export const keysOf = (payload) => (isCorne(payload) ? CORNE_KEYS : KEYS);
-// домашній ряд: AC.. (звичайна) або ряд 1 (Corne)
-export const isHomeKey = (key) => key.startsWith("AC") || CORNE_HOME.has(key);
+// назви клавіш у порядку `b`: xkb (звичайна, ISO) або P<id> (Corne)
+export const keysOf = (payload) => (isCorne(payload) ? CORNE_KEYS : isIso(payload) ? ISO_KEYS : KEYS);
+// домашній ряд: AC.. (звичайна; ISO — ще й BKSL) або ряд 1 (Corne)
+export const isHomeKey = (key, kind) => key.startsWith("AC") || CORNE_HOME.has(key) || (kind === ISO && key === "BKSL");
 
 export const MAX_CODE = 2048;
 export const MAX_NAME = 32;
@@ -60,7 +67,7 @@ export const MAX_ALTGR = 12;
 
 // xkb-назва -> KeyboardEvent.code (фізична клавіша, не залежить від розкладки ОС)
 export const XKB_TO_CODE = {
-  BKSL: "Backslash", TLDE: "Backquote",
+  BKSL: "Backslash", TLDE: "Backquote", LSGT: "IntlBackslash",
   AD11: "BracketLeft", AD12: "BracketRight", AC10: "Semicolon", AC11: "Quote",
   AB08: "Comma", AB09: "Period", AB10: "Slash", AE11: "Minus", AE12: "Equal",
 };
@@ -96,7 +103,7 @@ export function validate(data) {
     throw new CodecError("це не код розкладки");
   }
   if (data.v !== VERSION) throw new CodecError("код іншої версії — онови тренажер або десктоп");
-  if (data.k !== undefined && data.k !== CORNE) throw new CodecError("невідома клавіатура");
+  if (data.k !== undefined && data.k !== CORNE && data.k !== ISO) throw new CodecError("невідома клавіатура");
   const n = data.n;
   if (typeof n !== "string" || [...n].length < 1 || [...n].length > MAX_NAME || !NAME_OK.test(n) || n !== n.trim()) {
     throw new CodecError("назва розкладки некоректна");

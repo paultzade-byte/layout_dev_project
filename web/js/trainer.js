@@ -67,7 +67,7 @@ export function makeOrder(payload, unigrams) {
     const ch = payload.b[i];
     if (!IN_ALPHABET.has(ch) && !WORD_PUNCT.includes(ch)) return;
     all.add(ch);
-    if (isHomeKey(key) && IN_ALPHABET.has(ch)) home.add(ch);
+    if (isHomeKey(key, payload.k) && IN_ALPHABET.has(ch)) home.add(ch);
   });
   const homeList = [...home].sort(byFreq);
   const rest = [...all].filter((c) => !home.has(c)).sort(byFreq);
@@ -220,7 +220,7 @@ export function keyFingers(payload) {
   const out = new Map();
   keysOf(payload).forEach((key, i) => {
     const ch = payload.b[i];
-    const f = fingerOf(key);
+    const f = fingerOf(key, payload.k);
     if (f && (IN_ALPHABET.has(ch) || WORD_PUNCT.includes(ch))) out.set(ch, f);
   });
   for (const [base, ch] of Object.entries(payload.g || {})) {

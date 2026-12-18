@@ -6,7 +6,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  KEYS, decode, encode, keymap, parseHash, parsePasted, layoutId, CODE_TO_XKB,
+  KEYS, ISO_KEYS, decode, encode, keymap, parseHash, parsePasted, layoutId, CODE_TO_XKB,
   encodeStats, decodeStats, statsPayload, statsRecords,
 } from "../js/codec.js";
 import { quoteText, quoteWords, searchQuotes, textChunks, normalize } from "../js/text.js";
@@ -28,6 +28,19 @@ const QUOTES = JSON.parse(readFileSync(join(web, "data", "quotes.json"), "utf8")
 const CORPUS = JSON.parse(readFileSync(join(web, "data", "corpus.json"), "utf8"));
 
 test("keys order matches Python", () => assert.deepEqual(KEYS, V.keys));
+
+test("ISO: LSGT in code, translator and home row", () => {
+  assert.deepEqual(ISO_KEYS, V.iso_keys);
+  const iso = V.good.find((g) => g.payload.k === "generic_105_iso").payload;
+  const lsgt = iso.b[ISO_KEYS.indexOf("LSGT")];
+  assert.equal(keymap(iso).LSGT[0], lsgt);
+  const tr = new Translator(iso);
+  assert.equal(tr.translate({ code: "IntlBackslash", key: "<" }), lsgt);
+  // \ (BKSL) на ISO — у домашньому ряду: його літера серед перших
+  const bksl = iso.b[ISO_KEYS.indexOf("BKSL")];
+  const { letters, restLen } = makeOrder(iso, CORPUS.unigrams);
+  assert.ok(letters.slice(0, letters.length - restLen).includes(bksl));
+});
 
 test("good vectors: byte-for-byte with Python", () => {
   for (const { payload, code } of V.good) {
