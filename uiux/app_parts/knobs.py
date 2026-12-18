@@ -10,11 +10,11 @@ from core.scorer import MovementScoringEngine
 from tkinter import messagebox, simpledialog
 from types import SimpleNamespace
 from uiux import tooltip
-from uiux.app_parts.buttons import make_button
+from uiux.app_parts.buttons import make_button, make_menu, popup_below
 from uiux.app_parts.consts import KNOB_TIPS, NEW_LOOK
 from uiux.app_parts.layout_data import make_score_display
 from uiux.processors import OptimizationProcessor
-from uiux.theme import ACCENT, ACCENT_TEXT, BG, BUTTON, FONT, PANEL, SLOT, TEXT, TEXT_DIM, px
+from uiux.theme import ACCENT, BG, FONT, PANEL, SLOT, TEXT, TEXT_DIM, px
 
 
 class KnobsMixin:
@@ -51,8 +51,7 @@ class KnobsMixin:
             self.button_preset.config(text=f"Пресет: {self._current_preset() or 'свій'} ▾")
 
     def show_preset_menu(self):
-        menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
+        menu = make_menu(self.root)
         current = self._current_preset()
         custom = self._custom_presets()
 
@@ -68,13 +67,12 @@ class KnobsMixin:
         menu.add_separator()
         menu.add_command(label="    Зберегти пресет…", command=self.on_preset_save)
         if custom:
-            delete_menu = tk.Menu(menu, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                                  activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
+            delete_menu = make_menu(menu)
             for name in custom:
                 delete_menu.add_command(label=name, command=lambda n=name: self.on_preset_delete(n))
             menu.add_cascade(label="    Видалити пресет", menu=delete_menu)
         b = self.button_preset
-        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+        popup_below(menu, b)
 
     def apply_preset(self, title: str, state: dict):
         if self.processor.is_running:

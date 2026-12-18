@@ -1,7 +1,6 @@
 """Файли розкладки: Відкрити / Зберегти / Зберегти як, меню «Файли», незбережене перед перезапуском."""
 
 import copy
-import tkinter as tk
 from config import settings
 from config.main_config import GEOMETRY_TITLES, geometry_config
 from config.paths import layouts_dir
@@ -10,9 +9,10 @@ from core.about import VERSION
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox
+from uiux.app_parts.buttons import make_menu, popup_below
 from uiux.app_parts.keys import style_key
 from uiux.app_parts.layout_data import OTHER_KEYBOARD, adapt_layout_data, altgr_from_data, layout_data_problem
-from uiux.theme import ACCENT, ACCENT_TEXT, BUTTON, FONT, TEXT, TEXT_DIM
+from uiux.theme import FONT
 
 
 class FilesMixin:
@@ -52,8 +52,7 @@ class FilesMixin:
         """Меню «Файли» (нові скіни): ті самі дії й той самий стан, що й у файлових кнопок;
         «Почати з…» — ↺ ЙЦУКЕН (лише «Звичайна») і ↺ За замовчуванням замість кнопок над дошкою."""
         p = self.button_panel
-        menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=ACCENT_TEXT, disabledforeground=TEXT_DIM, font=(FONT, 10), bd=0)
+        menu = make_menu(self.root)
         keys = {name: label for name, label in self.FILE_KEYS.values()}
         for label, name in (("Відкрити…", "button_open"), ("Зберегти", "button_save"),
                             ("Зберегти як…", "button_save_as")):
@@ -74,7 +73,7 @@ class FilesMixin:
         menu.add_command(label="Експорт…", command=p.button_export.cget("command"), accelerator=only,
                          state=p.button_export.cget("state") if self._export_mode() else "disabled")
         b = self.button_files or self.button_settings
-        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+        popup_below(menu, b)
         return menu
 
     def _can_restart(self) -> bool:
