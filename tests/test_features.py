@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from core import features
+from uiux.app_parts.consts import GEOMETRIES_ORDER
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -77,10 +78,13 @@ def test_gui_flags_off(tmp_path, monkeypatch):
         assert ui.hand_off is None and {k.hand.value for k in ui.layout.keys} == {"left", "right"}
         assert ui.button_hands.cget("state") == "disabled" and features.COMING_SOON in ui.button_hands.cget("text")
         assert not ui.set_hand("left") and ui.hand_off is None
-        assert ui.mode_buttons["dactyl"].cget("state") == "disabled"
+        menu = ui._mode_menu()   # «Клавіатура ▾»: Dactyl видно, але «незабаром» і не клацається
+        states = {g: menu.entrycget(i, "state") for i, g in enumerate(GEOMETRIES_ORDER)}
+        assert states["dactyl"] == "disabled"
+        assert features.COMING_SOON in menu.entrycget(GEOMETRIES_ORDER.index("dactyl"), "label")
         ui.on_mode("dactyl")
         assert ui.geometry_name == "corne_42"
-        assert ui.mode_buttons["generic_105_alpha"].cget("state") == "normal"
+        assert states["generic_105_alpha"] == states["generic_105_iso"] == "normal"
         assert not ui.button_settings.winfo_ismapped()
         tw = ui.on_train()
         root.update()
@@ -98,7 +102,9 @@ def test_gui_flags_on(tmp_path, monkeypatch):
     try:
         ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("corne_42"), geometry_name="corne_42")
         root.update()
-        assert ui.button_hands.cget("state") == "normal" and ui.mode_buttons["dactyl"].cget("state") == "normal"
+        menu, dactyl = ui._mode_menu(), GEOMETRIES_ORDER.index("dactyl")
+        assert ui.button_hands.cget("state") == "normal" and menu.entrycget(dactyl, "state") == "normal"
+        assert menu.entrycget(dactyl, "label").strip() == "Dactyl"
         assert ui.button_settings.winfo_ismapped()
     finally:
         root.destroy()

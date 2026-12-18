@@ -1074,3 +1074,37 @@ def test_file_hotkeys_work_with_cyrillic_layout():
         assert called == ["button_open", "button_save_as"] + (["button_save"] if code else [])
     finally:
         root.destroy()
+
+
+def test_mode_dropdown(tmp_path, monkeypatch):
+    """«Клавіатура ▾»: одна кнопка з назвою поточної; у меню — усі клавіатури в порядку GEOMETRIES_ORDER,
+    поточна позначена; вибір пункту перемикає режим (і ISO — дошка будується), назва на кнопці оновлюється."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    monkeypatch.setenv("UKR_FEATURES", "all")
+    from config import settings
+    from config.main_config import GEOMETRY_TITLES
+    from uiux import app as A
+    from uiux.app_parts.consts import GEOMETRIES_ORDER
+    from uiux.app_parts.tips import GEOMETRY_TIPS
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("corne_42"), geometry_name="corne_42")
+        root.update()
+        assert ui.button_mode.cget("text") == "Corne ▾"
+        assert set(GEOMETRY_TIPS) == set(GEOMETRIES_ORDER)   # у кожної клавіатури — підказка
+        menu = ui.show_mode_menu()
+        # закрити як Tk (знімає grab і фокус меню); голий menu.unpost() лишає їх — і далі в тому ж процесі
+        # після перемикання режиму вікно «Налаштування» падало (segfault у focus_force)
+        root.tk.call("tk::MenuUnpost", menu)
+        n = menu.index("end") + 1
+        labels = [menu.entrycget(i, "label") for i in range(n)]
+        assert [s.strip("✓ ") for s in labels] == [GEOMETRY_TITLES[g] for g in GEOMETRIES_ORDER]
+        assert [s.startswith("✓") for s in labels] == [g == "corne_42" for g in GEOMETRIES_ORDER]   # поточна
+        menu.invoke(GEOMETRIES_ORDER.index("generic_105_iso"))
+        root.update()
+        assert ui.geometry_name == "generic_105_iso" and settings.load().get("mode") == "generic_105_iso"
+        assert ui.button_mode.cget("text") == "Звичайна (ISO) ▾"
+        assert len(ui.slots) == len(ui.geometry["positions"])
+        assert ui._mode_menu().entrycget(GEOMETRIES_ORDER.index("generic_105_iso"), "label") == "✓ Звичайна (ISO)"
+    finally:
+        root.destroy()
