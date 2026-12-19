@@ -35,14 +35,14 @@ class BoardMixin:
         # ширина вікна під дошку й кнопки — _fit_window()
         for pos, x, y, width in cells:
             x, y = base_x + x, base_y + y
+            height = render.cell_height(pos, self.geometry, ui_scale())   # ISO Enter — на два ряди
+            slot = Slot(pos, x, y, width, height)
+            slot.notch = render.cell_notch(pos, self.geometry, ui_scale())
 
-            # Малюємо заглушку (контур слота) для візуалізації
-            tk.Frame(
-                self.board,
-                bg=SLOT,
-                width=width,
-                height=self.key_height).place(x=x, y=y)
-            self.slots.append(Slot(pos, x, y, width, self.key_height))
+            # Малюємо заглушку (контур слота) для візуалізації; «Г» (ISO Enter) — колоною, без вирізу
+            left = slot.notch[0] if slot.notch else 0
+            tk.Frame(self.board, bg=SLOT, width=width - left, height=height).place(x=x + left, y=y)
+            self.slots.append(slot)
         # однією рукою: над кожним шаром — що він і яку клавішу тримати (інакше шар — як друга рука)
         for text, cx, top in render.layer_captions(self.geometry, self.geometry_name, ui_scale()):
             tk.Label(self.board, text=text, bg=self.board.cget("bg"), fg=TEXT_DIM,
@@ -59,8 +59,8 @@ class BoardMixin:
         for pos, slot in zip(self.geometry["positions"], self.slots):
             key = self.keys_by_position[pos["id"]]
             #char = pos.get("default", "")
-            widget = KeyLabel(self.board, slot.width, self.key_height)
-            widget.place(x=slot.x, y=slot.y, width=slot.width, height=self.key_height)
+            widget = KeyLabel(self.board, slot.width, slot.height, slot.notch)
+            widget.place(x=slot.x, y=slot.y, width=slot.width, height=slot.height)
 
             # Внутрішній стан кнопки
             widget.labels = render.MOD_LABELS.get(self.geometry_name, {})
@@ -87,6 +87,12 @@ class BoardMixin:
             widget.bind("<Button-1>", self._key_press)
             widget.bind("<B1-Motion>", self._key_motion)
             widget.bind("<ButtonRelease-1>", self._key_release)
+        # «Г» (ISO Enter) — прямокутний віджет із порожнім вирізом, що заходить під сусіда (BKSL):
+        # під усі клавіші, але над контурами слотів
+        first = self.slots[0].current_key if self.slots else None
+        for slot in self.slots:
+            if slot.notch and slot.current_key is not first:
+                tk.Misc.lower(slot.current_key, first)
 
     # ------------------------------------------------------------------
     # AltGr-мітка: перетягування символу (ґ, ї, ') на іншу літеру

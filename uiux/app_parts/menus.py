@@ -10,6 +10,7 @@ from config.paths import layouts_dir
 from core import throttle
 from pathlib import Path
 from tkinter import filedialog, messagebox
+from uiux.app_parts.buttons import make_menu, popup_below
 from uiux.theme import ACCENT, ACCENT_TEXT, BG, BUTTON, FONT, TEXT, TEXT_DIM, px
 
 
@@ -60,14 +61,13 @@ class MenusMixin:
         return f"{self._stats_title()} ▾"
 
     def show_cpu_menu(self):
-        menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
+        menu = make_menu(self.root)
         for percent in throttle.CHOICES:
             mark = "✓ " if percent == self.processor.cpu_percent else "    "
             note = "  (одне ядро повністю)" if percent == 100 else ""
             menu.add_command(label=f"{mark}{percent}%{note}", command=lambda p=percent: self.set_cpu(p))
         b = self.button_cpu
-        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+        popup_below(menu, b)
 
     def set_cpu(self, percent: int):
         """Діє одразу — і на пошук, що вже йде; запам'ятовується між запусками."""
@@ -88,8 +88,7 @@ class MenusMixin:
             self.settings_stats_button.config(text=self._stats_menu_title())
 
     def show_stats_menu(self, anchor=None):
-        menu = tk.Menu(self.root, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT,
-                       activeforeground=ACCENT_TEXT, font=(FONT, 10), bd=0)
+        menu = make_menu(self.root)
         mark = lambda on: "✓ " if on else "    "
         menu.add_command(label=f"{mark(self.statistic_file is stats_files.BUILTIN)}Вбудована — UberText, українська",
                          command=lambda: self.set_statistic(stats_files.BUILTIN))
@@ -105,7 +104,7 @@ class MenusMixin:
         menu.add_separator()
         menu.add_command(label="    Вибрати файл…", command=self.on_stats_pick)
         b = anchor if anchor is not None else self.button_stats
-        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+        popup_below(menu, b)
 
     def on_stats_pick(self):
         folder = stats_files.stats_dir()

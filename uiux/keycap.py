@@ -114,3 +114,24 @@ def draw(canvas, x0, y0, x1, y1, finger, tag: str = "cap", style: str = KEY_STYL
         pen.poly((x0 + 1, y0 + 1, x1 - 1, y1 - 1), r, fill="", outline=outline, width=px(2))
     pen.done()
     canvas.tag_lower(tag)
+
+
+def draw_shape(canvas, x0, y0, rects, fill, outline: str = "", width: float = 1, tag: str = "shape") -> None:
+    """Клавіша непрямокутної форми (ISO Enter «Г») як об'єднання прямокутників rects (render.cell_rects,
+    від (x0, y0)): спершу всі кольором рамки outline, потім звужені на width — заливкою fill; без шва
+    всередині. Згладжено (smooth) або полігонами Tk, як draw."""
+    from uiux.render import inset_rects
+    canvas.delete(tag)
+    smooth.forget(canvas, tag)
+    r = px(min(RADIUS, 8))
+    pen = _Pen(canvas, tag)
+    boxes = [(x0 + a, y0 + b, x0 + c, y0 + d) for a, b, c, d in rects]
+    if outline and width:
+        for box in boxes:
+            pen.poly(box, r, fill=outline)
+        boxes = inset_rects(boxes, width)
+    for box in boxes:
+        pen.poly(box, max(0, r - (width if outline else 0)), fill=fill)
+    pen.done()
+    canvas.tag_lower(tag)
+

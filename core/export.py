@@ -134,6 +134,10 @@ for _prefix, _first, _vks, _sc in _WIN_ROWS:
     for _i, _vk in enumerate(_vks):
         WIN_KEYS[f"{_prefix}{_i + _first:02d}"] = (_sc + _i, _vk)
 
+# ISO-клавіша між лівим Shift і Z (LSGT): є лише в ISO-геометрії (generic_105_iso); без неї — як \ у штатній
+LSGT_WIN = (0x56, "OEM_102")
+LSGT_DEFAULT = ["\\", "|", None, None]
+
 # Ctrl+клавіша, що дає керівний символ (як у штатних розкладках)
 _WIN_CTRL = {"OEM_4": 0x1B, "OEM_6": 0x1D, "OEM_5": 0x1C, "OEM_102": 0x1C,
              "6": 0x1E, "OEM_MINUS": 0x1F}
@@ -231,7 +235,9 @@ def _klc_comment(levels) -> str:
 def klc_text(km: dict[str, list], name: str = DEFAULT_NAME, kbd_id: str = "ukropt") -> str:
     """Вміст .klc (писати в UTF-16 з BOM — `write_klc`)."""
     rows = []
-    for xname, (sc, vk) in sorted(WIN_KEYS.items(), key=lambda kv: kv[1][0]):
+    keys = {**WIN_KEYS, "LSGT": LSGT_WIN}
+    km = {"LSGT": LSGT_DEFAULT, **km}     # ISO-геометрія — своя LSGT, інакше — \ (як у штатній)
+    for xname, (sc, vk) in sorted(keys.items(), key=lambda kv: kv[1][0]):
         l1, l2, l3, l4 = km[xname]
         caps = 0
         if l1.isalpha():
@@ -240,8 +246,6 @@ def klc_text(km: dict[str, list], name: str = DEFAULT_NAME, kbd_id: str = "ukrop
         cols = [_klc_char(l1), _klc_char(l2), "-1" if ctrl is None else f"{ctrl:04x}",
                 _klc_char(l3), _klc_char(l4)]
         rows.append(f"{sc:02x}\t{vk}\t\t{caps}\t" + "\t".join(cols) + _klc_comment([l1, l2, l3, l4]))
-    # ISO-клавіша між лівим Shift і Z (на ANSI нема) — як \ у штатній розкладці
-    rows.append("56\tOEM_102\t\t0\t005c\t007c\t001c\t-1\t-1 // \\, |")
     rows.append("39\tSPACE\t\t0\t0020\t0020\t0020\t-1\t-1")
     rows.append("53\tDECIMAL\t\t0\t002c\t002c\t-1\t-1\t-1 // ,")
     name = _quoted_name(name)
@@ -342,7 +346,8 @@ def _xkb_type(levels) -> str | None:
 
 def xkb_text(km: dict[str, list], name: str = DEFAULT_NAME, variant: str = "basic") -> str:
     order = (["TLDE"] + [f"AE{i:02d}" for i in range(1, 13)] + [f"AD{i:02d}" for i in range(1, 13)]
-             + ["BKSL"] + [f"AC{i:02d}" for i in range(1, 12)] + [f"AB{i:02d}" for i in range(1, 11)])
+             + ["BKSL"] + [f"AC{i:02d}" for i in range(1, 12)] + ["LSGT"] + [f"AB{i:02d}" for i in range(1, 11)])
+    order = [x for x in order if x in km]     # LSGT — лише з ISO-геометрії
     rows = []
     for xname in order:
         levels = km[xname]
@@ -463,11 +468,18 @@ def mac_keylayout_xml(name, group, kid, maps):
 """
 
 
+# Apple на ISO-клавіатурах міняє коди двох клавіш: клавіша між лівим Shift і Z дає 50 (kVK_ANSI_Grave),
+# а ліворуч від 1 — 10 (kVK_ISO_Section). Тож для ISO-геометрії TLDE і LSGT — навпаки, ніж у MAC_VK
+MAC_ISO_SWAP = {"TLDE": MAC_VK["LSGT"], "LSGT": MAC_VK["TLDE"]}
+
+
 def keylayout_text(km: dict[str, list], name: str = DEFAULT_NAME) -> str:
+    """LSGT у km (ISO-геометрія) — коди TLDE/LSGT за MAC_ISO_SWAP; без неї — LSGT як «\\» на ANSI-кодах."""
     full = dict(km)
-    full.setdefault("LSGT", ["\\", "|", None, None])
+    codes = {**MAC_VK, **(MAC_ISO_SWAP if "LSGT" in km else {})}
+    full.setdefault("LSGT", LSGT_DEFAULT)
     full["SPCE"] = [" ", " ", " ", " "]
-    vk = {x: MAC_VK[x] for x in full}
+    vk = {x: codes[x] for x in full}
     base = {vk[x]: l[0] for x, l in full.items()}
     shift = {vk[x]: l[1] or l[0] for x, l in full.items()}
     caps = {vk[x]: (l[1] if l[0].isalpha() else l[0]) for x, l in full.items()}
@@ -552,7 +564,10 @@ def main(argv=None):
     parser.add_argument("--name", default=DEFAULT_NAME)
     args = parser.parse_args(argv)
     try:
-        paths = export_all(load_chars(args.layout), geometry_config(args.geometry), args.out_dir, args.name)
+        geometry = geometry_config(args.geometry)
+        # файл іншої геометрії з тими самими id (ANSI -> ISO): клавіші, яких у ньому нема, — з `default`
+        chars = {p["id"]: p.get("default") for p in geometry["positions"]} | load_chars(args.layout)
+        paths = export_all(chars, geometry, args.out_dir, args.name)
     except (OSError, ValueError, KeyError) as error:
         # поганий ввід — зрозуміле повідомлення і код 1, а не traceback
         message = error.args[0] if isinstance(error, KeyError) and error.args else error

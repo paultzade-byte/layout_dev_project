@@ -4,7 +4,7 @@
 
 import {
   parseHash, parsePasted, decode, decodeStats, encode, encodeStats, statsPayload, statsRecords, keymap, layoutId, KEYS,
-  isCorne, CORNE_GRID, CORNE_THUMBS, CORNE_SPACE, fingerOf,
+  isCorne, isIso, CORNE_GRID, CORNE_THUMBS, CORNE_SPACE, fingerOf,
 } from "./codec.js";
 import { Translator, asIs, fit, readKey } from "./input.js";
 import * as store from "./storage.js";
@@ -689,11 +689,10 @@ function renderMeta() {
   }
 }
 
-const BOARD_ROWS = [
-  ["TLDE", ...KEYS.filter((k) => k.startsWith("AD")), "BKSL"],
-  KEYS.filter((k) => k.startsWith("AC")),
-  KEYS.filter((k) => k.startsWith("AB")),
-];
+const ROW_KEYS = (prefix) => KEYS.filter((k) => k.startsWith(prefix));
+const BOARD_ROWS = [["TLDE", ...ROW_KEYS("AD"), "BKSL"], ROW_KEYS("AC"), ROW_KEYS("AB")];
+// ISO: \ (BKSL) — у кінці домашнього ряду, 102-га клавіша (LSGT) — на початку нижнього
+const ISO_ROWS = [["TLDE", ...ROW_KEYS("AD")], [...ROW_KEYS("AC"), "BKSL"], ["LSGT", ...ROW_KEYS("AB")]];
 const HOMING = new Set(["AC04", "AC07"]);
 // палець клавіші для скінів (css/skins.css: колір зони пальця); fingerOf: 1 мізинець … 4 вказівний
 const FINGER_NAMES = ["thumb", "pinky", "ring", "middle", "index"];
@@ -744,8 +743,10 @@ function renderBoard() {
     renderCorne(board);
     return;
   }
+  const iso = isIso(S.payload);
+  board.classList.toggle("iso", iso);
   const frag = document.createDocumentFragment();
-  BOARD_ROWS.forEach((keys, r) => {
+  (iso ? ISO_ROWS : BOARD_ROWS).forEach((keys, r) => {
     const row = document.createElement("div");
     row.className = `row r${r}`;
     for (const key of keys) {

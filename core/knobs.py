@@ -19,6 +19,8 @@ import copy
 from dataclasses import dataclass
 from typing import Dict, Tuple
 
+from config.main_config import YCUKEN_GEOMETRIES
+
 LIMIT = 2
 
 
@@ -29,7 +31,7 @@ class Knob:
     left: str                     # підпис лівого краю
     right: str                    # підпис правого краю
     targets: Tuple[Tuple[Tuple[str, ...], float], ...]   # (шлях у moves, power)
-    geometry: str | None = None   # лише для цієї геометрії (None — для всіх)
+    geometry: frozenset | None = None   # лише для цих геометрій (None — для всіх)
 
 
 KNOBS = (
@@ -60,13 +62,13 @@ KNOBS = (
     )),
     Knob("closeness", "Близькість до ЙЦУКЕН", "трохи", "дуже", (
         (("closeness", "weight"), 1.0),
-    ), geometry="generic_105_alpha"),
+    ), geometry=YCUKEN_GEOMETRIES),     # близькість до ЙЦУКЕН — де `default` позицій = ЙЦУКЕН (ANSI, ISO)
 )
 KNOBS_BY_ID = {k.id: k for k in KNOBS}
 
 
 def knobs_for(geometry_name: str):
-    return [k for k in KNOBS if k.geometry in (None, geometry_name)]
+    return [k for k in KNOBS if k.geometry is None or geometry_name in k.geometry]
 
 
 def step(value: float) -> int:
@@ -130,7 +132,7 @@ class Preset:
     title: str
     values: Tuple[Tuple[str, int], ...] = ()
     closeness: bool = False
-    geometry: str | None = None   # лише для цієї геометрії (None — для всіх)
+    geometry: frozenset | None = None   # лише для цих геометрій (None — для всіх)
 
     def state(self) -> dict:
         return {"values": {k: float(v) for k, v in self.values}, "closeness": self.closeness}
@@ -140,14 +142,14 @@ RECOMMENDED = Preset("Рекомендовано")
 PRESETS = (
     RECOMMENDED,
     Preset("Мінімум змін від ЙЦУКЕН", (("closeness", 2),), closeness=True,
-           geometry="generic_105_alpha"),
+           geometry=YCUKEN_GEOMETRIES),
     Preset("Бережу мізинці", (("pinky", 2), ("home_row", 1))),
     Preset("Більше перекатів", (("alternation", -2), ("vertical", 1))),
 )
 
 
 def presets_for(geometry_name: str):
-    return [p for p in PRESETS if p.geometry in (None, geometry_name)]
+    return [p for p in PRESETS if p.geometry is None or geometry_name in p.geometry]
 
 
 def state_key(state: dict, geometry_name: str) -> tuple:

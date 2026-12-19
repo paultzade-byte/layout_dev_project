@@ -21,6 +21,15 @@ def km(chars):
     return export.keymap(chars, geometry_config(GEOMETRY))
 
 
+ISO = "generic_105_iso"
+
+
+@pytest.fixture(scope="module")
+def iso_km():
+    from config.main_config import start_layout
+    return export.keymap(export.chars_from_keys(start_layout(ISO).keys), geometry_config(ISO))
+
+
 def test_keymap_has_every_symbol_once(km):
     letters = set("абвгґдеєжзиіїйклмнопрстуфхцчшщьюя") | {",", "."}
     base = [levels[0] for name, levels in km.items() if not name.startswith("AE")]
@@ -62,7 +71,9 @@ def test_klc_is_utf16_and_complete(km, tmp_path):
 
 @pytest.mark.skipif(not (shutil.which("xkbcomp") and shutil.which("setxkbmap")),
                     reason="нема xkbcomp/setxkbmap")
-def test_xkb_compiles(km, tmp_path):
+@pytest.mark.parametrize("which", ["ansi", "iso"])
+def test_xkb_compiles(km, iso_km, tmp_path, which):
+    km = iso_km if which == "iso" else km
     symbols = tmp_path / "xkb" / "symbols"
     symbols.mkdir(parents=True)
     (symbols / "ukr_optimized").write_text(export.xkb_text(km), encoding="utf-8")
@@ -163,3 +174,36 @@ def test_cli_bad_input_clear_error(tmp_path, capsys, case):
         export.main([str(layout), str(tmp_path / "out"), *argv])
     assert str(exit_info.value.code).startswith("помилка: ")
     assert "Traceback" not in capsys.readouterr().err
+
+
+# ----------------------------------------------------------------------
+# ISO (generic_105_iso): 102-га клавіша LSGT між лівим Shift і Z — зі своїм символом
+# ----------------------------------------------------------------------
+
+
+def test_iso_keymap_has_lsgt(iso_km):
+    assert iso_km["LSGT"] == ["'", "ʼ", None, None]          # стартова ISO: апостроф на LSGT
+    assert len(iso_km) == 36 + 12
+
+
+def test_iso_klc_lsgt_row(iso_km, km):
+    iso = re.search(r"^56\tOEM_102\t.*$", export.klc_text(iso_km), re.M).group()
+    assert iso.startswith("56\tOEM_102\t\t0\t0027\t02bc\t001c\t-1\t-1")
+    # ANSI — як раніше: \ і | (як у штатній розкладці)
+    ansi = re.search(r"^56\tOEM_102\t.*$", export.klc_text(km), re.M).group()
+    assert ansi == "56\tOEM_102\t\t0\t005c\t007c\t001c\t-1\t-1 // \\, |"
+
+
+def test_iso_xkb_has_lsgt(iso_km, km):
+    assert 'key <LSGT> { type[Group1] = "TWO_LEVEL", [ apostrophe, U02BC ] };' in export.xkb_text(iso_km)
+    assert "<LSGT>" not in export.xkb_text(km)
+
+
+def test_iso_keylayout_swaps_section_and_grave(iso_km, km):
+    """Apple на ISO: клавіша біля лівого Shift — код 50, ліворуч від 1 — код 10."""
+    def base(text):
+        return dict(re.findall(r'<key code="(\d+)" output="([^"]*)"/>', text.split("</keyMap>")[0]))
+    iso = base(export.keylayout_text(iso_km))
+    assert iso["50"] == export.mac_esc(iso_km["LSGT"][0]) and iso["10"] == export.mac_esc(iso_km["TLDE"][0])
+    ansi = base(export.keylayout_text(km))
+    assert ansi["50"] == export.mac_esc(km["TLDE"][0]) and ansi["10"] == "\\"

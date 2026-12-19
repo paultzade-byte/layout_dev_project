@@ -21,7 +21,7 @@ from tkinter import messagebox, filedialog
 
 from config import settings
 from config import stats_files
-from config.main_config import ACTIVE, GEOMETRIES, GEOMETRY_TITLES, STATISTIC, load_moves
+from config.main_config import ACTIVE, GEOMETRIES, STATISTIC, load_moves
 from core import export, features, heat, personal
 from core.about import VERSION
 from core.models import Finger, Layout
@@ -36,7 +36,7 @@ from uiux.toast import Toasts
 from uiux.widgets import IconButton, emblem
 from uiux.app_parts.board import BoardMixin
 from uiux.app_parts.buttons import ButtonPanel, make_button
-from uiux.app_parts.consts import GEOMETRIES_ORDER, HEAT_TITLES, NEW_LOOK, geometry_enabled
+from uiux.app_parts.consts import HEAT_TITLES, NEW_LOOK, geometry_enabled
 from uiux.app_parts.files import FilesMixin
 from uiux.app_parts.score import ScoreMixin
 from uiux.app_parts.knobs import KnobsMixin
@@ -133,13 +133,9 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
             self.title_label.pack(side="left", padx=(0, px(14)))
         else:
             self.mode_label.pack(side="left", padx=(px(2), px(8)))
-        self.mode_buttons = {}
-        for name in GEOMETRIES_ORDER:
-            b = make_button(self.mode_bar, GEOMETRY_TITLES.get(name, name), lambda n=name: self.on_mode(n))
-            b.pack(side="left", padx=(0, px(6)))
-            if not geometry_enabled(name):   # фічафлаг вимкнено — видно, але «незабаром»
-                b.config(state="disabled")
-            self.mode_buttons[name] = b
+        # «<назва> ▾»: вибір клавіатури (меню — ModesMixin.show_mode_menu)
+        self.button_mode = make_button(self.mode_bar, self._mode_title(), self.show_mode_menu)
+        self.button_mode.pack(side="left", padx=(0, px(6)))
         # «Руки ▾»: обидві / лише ліва / лише права — оптимізація під одну руку з шарами
         self.button_hands = make_button(self.mode_bar, self._hands_title(), self.show_hands_menu, small=True)
         self.button_hands.pack(side="left", padx=(px(8), px(6)))

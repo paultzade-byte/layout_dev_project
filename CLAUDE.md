@@ -111,7 +111,11 @@
   (`generic_105_alpha`). Відповідність — `MOVES_FILES` у `main_config.py`.
   `column_multiplier`: `col_index` / `col_pinky` — дотичні колонки вказівного
   і мізинця окремо.
-- `config/geometry.json` — фізичні позиції (`active_layout`).
+- `config/geometry.json` — фізичні позиції (`active_layout`). Кожна геометрія описує себе: `title` (назва в GUI),
+  `moves` (файл ваг), `ycuken` (`default` = ЙЦУКЕН) — `MOVES_FILES` / `GEOMETRY_TITLES` / `YCUKEN_GEOMETRIES` у main_config
+  виводяться звідси; нова клавіатура = блок тут + місце в `GEOMETRIES_ORDER` (app_parts/consts.py).
+  `generic_105_iso` — ISO: id ANSI + LSGT (42), `\` у домашньому ряду, Enter «Г» (`h`, `shape: iso_enter` —
+  `render.cell_height/cell_notch`), ваги клавіш — `base_cost` позицій; файли ANSI відкриваються тут (`same_ids_as`).
   `dactyl` — класична Dactyl (34 клавіші на половину, для одного користувача): літерний блок 3x6 з тими
   самими id/row/col, що й `corne_42` (розкладка 1:1), ряд цифр (row -1), нижній ряд (row 3) і кути — порожні;
   `offset_y` — стаггер колонок, `split_gap` — зсув правої половини (`render.key_cells`). Ваги — `moves.yaml`.

@@ -197,6 +197,7 @@ body.typing .tap { visibility: hidden; }
 .board .row { display: flex; gap: 4px; }
 .board .r1 { margin-left: calc(var(--k) * .55); }
 .board .r2 { margin-left: calc(var(--k) * 1.05); margin-right: calc(var(--k) * 1.5); }
+.board.iso .r2 { margin-left: calc(var(--k) * .05); }   /* ISO: на початку нижнього ряду — LSGT */
 /* --k-fit — обмеження за висотою екрана (main.js, fitScreen); --board-w — ширина під дошку */
 .board { --board-w: 100vw; --k: min(calc((var(--board-w) - 40px) / 14 - 4px), calc(44px * var(--board-scale)), var(--k-fit, 999px)); }
 .board .key {

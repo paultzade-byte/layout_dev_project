@@ -18,6 +18,9 @@ LOCK_MASK = 0x02          # біт Caps Lock у event.state (X11 і Windows)
 _ROWS = {  # XKB-назва -> (X11 keycode, Windows VK, QWERTY, ЙЦУКЕН)
     "TLDE": (49, 0xC0, "`", "'"),
     "BKSL": (51, 0xDC, "\\", "ґ"),
+    # ISO: 102-га клавіша між лівим Shift і Z (evdev KEY_102ND = 86, скан-код 0x56, VK_OEM_102);
+    # на ANSI її нема — у geometry generic_105_alpha без LSGT вона нічого не дає
+    "LSGT": (94, 0xE2, "<", "<"),
 }
 
 
@@ -47,9 +50,14 @@ X11_KEYCODES = {v[0]: k for k, v in _ROWS.items()}
 WIN_VK = {v[1]: k for k, v in _ROWS.items()}
 
 
-BY_CHAR = {**{v[2]: k for k, v in _ROWS.items() if not k.startswith("AE")},
-           **{v[3]: k for k, v in _ROWS.items() if not k.startswith("AE")},
-           **{v[2]: k for k, v in _ROWS.items() if k.startswith("AE")}}
+# за символом (macOS: лише символ) — без LSGT: її «<» = Shift+кома на US, тоді Shift+, давав би LSGT
+# (як і web/js/input.js — там LSGT у BY_CHAR теж нема)
+_BY_CHAR_ROWS = {k: v for k, v in _ROWS.items() if k != "LSGT"}
+
+
+BY_CHAR = {**{v[2]: k for k, v in _BY_CHAR_ROWS.items() if not k.startswith("AE")},
+           **{v[3]: k for k, v in _BY_CHAR_ROWS.items() if not k.startswith("AE")},
+           **{v[2]: k for k, v in _BY_CHAR_ROWS.items() if k.startswith("AE")}}
 
 
 BY_CHAR.update({ch.upper(): k for ch, k in list(BY_CHAR.items()) if ch.isalpha()})

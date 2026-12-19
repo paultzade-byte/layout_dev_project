@@ -22,7 +22,7 @@ from core.layout_factory import build_layout  # noqa: E402
 from core.scorer import MovementScoringEngine  # noqa: E402
 
 SCALE = 1e8
-YCUKEN = {"generic_105_alpha"}
+from config.main_config import YCUKEN_GEOMETRIES as YCUKEN  # noqa: E402
 
 
 def _flat(node, prefix=""):

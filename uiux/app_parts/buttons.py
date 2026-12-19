@@ -5,11 +5,23 @@ import tkinter as tk
 from core import export
 from uiux.app_parts.consts import NEW_LOOK
 from uiux.theme import (
-    BG, BUTTON, BUTTON_HOVER, BUTTON_STYLE, BUTTON_TEXT, FONT, GROUP_COLORS, RADIUS, TEXT, TEXT_DIM, blend,
+    ACCENT, ACCENT_TEXT, BG, BUTTON, BUTTON_HOVER, BUTTON_STYLE, BUTTON_TEXT, FONT, GROUP_COLORS, RADIUS, TEXT, TEXT_DIM, blend,
     px,
 )
 from uiux.widgets import RoundButton
 
+
+
+def make_menu(parent) -> tk.Menu:
+    """Випадне меню в кольорах скіну (усі «… ▾» кнопки апки)."""
+    return tk.Menu(parent, tearoff=0, bg=BUTTON, fg=TEXT, activebackground=ACCENT, activeforeground=ACCENT_TEXT,
+                   disabledforeground=TEXT_DIM, font=(FONT, 10), bd=0)
+
+
+def popup_below(menu: tk.Menu, button) -> tk.Menu:
+    """Показує меню під кнопкою; повертає його (тести закривають через unpost)."""
+    menu.tk_popup(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height())
+    return menu
 
 # Нижній ряд кнопок на Linux: шрифт Ubuntu ширший за Segoe UI, і ряд Corne (9 кнопок)
 # виходив 995 px при дошці 860 — вікно ширшало, праворуч порожньо. Тут дрібніший шрифт

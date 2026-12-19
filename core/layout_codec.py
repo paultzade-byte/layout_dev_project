@@ -3,7 +3,8 @@
 Код — base64url (без =) від компактного JSON:
     {"v":1,"n":"назва","k":"corne_42","b":[символи у порядку клавіш],"g":{"о":"'",...}}
 k — клавіатура (необов'язкове): без k — звичайна, b — 35 символів у порядку KEYS
-(старі коди не змінились); "corne_42" — Corne, b — 34 символи в порядку CORNE_IDS
+(старі коди не змінились); "generic_105_iso" — звичайна ISO, b — 36: KEYS + LSGT (102-га клавіша
+між лівим Shift і Z); "corne_42" — Corne, b — 34 символи в порядку CORNE_IDS
 (id позицій geometry.json без role "mod"). Інші k — помилка.
 b — символ без модифікатора на кожній клавіші,
 g — AltGr-символи (як `altgr` у geometry.json). Shift і Shift+AltGr не
@@ -32,8 +33,10 @@ KEYS = ([f"AD{i:02d}" for i in range(1, 13)] + [f"AC{i:02d}" for i in range(1, 1
         + [f"AB{i:02d}" for i in range(1, 11)] + ["BKSL", "TLDE"])
 # Corne 42 (geometry.json layouts.corne_42): позиції з літерами (не role "mod"), за зростанням id
 CORNE_IDS = list(range(32)) + [38, 39]
+ISO = "generic_105_iso"
+ISO_KEYS = KEYS + ["LSGT"]
 # k -> порядок клавіш у b (None — поля k нема, звичайна клавіатура)
-KINDS = {None: KEYS, "corne_42": CORNE_IDS}
+KINDS = {None: KEYS, ISO: ISO_KEYS, "corne_42": CORNE_IDS}
 FIELDS = ("v", "n", "k", "b", "g")      # дозволені поля і їх порядок у JSON при encode
 MAX_CODE = 2048          # довжина коду (і фрагмента) — більше не декодуємо
 MAX_NAME = 32
@@ -105,7 +108,7 @@ def altgr_map(chars: dict[int, str], geometry: dict) -> dict[str, str]:
 def make_payload(chars: dict[int, str], geometry: dict, name: str = DEFAULT_NAME,
                  geometry_name: str | None = None) -> dict:
     """{position_id: символ} + геометрія -> payload. geometry_name "corne_42" — код Corne (з k),
-    інакше — звичайна клавіатура за полями key (generic_105_alpha)."""
+    інакше — звичайна клавіатура за полями key: з клавішею LSGT — ISO (k generic_105_iso), без — ANSI."""
     if geometry_name == "corne_42":
         base = [chars.get(i) for i in CORNE_IDS]
         if not all(base):
@@ -116,12 +119,13 @@ def make_payload(chars: dict[int, str], geometry: dict, name: str = DEFAULT_NAME
             payload["g"] = altgr
         return validate(payload)
     by_key = {p["key"]: chars.get(p["id"]) for p in geometry["positions"] if p.get("key")}
-    missing = [k for k in KEYS if not by_key.get(k)]
+    kind = ISO if "LSGT" in by_key else None     # за клавішами, не за назвою: LSGT не можна загубити
+    missing = [k for k in KINDS[kind] if not by_key.get(k)]
     if missing:
         raise CodecError(f"геометрія без клавіш {missing[:3]} — код лише для звичайної клавіатури")
-    base = [by_key[k] for k in KEYS]
+    base = [by_key[k] for k in KINDS[kind]]
     altgr = {ch: v for ch, v in altgr_map(chars, geometry).items() if ch in base}
-    payload = {"v": VERSION, "n": name, "b": base}
+    payload = {"v": VERSION, "n": name, **({"k": kind} if kind else {}), "b": base}
     if altgr:
         payload["g"] = altgr
     return validate(payload)

@@ -5,10 +5,19 @@ from core import features, heat, personal
 from core.models import Finger, Hand
 from uiux import layer_view, tooltip
 from uiux.about import INFO_TIP
-from uiux.app_parts.consts import geometry_enabled
 from uiux.app_parts.keys import _extra_char, style_key
 from uiux.theme import ACCENT, ACCENT_TEXT, BUTTON, BUTTON_HOVER, TEXT
 from uiux.widgets import RoundButton
+
+
+# підказка перемикача «Клавіатура ▾» — про поточну клавіатуру
+GEOMETRY_TIPS = {
+    "generic_105_alpha": "Звичайна клавіатура ANSI (рядами сходинками, як на ноутбуці чи ПК).",
+    "generic_105_iso": "Звичайна клавіатура ISO (європейська): 102-га клавіша між лівим Shift і Я, "
+                       "\\ у домашньому ряду.",
+    "corne_42": "Розділена клавіатура Corne (42 клавіші).",
+    "dactyl": "Розділена клавіатура Dactyl (68 клавіш): літери як на Corne, ряд цифр і нижній ряд поки порожні.",
+}
 
 
 class TipsMixin:
@@ -20,12 +29,7 @@ class TipsMixin:
         tips = {
             self.mode_label: "Для якої клавіатури шукати розкладку: у кожної свої клавіші, "
                              "штрафи й збережені файли.",
-            self.mode_buttons.get("generic_105_alpha"):
-                "Звичайна клавіатура (рядами сходинками, як на ноутбуці чи ПК).",
-            self.mode_buttons.get("corne_42"): "Розділена клавіатура Corne (42 клавіші).",
-            self.mode_buttons.get("dactyl"): ("Розділена клавіатура Dactyl (68 клавіш): літери як на Corne, "
-                                              "ряд цифр і нижній ряд поки порожні." if geometry_enabled("dactyl")
-                                              else features.coming_soon("Розділена клавіатура Dactyl") + "."),
+            self.button_mode: lambda: GEOMETRY_TIPS.get(self.geometry_name, ""),   # про поточну клавіатуру
             self.button_hands: ("Друк однією рукою: розкладка під одну руку, решта літер — на шарі."
                                 if features.enabled("hand_select")
                                 else features.coming_soon("Друк однією рукою") + "."),

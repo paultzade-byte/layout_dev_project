@@ -19,7 +19,15 @@ def adapt_layout_data(data, geometry: dict):
     if {d.get("position_id") for d in data} != {p["id"] for p in positions}:
         return data
     letter_ids = {p["id"] for p in positions if p.get("role") != "mod"}
-    return [d for d in data if d["position_id"] in letter_ids]
+    adapted = [d for d in data if d["position_id"] in letter_ids]
+    # клавіші, яких у тієї геометрії нема (ISO: LSGT), — символи, яких бракує файлу, у порядку
+    # `default` (ANSI -> ISO: апостроф на LSGT); інакше там лишився б символ з дошки
+    have = {d.get("char") for d in adapted}
+    missing = [p["default"] for p in geometry["positions"]
+               if p.get("role") != "mod" and p.get("default") and p["default"] not in have]
+    extra = [p["id"] for p in geometry["positions"] if p.get("role") != "mod" and p["id"] not in letter_ids
+             and p.get("default")]
+    return adapted + [{"position_id": pid, "char": ch} for pid, ch in zip(extra, missing)]
 
 
 def altgr_from_data(data, layout) -> dict | None:

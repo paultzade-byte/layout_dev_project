@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { keysOf, fingerOf, KEYS, CORNE_IDS } from "../js/codec.js";
+import { keysOf, fingerOf, KEYS, ISO_KEYS, CORNE_IDS } from "../js/codec.js";
 import { quoteWords } from "../js/text.js";
 import {
   WordSource, makeOrder, lettersAt, levelCount, seeded, keyFingers, isAlternation, isRoll,
@@ -22,10 +22,10 @@ const CORPUS = read("..", "data", "corpus.json");
 const WORDS = quoteWords(QUOTES);
 
 test("fingerOf: every key, as geometry.json", () => {
-  const keys = { generic_105_alpha: KEYS, corne_42: CORNE_IDS.map((i) => `P${i}`) };
+  const keys = { generic_105_alpha: KEYS, generic_105_iso: ISO_KEYS, corne_42: CORNE_IDS.map((i) => `P${i}`) };
   for (const [name, table] of Object.entries(V.fingers)) {
     assert.deepEqual(Object.keys(table).sort(), [...keys[name]].sort(), name);
-    for (const [key, f] of Object.entries(table)) assert.deepEqual(fingerOf(key), f, `${name} ${key}`);
+    for (const [key, f] of Object.entries(table)) assert.deepEqual(fingerOf(key, name), f, `${name} ${key}`);
   }
   assert.equal(fingerOf("AE01"), null);
   assert.equal(fingerOf("P33"), null);
