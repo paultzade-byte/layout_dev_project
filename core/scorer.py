@@ -294,6 +294,19 @@ class MovementScoringEngine:
         self._load_cap_by_value = np.ones(6, dtype=np.float64)
         for finger in (Finger.PINKY, Finger.RING, Finger.MIDDLE, Finger.INDEX):
             self._load_cap_by_value[finger.value] = load_cap[self._get_finger_name(finger.value)]
+        # Необов'язково (персональний профіль, сила пальця — core/personal.py): множник ліміту
+        # окремо для кожної руки, {"left": {"pinky": 1.4, ...}, "right": {...}}; слот = рука * 6 + палець
+        self._load_scale = np.ones(12, dtype=np.float64)
+        hand_scale = self.moves["finger_load"].get("hand_scale")
+        if hand_scale is not None:
+            for h, hand_name in enumerate(("left", "right")):
+                for finger in (Finger.PINKY, Finger.RING, Finger.MIDDLE, Finger.INDEX):
+                    name = self._get_finger_name(finger.value)
+                    value = (hand_scale.get(hand_name) or {}).get(name, 1.0)
+                    if not _is_finite_number(value) or value <= 0:
+                        raise ValueError(f"moves config value 'finger_load.hand_scale.{hand_name}.{name}' "
+                                         "must be a positive finite number")
+                    self._load_scale[h * 6 + finger.value] = value
 
         # finger alternation
         finger_alt_cfg = self.moves["finger_alternation"]
@@ -396,7 +409,7 @@ class MovementScoringEngine:
             uni_w.append(freq)
         self._unigram_idx = np.array(uni_idx, dtype=np.int64)
         self._unigram_weight = np.array(uni_w, dtype=np.float64)
-        self._load_cap = np.tile(self._load_cap_by_value, 2) * self._unigram_weight.sum()
+        self._load_cap = np.tile(self._load_cap_by_value, 2) * self._load_scale * self._unigram_weight.sum()
 
         self._prepare_word_ngrams(statistics.get("words", {}))
         self._edge_weight = self._word_edges(statistics.get("words", {}))
