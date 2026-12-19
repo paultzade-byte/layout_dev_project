@@ -40,7 +40,10 @@
   порожніх місць шару — `is_filler`, у файл не пишуться). Клавіша шару — службова позиція (`layer_keys`, `layer_key_defaults`
   у geometry.json; `keysym` — що бачить ОС при утриманні, `types_space`, `shared`), перетягується міткою «шар N»
   (`set_layer_key`), у файлі — поле `layer_key`; скорер: межі слів (`_layer_edge`, `space_hold`); тренажер — `core/trainer/layer_hold.py`. GUI «Руки ▾» (settings `hand_off`, start_files
-  `режим:рука`), тренажер `hand_off` + заглушка «Учень». `scripts/calib_patterns.py` — калібрувальний
+  `режим:рука`), тренажер `hand_off` + заглушка «Учень». Сила пальця 0..5 (`hand.fingers.*.strength`, 0 — вимкнений,
+  клавіші ділять сусіди): base_cost × `STRENGTH_EFFORT`, ліміт × `STRENGTH_LOAD` окремо для руки (moves
+  `finger_load.hand_scale` -> скорер `_load_scale`); GUI — вікно «Пальці» `uiux/fingers_window.py` (кнопка біля «Руки ▾»,
+  прапорець `finger_strength`, settings `finger_strength`, `ModesMixin.set_finger_strengths`). `scripts/calib_patterns.py` — калібрувальний
   набір для «Учня» (`core/calibration.py`), `scripts/personal_check.py` — профіль: ваги було→стало +
   рейтинг розкладок. CLI: `main.py --hand left|right --profile P.json`.
 - `core/mutator.py` — `LayoutOptimizerSA`: simulated annealing із сумішшю
@@ -71,8 +74,8 @@
   Збережений файл стає стартовим для режиму наступного запуску (settings `start_files`,
   `_session_start_layout`); «↺ За замовчуванням» — завжди вбудована `start_layout`.
   Пресети повзунків — всередині панелі «Детальніше» (видалення — підменю «Видалити пресет ▸»).
-- **Фічафлаги** — `config/features.json` -> `core/features.py` (`enabled(name)`): `skins`, `hand_select`, `dactyl`;
-  у main/збірці `skins` — `true` (з 2026-12-13), `hand_select` і `dactyl` — `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
+- **Фічафлаги** — `config/features.json` -> `core/features.py` (`enabled(name)`): `skins`, `hand_select`, `dactyl`,
+  `finger_strength`; у main/збірці `skins` — `true` (з 2026-12-13), `hand_select`, `dactyl` і `finger_strength` — `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
   Тести: `conftest.py` ставить `UKR_FEATURES=all`, вимкнений стан — `tests/test_features.py`. Веб: прапорець `skins`
   потрапляє в `web/js/skins-data.js` (`SKINS_ENABLED`) через `scripts/build_web_skins.py`. Функцію готово — увімкнути у файлі.
 - Скіни — `config/skins.json` (6 шт., порядок `order`; `nostalgia` = старий дизайн 1:1) -> `uiux/theme.py`: активний —
