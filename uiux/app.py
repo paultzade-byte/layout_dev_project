@@ -141,6 +141,11 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self.button_hands.pack(side="left", padx=(px(8), px(6)))
         if not features.enabled("hand_select"):   # фічафлаг (core/features.py): «незабаром»
             self.button_hands.config(text=features.coming_soon("Руки"), state="disabled")
+        # «Пальці»: сила кожного пальця 0..5 (вікно uiux/fingers_window.py, ModesMixin.show_fingers)
+        self.button_fingers = make_button(self.mode_bar, "Пальці", self.show_fingers, small=True)
+        self.button_fingers.pack(side="left", padx=(0, px(6)))
+        if not features.enabled("finger_strength"):
+            self.button_fingers.config(text=features.coming_soon("Пальці"), state="disabled")
         # справа (як «⟳ з клави» на спліті): повернути дошку до ЙЦУКЕН
         self.button_ycuken = make_button(self.mode_bar, "↺ ЙЦУКЕН", self.on_ycuken, small=True)
         # і до стартової розкладки режиму (start_layout у geometry.json, для ANSI — A)

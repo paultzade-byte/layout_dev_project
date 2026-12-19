@@ -11,7 +11,7 @@ from uiux.app_parts.consts import GEOMETRIES_ORDER
 ROOT = Path(__file__).resolve().parents[1]
 
 
-SHIPPED = {"skins": True, "hand_select": False, "dactyl": False}
+SHIPPED = {"skins": True, "hand_select": False, "dactyl": False, "finger_strength": False}
 
 
 def test_shipped_flags():

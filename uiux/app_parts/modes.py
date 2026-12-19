@@ -30,7 +30,7 @@ class ModesMixin:
         self.geometry_name = name
         self.geometry = dict(geometry_config(name))
         profile = self._personal()
-        if self.hand_off:
+        if self.hand_off or not profile.hand.fingers_default:
             # геометрія під руку: лише її половина + шари (та сама клавіша з утриманим шаром);
             # клавіші шару — перетягнуті / з файлу (_layer_keys), решта типові
             wanted = self._layer_keys.get(self._mode_key())
@@ -43,7 +43,7 @@ class ModesMixin:
             self.geometry["altgr"] = dict(self.geometry["altgr"])
         self.positions_by_id = {p["id"]: p for p in self.geometry["positions"]}  # для ресинку при свопах
         self.base_moves = moves if moves is not None else load_moves(name)  # ваги з файлу
-        if self.hand_off:
+        if self.hand_off or not profile.hand.fingers_default:
             self.base_moves = personal.layer_moves(personal.personal_moves(self.base_moves, profile, name),
                                                    self.geometry)
         self.moves = self._effective_moves()                                # + повзунки
@@ -63,7 +63,44 @@ class ModesMixin:
     # «Руки»: однією рукою (персональний профіль, core/personal.py)
     # ------------------------------------------------------------------
     def _personal(self) -> "personal.Personal":
-        return personal.Personal(hand=personal.HandProfile(disabled=self.hand_off))
+        return personal.Personal(hand=personal.HandProfile(disabled=self.hand_off, fingers=self._finger_specs()))
+
+    # ------------------------------------------------------------------
+    # «Пальці»: сила кожного пальця (людини, не розкладки — settings "finger_strength")
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _saved_strengths() -> dict:
+        if not features.enabled("finger_strength"):   # фічафлаг: збережені сили не діють
+            return {}
+        data = settings.load().get("finger_strength")
+        return personal.strengths_to_dict(personal.strengths_from_dict(data))
+
+    def _finger_specs(self) -> dict:
+        return personal.strengths_from_dict(self._saved_strengths())
+
+    def show_fingers(self):
+        from uiux.fingers_window import FingersWindow
+        return FingersWindow.show(self.root, self._saved_strengths(), self.set_finger_strengths)
+
+    def set_finger_strengths(self, strengths: dict) -> bool:
+        """Нові сили пальців ({"left.ring": 5, ...}, лише нетипові): зберегти й перебудувати геометрію
+        і ваги (вимкнений палець — його клавіші беруть сусіди). False — іде пошук / прапорець вимкнено."""
+        if not features.enabled("finger_strength"):
+            return False
+        if self.processor.is_running:
+            self.status_var.set("Спершу зупини оптимізацію (Stop), потім міняй силу пальців.")
+            return False
+        clean = personal.strengths_to_dict(personal.strengths_from_dict(strengths))
+        for hand in personal.HANDS:
+            if all(clean.get(f"{hand}.{f}") == 0 for f in personal.FINGERS):
+                self.status_var.set("Усю руку вимикає «Руки ▾»; тут лишіть хоча б один палець.")
+                return False
+        if clean == self._saved_strengths():
+            return True
+        settings.save(finger_strength=clean)
+        source = personal.strip_fillers(copy.deepcopy(self.layout))
+        self._rebuild_mode(self.geometry_name, source, self.current_file, self.geometry.get("altgr"))
+        return True
 
     @staticmethod
     def _n_chars(name: str) -> int:
@@ -81,6 +118,12 @@ class ModesMixin:
         ids = {p["id"] for p in self.geometry["positions"]}
         if {k.position_id for k in layout.keys} == ids and not any(
                 k.layer and not k.char for k in layout.keys):
+            # ті самі позиції, але палець / ціна клавіші могли змінитись («Пальці»: вимкнений палець,
+            # сила) — беремо їх з геометрії, літери лишаються
+            fresh = {k.position_id: k for k in build_layout(self.geometry).keys}
+            for key in layout.keys:
+                f = fresh[key.position_id]
+                key.finger, key.hand, key.home_col, key.base_cost = f.finger, f.hand, f.home_col, f.base_cost
             layout.layer_keys = dict(self.geometry.get("layer_keys") or {})
             return layout
         fitted = personal.fit_chars(build_layout(self.geometry), layout)
