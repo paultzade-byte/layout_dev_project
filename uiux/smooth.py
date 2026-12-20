@@ -47,6 +47,15 @@ class Shape:
     def rect(self, box, fill):
         self.ops.append(("r", tuple(float(v) for v in box), 0.0, fill, "", 0.0))
 
+    def polygon(self, points, fill):
+        """Довільний залитий контур (векторні піктограми: шестерня)."""
+        pts = tuple((float(x), float(y)) for x, y in points)
+        box = (min(x for x, _ in pts), min(y for _, y in pts), max(x for x, _ in pts), max(y for _, y in pts))
+        self.ops.append(("p", box, 0.0, fill, pts, 0.0))
+
+    def ellipse(self, box, fill):
+        self.ops.append(("e", tuple(float(v) for v in box), 0.0, fill, "", 0.0))
+
     def bounds(self):
         xs0 = min(op[1][0] for op in self.ops)
         ys0 = min(op[1][1] for op in self.ops)
@@ -61,7 +70,8 @@ class Shape:
         x0, y0, x1, y1 = self.bounds()
         w, h = max(1, x1 - x0), max(1, y1 - y0)
         bg = bg or tk.Canvas.cget(canvas, "bg")   # не canvas.cget: RoundButton.cget("bg") — колір кнопки
-        ops = tuple((k, (b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0), r, f, o, wd)
+        ops = tuple((k, (b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0), r, f,
+                     tuple((x - x0, y - y0) for x, y in o) if k == "p" else o, wd)
                     for k, b, r, f, o, wd in self.ops)
         image = photo(canvas, w, h, bg, ops)
         canvas.__dict__.setdefault("_smooth_images", {})[tag] = image
@@ -95,6 +105,12 @@ def render(w, h, bg_rgb, ops):
     big = Image.new("RGB", (w * SS, h * SS), bg_rgb)
     draw = ImageDraw.Draw(big)
     for kind, (bx0, by0, bx1, by1), r, fill, outline, width in ops:
+        if kind == "p":    # outline = точки контуру
+            draw.polygon([(x * SS, y * SS) for x, y in outline], fill=fill)
+            continue
+        if kind == "e":
+            draw.ellipse([bx0 * SS, by0 * SS, bx1 * SS - 1, by1 * SS - 1], fill=fill)
+            continue
         box = [round(bx0 * SS), round(by0 * SS), round(bx1 * SS) - 1, round(by1 * SS) - 1]
         if box[2] <= box[0] or box[3] <= box[1]:
             continue
