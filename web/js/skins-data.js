@@ -3,7 +3,7 @@ export const DEFAULT_SKIN = "nostalgia";
 // порядок — як у налаштуваннях; bg — колір смуги браузера (theme-color), null — як у index.html
 export const SKINS = [
   {"id": "nostalgia", "title": "Ностальгія", "dark": true, "bg": null},
-  {"id": "paper", "title": "Папір", "dark": false, "bg": "#f1eee7"},
+  {"id": "paper", "title": "Папір", "dark": false, "bg": "#ede3cf"},
   {"id": "instrument", "title": "Прилад", "dark": true, "bg": "#141516"},
   {"id": "editorial", "title": "Редакція", "dark": false, "bg": "#ecedef"},
   {"id": "riso", "title": "Ризограф", "dark": false, "bg": "#f4efe3"},
