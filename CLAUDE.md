@@ -75,7 +75,7 @@
   у main/збірці `skins` — `true` (з 2026-12-13), `hand_select` і `dactyl` — `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
   Тести: `conftest.py` ставить `UKR_FEATURES=all`, вимкнений стан — `tests/test_features.py`. Веб: прапорець `skins`
   потрапляє в `web/js/skins-data.js` (`SKINS_ENABLED`) через `scripts/build_web_skins.py`. Функцію готово — увімкнути у файлі.
-- Скіни — `config/skins.json` (6 шт., порядок `order`; `nostalgia` = старий дизайн 1:1) -> `uiux/theme.py`: активний —
+- Скіни — `config/skins.json` (7 шт., «Планета» додана 2026-12-20, порядок `order`; `nostalgia` = старий дизайн 1:1) -> `uiux/theme.py`: активний —
   settings `skin` (env `UKR_SKIN` перекриває), читається ОДИН раз під час імпорту (зміна — після перезапуску);
   старі назви констант + `KEY_STYLE` / `BUTTON_STYLE` / `ACCENT_TEXT` / `BUTTON_TEXT` / `FINGER_BARS` / `FINGER_FILLS` / `INK`…
   Текст на ACCENT — `ACCENT_TEXT`, не `KEY_TEXT`; нові кольори — лише з теми (тест контрасту в `tests/test_skins.py`).

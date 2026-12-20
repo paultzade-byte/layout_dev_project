@@ -27,6 +27,12 @@ WEB_OUT = ROOT / "web" / "icons" / "skins"
 FINGERS = ("pinky", "ring", "middle", "index")
 
 
+def blend(a, b, t=0.5):
+    """Суміш #rrggbb: t — частка b."""
+    x, y = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (a, b))
+    return "#" + "".join(f"{round(p + (q - p) * t):02x}" for p, q in zip(x, y))
+
+
 def yi(draw, cx, top, ink, dots, scale=1.0, square=False):
     """«Ї»: стовпчик кольором ink, дві крапки кольором dots (square — квадратні, «Редакція»)."""
     r, dx, gap, stem_w, stem_h = (v * scale for v in (38, 64, 36, 100, 360))
@@ -54,6 +60,23 @@ def soft_shadow(img, box, radius, offset=24, blur=30, alpha=70):
     x0, y0, x1, y1 = box
     ImageDraw.Draw(sh).rounded_rectangle((x0, y0 + offset, x1, y1 + offset), radius=radius, fill=(0, 0, 0, alpha))
     img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(blur)))
+
+
+def globe(img, box, sk, orbit=True):
+    """«Планета»: куля (градієнт key_face -> глибокий бірюзовий) з тонкою орбітою кольору акценту;
+    орбіта — еліпс за кулею зліва і перед нею справа (нахил дає хвилясту межу без складної геометрії)."""
+    x0, y0, x1, y1 = box
+    cx, cy, rx = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2
+    ring = (cx - rx * 1.42, cy - rx * 0.36, cx + rx * 1.42, cy + rx * 0.36)
+    w = max(8, round(rx * 0.06))
+    if orbit:
+        ImageDraw.Draw(img).ellipse(ring, outline=sk["accent"], width=w)
+    soft_shadow(img, box, round(rx), offset=round(rx * 0.12), blur=round(rx * 0.12), alpha=90)
+    _rounded(img, box, round(rx), sk["key_face"], sk["fingers"]["ring"])
+    if orbit:   # передня половина орбіти — поверх кулі
+        front = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(front).arc(ring, 0, 180, fill=sk["accent"], width=w)
+        img.alpha_composite(front)
 
 
 # ---------- емблема (оптимізатор, веб) по скінах ----------
@@ -112,6 +135,13 @@ def emblem(name):
         for box, fn in zip(chips, FINGERS):
             _rounded(img, (box[0], box[1] + 18, box[2], box[3] + 18), 34, sk["key_line"])
             _rounded(img, box, 34, "#ffffff", f[fn])
+    elif name == "planet":
+        globe(img, (232, 90, 792, 650), sk)
+        d = ImageDraw.Draw(img)
+        yi(d, S / 2, 170, sk["key_text"], sk["accent"], scale=0.95)
+        for box, fn in zip(chips, FINGERS):
+            _rounded(img, (box[0], box[1] + 18, box[2], box[3] + 18), 40, sk["key_line"])
+            _rounded(img, box, 40, blend(sk["key_face"], f[fn]), bars[fn])
     return img
 
 
@@ -132,7 +162,7 @@ def stats_content(name):
         elif name == "riso":
             d.rounded_rectangle((box[0] + 16, box[1] + 16, box[2] + 16, box[3] + 16), radius=40, fill=sk["fingers"][fn])
             d.rounded_rectangle(box, radius=40, fill=sk["panel"], outline=sk["line"], width=14)
-        elif name == "relief":
+        elif name in ("relief", "planet"):
             _rounded(img, (box[0], box[1] + 18, box[2], box[3] + 18), 40, sk["key_line"])
             _rounded(img, box, 40, sk["fingers"][fn], bars[fn])
             d = ImageDraw.Draw(img)
@@ -201,6 +231,11 @@ def student_content(name):
         _rounded(img, (key[0], key[1] + 44, key[2], key[3] + 44), 100, sk["key_line"])
         _rounded(img, key, 100, "#ffffff", f["middle"])
         d = ImageDraw.Draw(img)
+    elif name == "planet":
+        globe(img, (252, 70, 772, 590), sk, orbit=False)
+        key = (252, 70, 772, 590)
+        d = ImageDraw.Draw(img)
+        ink = sk["key_text"]
     letter_y = (key[1] + key[3]) / 2 - (10 if name == "editorial" else 20)
     if name == "instrument":
         glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
@@ -218,7 +253,7 @@ def student_content(name):
         elif name == "riso":
             d.rounded_rectangle((box[0] + 12, box[1] + 12, box[2] + 12, box[3] + 12), radius=30, fill=f[fn])
             d.rounded_rectangle(box, radius=30, fill=sk["panel"], outline=sk["line"], width=12)
-        elif name == "relief":
+        elif name in ("relief", "planet"):
             _rounded(img, (box[0], box[1] + 14, box[2], box[3] + 14), 28, sk["key_line"])
             _rounded(img, box, 28, f[fn], bars[fn])
             d = ImageDraw.Draw(img)

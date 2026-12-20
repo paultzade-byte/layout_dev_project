@@ -8,6 +8,7 @@ export const SKINS = [
   {"id": "editorial", "title": "Редакція", "dark": false, "bg": "#ecedef"},
   {"id": "riso", "title": "Ризограф", "dark": false, "bg": "#f4efe3"},
   {"id": "relief", "title": "Рельєф", "dark": false, "bg": "#e7e4de"},
+  {"id": "planet", "title": "Планета", "dark": true, "bg": "#0b1a2e"},
 ];
 // фічафлаг skins (config/features.json): false — лише «Ностальгія», «Вигляд» у ⚙ сховано
 export const SKINS_ENABLED = true;

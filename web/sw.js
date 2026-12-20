@@ -54,6 +54,10 @@ const FILES = [
   "./icons/skins/relief/icon-512.png",
   "./icons/skins/relief/icon-maskable-512.png",
   "./icons/skins/relief/apple-touch-icon.png",
+  "./icons/skins/planet/icon-192.png",
+  "./icons/skins/planet/icon-512.png",
+  "./icons/skins/planet/icon-maskable-512.png",
+  "./icons/skins/planet/apple-touch-icon.png",
 ];
 
 self.addEventListener("install", (event) => {
