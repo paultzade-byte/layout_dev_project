@@ -1,7 +1,7 @@
 {
   "_comment": "Скіни інтерфейсу — одне джерело для десктопа (uiux/theme.py) і вебу (web/css/skins.css, scripts/build_web_skins.py). nostalgia — старий дизайн (до 2026-12-12), кольори 1:1 з колишнього theme.py. key_style: fill — клавіша залита кольором пальця (старий вигляд); bar — світла клавіша, палець — смужка знизу; led — темна клавіша, палець — смужка зліва; tint — клавіша залита блідим кольором пальця; ink — бліда заливка + контур + зсунута тінь кольором пальця; relief — об'ємний ковпачок (градієнт до кольору пальця, нижній борт). button_style: так само для нижніх кнопок, колір — groups. fingers — зони пальців на клавішах, finger_bars — смуги навантаження (якщо немає — fingers). Порядок у order — порядок у налаштуваннях. font / mono / display (необов'язковий, заголовок «Розкладка») — шрифт на ОС; Golos Text, Geologica, Inter Tight, Manrope, JetBrains Mono, Unbounded вбудовані (assets/fonts, OFL), на macOS поки штатні.",
   "default": "nostalgia",
-  "order": ["nostalgia", "paper", "instrument", "editorial", "riso", "relief"],
+  "order": ["nostalgia", "paper", "instrument", "editorial", "riso", "relief", "planet", "matrix"],
   "skins": {
     "nostalgia": {
       "title": "Ностальгія",
@@ -24,13 +24,13 @@
     "paper": {
       "title": "Папір",
       "dark": false,
-      "bg": "#f1eee7", "panel": "#fbfaf6", "slot": "#e4dfd5",
+      "bg": "#ede3cf", "panel": "#fbf8f1", "slot": "#e1d6bf",
       "text": "#1b1c1e", "text_dim": "#5e5b55",
       "accent": "#0e7c78", "accent_text": "#ffffff",
-      "button": "#fbfaf6", "button_hover": "#ece8df", "button_text": "#1b1c1e",
+      "button": "#fbf8f1", "button_hover": "#efe6d3", "button_text": "#1b1c1e",
       "line": "#1b1c1e",
       "key_face": "#ffffff", "key_text": "#1b1c1e", "key_line": "#1b1c1e",
-      "frozen_bg": "#e4dfd5", "frozen_fg": "#9a5b00",
+      "frozen_bg": "#e1d6bf", "frozen_fg": "#9a5b00",
       "drop_ok": "#0e7c78", "drop_blocked": "#c2410c",
       "fingers": {"pinky": "#7b5ea7", "ring": "#2e8c9e", "middle": "#c27c1e", "index": "#4c8a3a", "thumb": "#8a8780"},
       "groups": {"open": "#c27c1e", "save": "#3a67c9", "run": "#7b5ea7", "keyboard": "#4c8a3a", "picture": "#2e8c9e", "train": "#c4456f"},
@@ -114,6 +114,44 @@
       "font": {"linux": "Manrope", "win32": "Manrope", "darwin": "Helvetica Neue"},
       "mono": {"linux": "JetBrains Mono", "win32": "JetBrains Mono", "darwin": "Menlo"},
       "web_font": "\"Manrope\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
+    },
+    "planet": {
+      "title": "Планета",
+      "dark": true,
+      "bg": "#0b1a2e", "panel": "#10243d", "slot": "#0d1f35",
+      "text": "#e3efe7", "text_dim": "#93a8b8",
+      "accent": "#3ec98a", "accent_text": "#062418",
+      "button": "#163252", "button_hover": "#1e3f63", "button_text": "#e3efe7",
+      "line": "#1f3b5a",
+      "key_face": "#35577a", "key_text": "#f0f6f1", "key_line": "#06111f",
+      "frozen_bg": "#0d1f35", "frozen_fg": "#e6c160",
+      "drop_ok": "#3ec98a", "drop_blocked": "#f07a8e",
+      "fingers": {"pinky": "#4b5fae", "ring": "#1c7884", "middle": "#86681f", "index": "#2e7a4e", "thumb": "#3a4f66"},
+      "finger_bars": {"pinky": "#93a9ff", "ring": "#4fc8d4", "middle": "#e6c160", "index": "#5fd08c", "thumb": "#7d91a6"},
+      "groups": {"open": "#e6c160", "save": "#6f9bff", "run": "#a08ff0", "keyboard": "#5fd08c", "picture": "#4fc8d4", "train": "#f07a8e"},
+      "key_style": "relief", "button_style": "relief", "radius": 12,
+      "font": {"linux": "Geologica", "win32": "Geologica", "darwin": "Helvetica Neue"},
+      "display": {"linux": "Unbounded", "win32": "Unbounded", "darwin": "Helvetica Neue"},
+      "mono": {"linux": "JetBrains Mono", "win32": "JetBrains Mono", "darwin": "Menlo"},
+      "web_font": "\"Geologica\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
+    },
+    "matrix": {
+      "title": "Матриця",
+      "dark": true,
+      "bg": "#050806", "panel": "#0a0f0b", "slot": "#0e140f",
+      "text": "#a6f5b8", "text_dim": "#7d9784",
+      "accent": "#22d35f", "accent_text": "#03140a",
+      "button": "#0f1912", "button_hover": "#16261b", "button_text": "#a6f5b8",
+      "line": "#1d2a20",
+      "key_face": "#0f1912", "key_text": "#3ee86f", "key_line": "#020403",
+      "frozen_bg": "#0e140f", "frozen_fg": "#d9b45a",
+      "drop_ok": "#22d35f", "drop_blocked": "#e5604f",
+      "fingers": {"pinky": "#7fa89a", "ring": "#2fbfa0", "middle": "#b5cbbb", "index": "#22d35f", "thumb": "#5f7366"},
+      "groups": {"open": "#d9b45a", "save": "#5fc9b0", "run": "#9aa8a0", "keyboard": "#22d35f", "picture": "#2fbfa0", "train": "#7ef29a"},
+      "key_style": "led", "button_style": "led", "radius": 4,
+      "font": {"linux": "JetBrains Mono", "win32": "JetBrains Mono", "darwin": "Menlo"},
+      "mono": {"linux": "JetBrains Mono", "win32": "JetBrains Mono", "darwin": "Menlo"},
+      "web_font": "\"JetBrains Mono\", ui-monospace, Menlo, Consolas, monospace"
     }
   }
 }

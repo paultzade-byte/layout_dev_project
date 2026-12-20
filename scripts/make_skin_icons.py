@@ -27,6 +27,12 @@ WEB_OUT = ROOT / "web" / "icons" / "skins"
 FINGERS = ("pinky", "ring", "middle", "index")
 
 
+def blend(a, b, t=0.5):
+    """Суміш #rrggbb: t — частка b."""
+    x, y = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (a, b))
+    return "#" + "".join(f"{round(p + (q - p) * t):02x}" for p, q in zip(x, y))
+
+
 def yi(draw, cx, top, ink, dots, scale=1.0, square=False):
     """«Ї»: стовпчик кольором ink, дві крапки кольором dots (square — квадратні, «Редакція»)."""
     r, dx, gap, stem_w, stem_h = (v * scale for v in (38, 64, 36, 100, 360))
@@ -56,6 +62,23 @@ def soft_shadow(img, box, radius, offset=24, blur=30, alpha=70):
     img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(blur)))
 
 
+def globe(img, box, sk, orbit=True):
+    """«Планета»: куля (градієнт key_face -> глибокий бірюзовий) з тонкою орбітою кольору акценту;
+    орбіта — еліпс за кулею зліва і перед нею справа (нахил дає хвилясту межу без складної геометрії)."""
+    x0, y0, x1, y1 = box
+    cx, cy, rx = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2
+    ring = (cx - rx * 1.42, cy - rx * 0.36, cx + rx * 1.42, cy + rx * 0.36)
+    w = max(8, round(rx * 0.06))
+    if orbit:
+        ImageDraw.Draw(img).ellipse(ring, outline=sk["accent"], width=w)
+    soft_shadow(img, box, round(rx), offset=round(rx * 0.12), blur=round(rx * 0.12), alpha=90)
+    _rounded(img, box, round(rx), sk["key_face"], sk["fingers"]["ring"])
+    if orbit:   # передня половина орбіти — поверх кулі
+        front = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(front).arc(ring, 0, 180, fill=sk["accent"], width=w)
+        img.alpha_composite(front)
+
+
 # ---------- емблема (оптимізатор, веб) по скінах ----------
 
 def emblem(name):
@@ -77,9 +100,9 @@ def emblem(name):
             d.rounded_rectangle(box, radius=30, fill="#ffffff", outline=sk["line"], width=14)
             d.rectangle((box[0] + 7, box[3] - 34, box[2] - 7, box[3] - 7), fill=f[fn])
             d.rounded_rectangle(box, radius=30, outline=sk["line"], width=14)
-    elif name == "instrument":
+    elif name in ("instrument", "matrix"):
         _rounded(img, (key[0], key[1] + 36, key[2], key[3] + 36), 90, sk["key_line"])
-        _rounded(img, key, 90, "#34353a", sk["key_face"])
+        _rounded(img, key, 90, "#34353a" if name == "instrument" else blend(sk["key_face"], "#ffffff", 0.1), sk["key_face"])
         glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         yi(ImageDraw.Draw(glow), S / 2, 150, (0, 0, 0, 0), sk["accent"], scale=1.25)
         img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(28)))
@@ -112,6 +135,13 @@ def emblem(name):
         for box, fn in zip(chips, FINGERS):
             _rounded(img, (box[0], box[1] + 18, box[2], box[3] + 18), 34, sk["key_line"])
             _rounded(img, box, 34, "#ffffff", f[fn])
+    elif name == "planet":
+        globe(img, (232, 90, 792, 650), sk)
+        d = ImageDraw.Draw(img)
+        yi(d, S / 2, 170, sk["key_text"], sk["accent"], scale=0.95)
+        for box, fn in zip(chips, FINGERS):
+            _rounded(img, (box[0], box[1] + 18, box[2], box[3] + 18), 40, sk["key_line"])
+            _rounded(img, box, 40, blend(sk["key_face"], f[fn]), bars[fn])
     return img
 
 
@@ -132,14 +162,14 @@ def stats_content(name):
         elif name == "riso":
             d.rounded_rectangle((box[0] + 16, box[1] + 16, box[2] + 16, box[3] + 16), radius=40, fill=sk["fingers"][fn])
             d.rounded_rectangle(box, radius=40, fill=sk["panel"], outline=sk["line"], width=14)
-        elif name == "relief":
+        elif name in ("relief", "planet"):
             _rounded(img, (box[0], box[1] + 18, box[2], box[3] + 18), 40, sk["key_line"])
             _rounded(img, box, 40, sk["fingers"][fn], bars[fn])
             d = ImageDraw.Draw(img)
         else:
             d.rounded_rectangle(box, radius=0 if name == "editorial" else 30, fill=bars[fn])
         x += w + gap
-    label = sk["accent"] if name in ("instrument", "editorial") else sk["text"]
+    label = sk["accent"] if name in ("instrument", "editorial", "matrix") else sk["text"]
     d.text((S - 150, 170), "аб", font=_font(250), fill=label, anchor="rm")
     if name == "editorial":
         d.rectangle((150, 890, S - 150, 906), fill=sk["text"])
@@ -156,7 +186,7 @@ def live_content(name):
     pts = [(170, 760), (300, 640), (420, 690), (550, 500), (680, 560), (810, 330)]
     if name == "riso":
         d.line([(x + 22, y + 22) for x, y in pts], fill=sk["fingers"]["pinky"], width=64, joint="curve")
-    if name == "instrument":
+    if name in ("instrument", "matrix"):
         glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         ImageDraw.Draw(glow).line(pts, fill=sk["accent"], width=110, joint="curve")
         img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(30)))
@@ -184,9 +214,9 @@ def student_content(name):
     if name == "paper":
         d.rounded_rectangle(key, radius=90, fill="#ffffff", outline=sk["line"], width=24)
         d.rounded_rectangle((key[0] + 70, key[3] - 78, key[2] - 70, key[3] - 40), radius=19, fill=sk["accent"])
-    elif name == "instrument":
+    elif name in ("instrument", "matrix"):
         _rounded(img, (key[0], key[1] + 36, key[2], key[3] + 36), 90, sk["key_line"])
-        _rounded(img, key, 90, "#34353a", sk["key_face"])
+        _rounded(img, key, 90, "#34353a" if name == "instrument" else blend(sk["key_face"], "#ffffff", 0.1), sk["key_face"])
         d = ImageDraw.Draw(img)
         ink = sk["key_text"]
     elif name == "editorial":
@@ -201,8 +231,13 @@ def student_content(name):
         _rounded(img, (key[0], key[1] + 44, key[2], key[3] + 44), 100, sk["key_line"])
         _rounded(img, key, 100, "#ffffff", f["middle"])
         d = ImageDraw.Draw(img)
+    elif name == "planet":
+        globe(img, (252, 70, 772, 590), sk, orbit=False)
+        key = (252, 70, 772, 590)
+        d = ImageDraw.Draw(img)
+        ink = sk["key_text"]
     letter_y = (key[1] + key[3]) / 2 - (10 if name == "editorial" else 20)
-    if name == "instrument":
+    if name in ("instrument", "matrix"):
         glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         ImageDraw.Draw(glow).text((S / 2, letter_y), "У", font=_font(430), fill=sk["accent"], anchor="mm")
         img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(24)))
@@ -218,7 +253,7 @@ def student_content(name):
         elif name == "riso":
             d.rounded_rectangle((box[0] + 12, box[1] + 12, box[2] + 12, box[3] + 12), radius=30, fill=f[fn])
             d.rounded_rectangle(box, radius=30, fill=sk["panel"], outline=sk["line"], width=12)
-        elif name == "relief":
+        elif name in ("relief", "planet"):
             _rounded(img, (box[0], box[1] + 14, box[2], box[3] + 14), 28, sk["key_line"])
             _rounded(img, box, 28, f[fn], bars[fn])
             d = ImageDraw.Draw(img)

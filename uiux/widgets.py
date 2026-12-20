@@ -301,25 +301,68 @@ class IconButton(RoundButton):
             return
         cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
         size = (box[3] - box[1]) * 0.95
-        color = self._o["fg"] if self._o["state"] == "normal" else self._o["disabledforeground"]
-        draw_icon(self, self._icon, cx, cy, size, color)
+        o = self._o
+        normal = o["state"] == "normal"
+        color = o["fg"] if normal else o["disabledforeground"]
+        face = o["activebackground"] if ((self._hover or getattr(self, "_focused", False)) and normal) else o["bg"]
+        draw_icon(self, self._icon, cx, cy, size, color, face=face)
 
 
-def draw_icon(canvas, icon: str, cx: float, cy: float, size: float, color: str, tag: str = "icon") -> None:
-    """Піктограма розміром size з центром (cx, cy): gear — шестерня, files — тека."""
+GEAR_TEETH = 8
+GEAR_ROOT = 0.80        # радіус западин / зовнішній
+GEAR_HOLE = 0.26        # отвір осі (всередині кільця) / зовнішній
+
+
+def gear_points(cx: float, cy: float, r: float, inset: float = 0.0, steps: int = 6) -> list[tuple[float, float]]:
+    """Контур шестерні (вектор): GEAR_TEETH зубців-трапецій (верх вужчий за основу), між ними — дуга
+    кола GEAR_ROOT·r; перший зубець — угорі. Однаковий у будь-якому розмірі.
+    inset — контур, зсунутий усередину на стільки (внутрішній край лінії контурної шестерні)."""
     import math
+    step = 2 * math.pi / GEAR_TEETH
+    tip, root = r - inset, r * GEAR_ROOT - inset
+    root_half = step * 0.28 - inset / (r * GEAR_ROOT)      # зубець вужчає на inset з обох боків
+    tip_half = step * 0.16 - inset / r
+    pts = []
+    for i in range(GEAR_TEETH):
+        a = i * step - math.pi / 2
+        a0, a1 = a - step + root_half, a - root_half
+        for k in range(steps + 1):
+            b = a0 + (a1 - a0) * k / steps
+            pts.append((cx + root * math.cos(b), cy + root * math.sin(b)))
+        if tip_half > 0:
+            for b in (a - tip_half, a + tip_half):
+                pts.append((cx + tip * math.cos(b), cy + tip * math.sin(b)))
+    return pts
+
+
+def draw_icon(canvas, icon: str, cx: float, cy: float, size: float, color: str, tag: str = "icon",
+              face: str | None = None) -> None:
+    """Піктограма розміром size з центром (cx, cy): gear — шестерня, files — тека; обидві контурні, лінія w.
+    face — колір під піктограмою (обличчя кнопки): ним вирізано нутро шестерні й змішано згладжені краї."""
     canvas.delete(tag)
+    smooth.forget(canvas, tag)
     r = size / 2
     w = max(1.5, size / 8)
     if icon == "gear":
-        ring = r * 0.52
-        canvas.create_oval(cx - ring, cy - ring, cx + ring, cy + ring, outline=color, width=w * 1.25,
-                           tags=(tag,))
-        for i in range(8):            # зубці
-            a = math.pi * i / 4
-            c, s_ = math.cos(a), math.sin(a)
-            canvas.create_line(cx + c * ring, cy + s_ * ring, cx + c * r, cy + s_ * r, fill=color,
-                               width=w * 1.6, capstyle="butt", tags=(tag,))
+        face = face or tk.Canvas.cget(canvas, "bg")
+        rg = r * 1.05
+        line = max(1.2, size / 12)      # тонша за теку: у шестерні два контури поруч
+        hole = rg * GEAR_HOLE
+
+        def circle(rad):
+            return cx - rad, cy - rad, cx + rad, cy + rad
+        layers = [("p", gear_points(cx, cy, rg), color), ("p", gear_points(cx, cy, rg, inset=line), face),
+                  ("e", circle(hole + line), color), ("e", circle(hole), face)]
+        shape = smooth.Shape() if smooth.enabled() else None
+        for kind, geo, fill in layers:
+            if shape is not None:
+                (shape.polygon if kind == "p" else shape.ellipse)(geo, fill)
+            elif kind == "p":
+                canvas.create_polygon(geo, fill=fill, outline="", tags=(tag,))
+            else:
+                canvas.create_oval(*geo, fill=fill, outline="", tags=(tag,))
+        if shape is not None:
+            shape.put(canvas, tag, bg=face)
     else:   # files: тека з вушком
         x0, x1 = cx - r * 1.1, cx + r * 1.1
         y0, y1 = cy - r * 0.8, cy + r * 0.8

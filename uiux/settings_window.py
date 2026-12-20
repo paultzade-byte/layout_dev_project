@@ -50,6 +50,8 @@ def restart_program(command: list[str] | None = None) -> None:
     розпакувати / знайти своє оточення сам (PYINSTALLER_RESET_ENVIRONMENT)."""
     command = command or restart_command()
     env = dict(os.environ)
+    # перезапуск — щоб застосувати вибране у вікні; UKR_SKIN (скрін, запуск з консолі) інакше перекрив би вибір
+    env.pop("UKR_SKIN", None)
     if getattr(sys, "frozen", False):
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     if sys.platform == "win32":

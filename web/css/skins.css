@@ -15,25 +15,25 @@
 
 /* Папір */
 :root[data-skin="paper"] {
-  --bg: #f1eee7;
+  --bg: #ede3cf;
   --fg: #1b1c1e;
   --muted: #5e5b55;
-  --card: #fbfaf6;
+  --card: #fbf8f1;
   --line: #1b1c1e;
   --accent: #0e7c78;
   --accent-fg: #ffffff;
   --link: #0e7c78;
   --ok: #4c8a3a;
-  --bad: #bc3f0c;
-  --bad-bg: #f5e8df;
+  --bad: #ba3e0c;
+  --bad-bg: #f5e6da;
   --focus: #0e7c78;
   --focus-fg: #ffffff;
-  --key: #e4dfd5;
+  --key: #e1d6bf;
   --key-face: #ffffff;
   --key-fg: #1b1c1e;
   --key-line: #1b1c1e;
-  --btn: #fbfaf6;
-  --btn-hover: #ece8df;
+  --btn: #fbf8f1;
+  --btn-hover: #efe6d3;
   --btn-fg: #1b1c1e;
   --radius: 8px;
   --font: "Golos Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -288,12 +288,122 @@
 :root[data-skin="relief"] .board .next.shift { box-shadow: 0 0 0 2px var(--fg); }
 :root[data-skin="relief"] .emblem { display: block; }
 
+/* Планета */
+:root[data-skin="planet"] {
+  --bg: #0b1a2e;
+  --fg: #e3efe7;
+  --muted: #93a8b8;
+  --card: #10243d;
+  --line: #1f3b5a;
+  --accent: #3ec98a;
+  --accent-fg: #062418;
+  --link: #3ec98a;
+  --ok: #5fd08c;
+  --bad: #f399a8;
+  --bad-bg: #533e55;
+  --focus: #3ec98a;
+  --focus-fg: #062418;
+  --key: #0d1f35;
+  --key-face: #35577a;
+  --key-fg: #f0f6f1;
+  --key-line: #06111f;
+  --btn: #163252;
+  --btn-hover: #1e3f63;
+  --btn-fg: #e3efe7;
+  --radius: 12px;
+  --font: "Geologica", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-pinky: #4b5fae;
+  --f-ring: #1c7884;
+  --f-middle: #86681f;
+  --f-index: #2e7a4e;
+  --f-thumb: #3a4f66;
+  --fb-pinky: #93a9ff;
+  --fb-ring: #4fc8d4;
+  --fb-middle: #e6c160;
+  --fb-index: #5fd08c;
+  --fb-thumb: #7d91a6;
+  --ff-pinky: #4b5fae;
+  --ff-ring: #1c7884;
+  --ff-middle: #86681f;
+  --ff-index: #2e7a4e;
+  --ff-thumb: #3a4f66;
+  --g-open: #e6c160;
+  --g-save: #6f9bff;
+  --g-run: #a08ff0;
+  --g-keyboard: #5fd08c;
+  --g-picture: #4fc8d4;
+  --g-train: #f07a8e;
+  color-scheme: dark;
+}
+:root[data-skin="planet"] button:hover:not(:disabled) { --btn: var(--btn-hover); }
+:root[data-skin="planet"] .board .key:not(.mod) { border-radius: min(var(--radius), calc(var(--k) * .2)); background: linear-gradient(var(--key-face), var(--kf) 70%); color: var(--key-fg); border: 1px solid transparent; box-shadow: 0 3px 0 var(--key-line), 0 5px 8px rgba(0, 0, 0, .10); }
+:root[data-skin="planet"] button[data-group] { --btn: linear-gradient(var(--btn-hover), var(--g) 240%); border-color: transparent; box-shadow: 0 3px 0 var(--key-line); }
+:root[data-skin="planet"] .modes button[aria-pressed="true"] { border-color: var(--accent); }
+:root[data-skin="planet"] .board .key.next { background: var(--focus); color: var(--focus-fg); border-color: var(--focus); }
+:root[data-skin="planet"] .board .next.shift { box-shadow: 0 0 0 2px var(--fg); }
+:root[data-skin="planet"] .emblem { display: block; }
+
+/* Матриця */
+:root[data-skin="matrix"] {
+  --bg: #050806;
+  --fg: #a6f5b8;
+  --muted: #7d9784;
+  --card: #0a0f0b;
+  --line: #1d2a20;
+  --accent: #22d35f;
+  --accent-fg: #03140a;
+  --link: #22d35f;
+  --ok: #22d35f;
+  --bad: #e97869;
+  --bad-bg: #4c271f;
+  --focus: #22d35f;
+  --focus-fg: #03140a;
+  --key: #0e140f;
+  --key-face: #0f1912;
+  --key-fg: #3ee86f;
+  --key-line: #020403;
+  --btn: #0f1912;
+  --btn-hover: #16261b;
+  --btn-fg: #a6f5b8;
+  --radius: 4px;
+  --font: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --f-pinky: #7fa89a;
+  --f-ring: #2fbfa0;
+  --f-middle: #b5cbbb;
+  --f-index: #22d35f;
+  --f-thumb: #5f7366;
+  --fb-pinky: #7fa89a;
+  --fb-ring: #2fbfa0;
+  --fb-middle: #b5cbbb;
+  --fb-index: #22d35f;
+  --fb-thumb: #5f7366;
+  --ff-pinky: #7fa89a;
+  --ff-ring: #2fbfa0;
+  --ff-middle: #b5cbbb;
+  --ff-index: #22d35f;
+  --ff-thumb: #5f7366;
+  --g-open: #d9b45a;
+  --g-save: #5fc9b0;
+  --g-run: #9aa8a0;
+  --g-keyboard: #22d35f;
+  --g-picture: #2fbfa0;
+  --g-train: #7ef29a;
+  color-scheme: dark;
+}
+:root[data-skin="matrix"] button:hover:not(:disabled) { --btn: var(--btn-hover); }
+:root[data-skin="matrix"] .board .key:not(.mod) { border-radius: min(var(--radius), calc(var(--k) * .2)); background: var(--key-face); color: var(--key-fg); border: 1px solid transparent; box-shadow: inset 0 -3px 0 var(--key-line), inset 3px 0 0 var(--kb); }
+:root[data-skin="matrix"] button[data-group] { box-shadow: inset 3px 0 0 var(--g); }
+:root[data-skin="matrix"] .modes button[aria-pressed="true"] { border-color: var(--accent); }
+:root[data-skin="matrix"] .board .key.next { background: var(--focus); color: var(--focus-fg); border-color: var(--focus); }
+:root[data-skin="matrix"] .board .next.shift { box-shadow: 0 0 0 2px var(--fg); }
+:root[data-skin="matrix"] .emblem { display: block; }
+
 /* зразки кольорів у налаштуваннях (⚙ → Вигляд) */
 .swatch[data-swatch="nostalgia"] i:nth-child(1) { background: #12171d; }
 .swatch[data-swatch="nostalgia"] i:nth-child(2) { background: #252e39; }
 .swatch[data-swatch="nostalgia"] i:nth-child(3) { background: #5b8def; }
 .swatch[data-swatch="nostalgia"] i:nth-child(4) { background: #e6ebf0; }
-.swatch[data-swatch="paper"] i:nth-child(1) { background: #f1eee7; }
+.swatch[data-swatch="paper"] i:nth-child(1) { background: #ede3cf; }
 .swatch[data-swatch="paper"] i:nth-child(2) { background: #ffffff; }
 .swatch[data-swatch="paper"] i:nth-child(3) { background: #0e7c78; }
 .swatch[data-swatch="paper"] i:nth-child(4) { background: #1b1c1e; }
@@ -313,3 +423,11 @@
 .swatch[data-swatch="relief"] i:nth-child(2) { background: #ffffff; }
 .swatch[data-swatch="relief"] i:nth-child(3) { background: #1d847d; }
 .swatch[data-swatch="relief"] i:nth-child(4) { background: #23211e; }
+.swatch[data-swatch="planet"] i:nth-child(1) { background: #0b1a2e; }
+.swatch[data-swatch="planet"] i:nth-child(2) { background: #35577a; }
+.swatch[data-swatch="planet"] i:nth-child(3) { background: #3ec98a; }
+.swatch[data-swatch="planet"] i:nth-child(4) { background: #e3efe7; }
+.swatch[data-swatch="matrix"] i:nth-child(1) { background: #050806; }
+.swatch[data-swatch="matrix"] i:nth-child(2) { background: #0f1912; }
+.swatch[data-swatch="matrix"] i:nth-child(3) { background: #22d35f; }
+.swatch[data-swatch="matrix"] i:nth-child(4) { background: #a6f5b8; }
