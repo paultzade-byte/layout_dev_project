@@ -68,6 +68,13 @@ class AboutWindow:
         body = tk.Frame(self.scroll.body, bg=BG)
         body.pack(fill="both", expand=True, padx=px(22), pady=(px(16), px(14)))
 
+        # у вікні-частині — спершу де ви, сірим (text_dim скіна: контраст ≥ 5.6:1 в усіх скінах),
+        # щоб заголовок і опис програми йшли поспіль (автор, 2026-12-20)
+        self.part_label = None
+        if part:
+            self.part_label = self._text(body, f"Ви у вікні «{part}» — це частина програми «{name}».",
+                                         fg=TEXT_DIM, size=9, pady=(0, px(6)))
+
         head = tk.Frame(body, bg=BG)
         head.pack(fill="x")
         self.title_label = tk.Label(head, text=name, bg=BG, fg=TEXT, font=(FONT, 15, "bold"), anchor="w")
@@ -76,11 +83,6 @@ class AboutWindow:
                                       font=(FONT, 10), anchor="w")
         self.version_label.pack(side="left", padx=(px(10), 0), pady=(px(5), 0))
         # закрити — системним ✕ вікна або Esc (свого ✕ нема: автор, 2026-12-05)
-        self.part_label = None
-        if part:
-            self.part_label = self._text(body, f"Ви у вікні «{part}» — це частина програми «{name}».",
-                                         fg=ACCENT, pady=(px(4), 0))
-
         self._text(body, description, fg=TEXT, pady=(px(6), px(4)))
 
         def section(title, text=None):
