@@ -148,6 +148,10 @@ def test_info_button_in_every_trainer_window(tmp_path, monkeypatch):
             assert w.exists() and w.program == "ukr-layout" and w.part == part
             assert str(w.win).startswith(str(owner.win) + ".")       # дочірнє до вікна з ⓘ
             assert part in w.part_label.cget("text") and "Оптимізатор розкладки" in w.part_label.cget("text")
+            # «Ви у вікні…» — над заголовком (назва й опис програми поспіль), сірим
+            assert w.part_label.winfo_rooty() < w.title_label.winfo_rooty()
+            from uiux.theme import TEXT_DIM
+            assert w.part_label.cget("fg") == TEXT_DIM
             w.close()
             root.update()
 
