@@ -100,9 +100,9 @@ def emblem(name):
             d.rounded_rectangle(box, radius=30, fill="#ffffff", outline=sk["line"], width=14)
             d.rectangle((box[0] + 7, box[3] - 34, box[2] - 7, box[3] - 7), fill=f[fn])
             d.rounded_rectangle(box, radius=30, outline=sk["line"], width=14)
-    elif name == "instrument":
+    elif name in ("instrument", "matrix"):
         _rounded(img, (key[0], key[1] + 36, key[2], key[3] + 36), 90, sk["key_line"])
-        _rounded(img, key, 90, "#34353a", sk["key_face"])
+        _rounded(img, key, 90, "#34353a" if name == "instrument" else blend(sk["key_face"], "#ffffff", 0.1), sk["key_face"])
         glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         yi(ImageDraw.Draw(glow), S / 2, 150, (0, 0, 0, 0), sk["accent"], scale=1.25)
         img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(28)))
@@ -169,7 +169,7 @@ def stats_content(name):
         else:
             d.rounded_rectangle(box, radius=0 if name == "editorial" else 30, fill=bars[fn])
         x += w + gap
-    label = sk["accent"] if name in ("instrument", "editorial") else sk["text"]
+    label = sk["accent"] if name in ("instrument", "editorial", "matrix") else sk["text"]
     d.text((S - 150, 170), "аб", font=_font(250), fill=label, anchor="rm")
     if name == "editorial":
         d.rectangle((150, 890, S - 150, 906), fill=sk["text"])
@@ -186,7 +186,7 @@ def live_content(name):
     pts = [(170, 760), (300, 640), (420, 690), (550, 500), (680, 560), (810, 330)]
     if name == "riso":
         d.line([(x + 22, y + 22) for x, y in pts], fill=sk["fingers"]["pinky"], width=64, joint="curve")
-    if name == "instrument":
+    if name in ("instrument", "matrix"):
         glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         ImageDraw.Draw(glow).line(pts, fill=sk["accent"], width=110, joint="curve")
         img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(30)))
@@ -214,9 +214,9 @@ def student_content(name):
     if name == "paper":
         d.rounded_rectangle(key, radius=90, fill="#ffffff", outline=sk["line"], width=24)
         d.rounded_rectangle((key[0] + 70, key[3] - 78, key[2] - 70, key[3] - 40), radius=19, fill=sk["accent"])
-    elif name == "instrument":
+    elif name in ("instrument", "matrix"):
         _rounded(img, (key[0], key[1] + 36, key[2], key[3] + 36), 90, sk["key_line"])
-        _rounded(img, key, 90, "#34353a", sk["key_face"])
+        _rounded(img, key, 90, "#34353a" if name == "instrument" else blend(sk["key_face"], "#ffffff", 0.1), sk["key_face"])
         d = ImageDraw.Draw(img)
         ink = sk["key_text"]
     elif name == "editorial":
@@ -237,7 +237,7 @@ def student_content(name):
         d = ImageDraw.Draw(img)
         ink = sk["key_text"]
     letter_y = (key[1] + key[3]) / 2 - (10 if name == "editorial" else 20)
-    if name == "instrument":
+    if name in ("instrument", "matrix"):
         glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         ImageDraw.Draw(glow).text((S / 2, letter_y), "У", font=_font(430), fill=sk["accent"], anchor="mm")
         img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(24)))

@@ -1,7 +1,7 @@
 {
   "_comment": "Скіни інтерфейсу — одне джерело для десктопа (uiux/theme.py) і вебу (web/css/skins.css, scripts/build_web_skins.py). nostalgia — старий дизайн (до 2026-12-12), кольори 1:1 з колишнього theme.py. key_style: fill — клавіша залита кольором пальця (старий вигляд); bar — світла клавіша, палець — смужка знизу; led — темна клавіша, палець — смужка зліва; tint — клавіша залита блідим кольором пальця; ink — бліда заливка + контур + зсунута тінь кольором пальця; relief — об'ємний ковпачок (градієнт до кольору пальця, нижній борт). button_style: так само для нижніх кнопок, колір — groups. fingers — зони пальців на клавішах, finger_bars — смуги навантаження (якщо немає — fingers). Порядок у order — порядок у налаштуваннях. font / mono / display (необов'язковий, заголовок «Розкладка») — шрифт на ОС; Golos Text, Geologica, Inter Tight, Manrope, JetBrains Mono, Unbounded вбудовані (assets/fonts, OFL), на macOS поки штатні.",
   "default": "nostalgia",
-  "order": ["nostalgia", "paper", "instrument", "editorial", "riso", "relief", "planet"],
+  "order": ["nostalgia", "paper", "instrument", "editorial", "riso", "relief", "planet", "matrix"],
   "skins": {
     "nostalgia": {
       "title": "Ностальгія",
@@ -134,6 +134,24 @@
       "display": {"linux": "Unbounded", "win32": "Unbounded", "darwin": "Helvetica Neue"},
       "mono": {"linux": "JetBrains Mono", "win32": "JetBrains Mono", "darwin": "Menlo"},
       "web_font": "\"Geologica\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
+    },
+    "matrix": {
+      "title": "Матриця",
+      "dark": true,
+      "bg": "#050806", "panel": "#0a0f0b", "slot": "#0e140f",
+      "text": "#a6f5b8", "text_dim": "#7d9784",
+      "accent": "#22d35f", "accent_text": "#03140a",
+      "button": "#0f1912", "button_hover": "#16261b", "button_text": "#a6f5b8",
+      "line": "#1d2a20",
+      "key_face": "#0f1912", "key_text": "#3ee86f", "key_line": "#020403",
+      "frozen_bg": "#0e140f", "frozen_fg": "#d9b45a",
+      "drop_ok": "#22d35f", "drop_blocked": "#e5604f",
+      "fingers": {"pinky": "#7fa89a", "ring": "#2fbfa0", "middle": "#b5cbbb", "index": "#22d35f", "thumb": "#5f7366"},
+      "groups": {"open": "#d9b45a", "save": "#5fc9b0", "run": "#9aa8a0", "keyboard": "#22d35f", "picture": "#2fbfa0", "train": "#7ef29a"},
+      "key_style": "led", "button_style": "led", "radius": 4,
+      "font": {"linux": "JetBrains Mono", "win32": "JetBrains Mono", "darwin": "Menlo"},
+      "mono": {"linux": "JetBrains Mono", "win32": "JetBrains Mono", "darwin": "Menlo"},
+      "web_font": "\"JetBrains Mono\", ui-monospace, Menlo, Consolas, monospace"
     }
   }
 }

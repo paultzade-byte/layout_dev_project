@@ -343,6 +343,61 @@
 :root[data-skin="planet"] .board .next.shift { box-shadow: 0 0 0 2px var(--fg); }
 :root[data-skin="planet"] .emblem { display: block; }
 
+/* Матриця */
+:root[data-skin="matrix"] {
+  --bg: #050806;
+  --fg: #a6f5b8;
+  --muted: #7d9784;
+  --card: #0a0f0b;
+  --line: #1d2a20;
+  --accent: #22d35f;
+  --accent-fg: #03140a;
+  --link: #22d35f;
+  --ok: #22d35f;
+  --bad: #e97869;
+  --bad-bg: #4c271f;
+  --focus: #22d35f;
+  --focus-fg: #03140a;
+  --key: #0e140f;
+  --key-face: #0f1912;
+  --key-fg: #3ee86f;
+  --key-line: #020403;
+  --btn: #0f1912;
+  --btn-hover: #16261b;
+  --btn-fg: #a6f5b8;
+  --radius: 4px;
+  --font: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --f-pinky: #7fa89a;
+  --f-ring: #2fbfa0;
+  --f-middle: #b5cbbb;
+  --f-index: #22d35f;
+  --f-thumb: #5f7366;
+  --fb-pinky: #7fa89a;
+  --fb-ring: #2fbfa0;
+  --fb-middle: #b5cbbb;
+  --fb-index: #22d35f;
+  --fb-thumb: #5f7366;
+  --ff-pinky: #7fa89a;
+  --ff-ring: #2fbfa0;
+  --ff-middle: #b5cbbb;
+  --ff-index: #22d35f;
+  --ff-thumb: #5f7366;
+  --g-open: #d9b45a;
+  --g-save: #5fc9b0;
+  --g-run: #9aa8a0;
+  --g-keyboard: #22d35f;
+  --g-picture: #2fbfa0;
+  --g-train: #7ef29a;
+  color-scheme: dark;
+}
+:root[data-skin="matrix"] button:hover:not(:disabled) { --btn: var(--btn-hover); }
+:root[data-skin="matrix"] .board .key:not(.mod) { border-radius: min(var(--radius), calc(var(--k) * .2)); background: var(--key-face); color: var(--key-fg); border: 1px solid transparent; box-shadow: inset 0 -3px 0 var(--key-line), inset 3px 0 0 var(--kb); }
+:root[data-skin="matrix"] button[data-group] { box-shadow: inset 3px 0 0 var(--g); }
+:root[data-skin="matrix"] .modes button[aria-pressed="true"] { border-color: var(--accent); }
+:root[data-skin="matrix"] .board .key.next { background: var(--focus); color: var(--focus-fg); border-color: var(--focus); }
+:root[data-skin="matrix"] .board .next.shift { box-shadow: 0 0 0 2px var(--fg); }
+:root[data-skin="matrix"] .emblem { display: block; }
+
 /* зразки кольорів у налаштуваннях (⚙ → Вигляд) */
 .swatch[data-swatch="nostalgia"] i:nth-child(1) { background: #12171d; }
 .swatch[data-swatch="nostalgia"] i:nth-child(2) { background: #252e39; }
@@ -372,3 +427,7 @@
 .swatch[data-swatch="planet"] i:nth-child(2) { background: #35577a; }
 .swatch[data-swatch="planet"] i:nth-child(3) { background: #3ec98a; }
 .swatch[data-swatch="planet"] i:nth-child(4) { background: #e3efe7; }
+.swatch[data-swatch="matrix"] i:nth-child(1) { background: #050806; }
+.swatch[data-swatch="matrix"] i:nth-child(2) { background: #0f1912; }
+.swatch[data-swatch="matrix"] i:nth-child(3) { background: #22d35f; }
+.swatch[data-swatch="matrix"] i:nth-child(4) { background: #a6f5b8; }
