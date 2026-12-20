@@ -275,6 +275,18 @@ def test_restart_command(monkeypatch):
     assert sw.restart_command() == ["/v/python", "-m", "uiux.app"]
 
 
+def test_restart_drops_skin_env(monkeypatch):
+    """Вибір у вікні після перезапуску не перекриває UKR_SKIN, з яким запустили (бага 2026-12-20)."""
+    from uiux import settings_window as sw
+    seen = {}
+    monkeypatch.setenv("UKR_SKIN", "planet")
+    monkeypatch.setenv("UKR_FEATURES", "all")
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sw.os, "execve", lambda exe, cmd, env: seen.update(env=env))
+    sw.restart_program(["/v/python", "ukr_layout.py"])
+    assert "UKR_SKIN" not in seen["env"] and seen["env"]["UKR_FEATURES"] == "all"
+
+
 # ------------------------------------------------------------------ GUI
 tk = pytest.importorskip("tkinter")
 needs_display = pytest.mark.skipif(not os.environ.get("DISPLAY") and os.name != "nt",
