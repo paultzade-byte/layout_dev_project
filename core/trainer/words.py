@@ -66,12 +66,18 @@ def unlock_order(chars: dict[int, str], geometry: dict, unigrams: dict) -> list[
     """Літери розкладки в порядку відкриття: домашній ряд (за частотою), потім решта
     (за частотою) разом із , і . (WORD_PUNCT — відкриваються, як літери, навіть якщо на
     домашньому ряді). chars — {position_id: літера} з дошки."""
-    rows = {p["id"]: p["row"] for p in geometry["positions"]}
     letters = {pid: ch for pid, ch in chars.items() if ch in ALPHABET or ch in WORD_PUNCT}
     freq = lambda ch: -unigrams.get(ch, 0)
-    home = sorted({ch for pid, ch in letters.items() if rows.get(pid) == 1 and ch in ALPHABET}, key=freq)
+    home = sorted(_home_letters(chars, geometry), key=freq)
     rest = sorted(set(letters.values()) - set(home), key=freq)
     return home + rest
+
+
+def _home_letters(chars: dict[int, str], geometry: dict) -> set[str]:
+    """Літери домашнього ряду основного шару (однією рукою домашній ряд шару 2 — не перший рівень:
+    там рідші літери, і їх треба тримати клавішею шару)."""
+    home_ids = {p["id"] for p in geometry["positions"] if p["row"] == 1 and not p.get("layer")}
+    return {ch for pid, ch in chars.items() if ch in ALPHABET and pid in home_ids}
 
 
 class Order(list):
@@ -84,9 +90,7 @@ def make_order(chars: dict[int, str], geometry: dict, unigrams: dict) -> Order:
     # символи на AltGr (звичайна: ' ї ґ; Corne: ґ на CYR_S) — в кінець, якщо їх нема на своїх клавішах
     from core.layout_codec import altgr_map
     order += [ch for ch in altgr_map(chars, geometry).values() if ch in ALPHABET and ch not in order]
-    rows = {p["id"]: p["row"] for p in geometry["positions"]}
-    home = {ch for pid, ch in chars.items() if ch in ALPHABET and rows.get(pid) == 1}
-    order.rest_len = len(order) - len(home)
+    order.rest_len = len(order) - len(_home_letters(chars, geometry))
     return order
 
 

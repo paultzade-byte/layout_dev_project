@@ -46,6 +46,23 @@ def test_levels_start_from_home_row_and_reach_all(name):
     assert "ґ" in order and set(order) >= set(T.ALPHABET)   # ґ: AltGr (звичайна) / CYR_S (Corne)
 
 
+@pytest.mark.parametrize("name", ["generic_105_iso", "corne_42"])
+def test_one_hand_levels_start_from_base_layer_home_row(name):
+    """Однією рукою: перший рівень — домашній ряд основного шару (не шару 2); далі — основний
+    шар раніше за шар 2 (там рідші літери, personal.tier_by_frequency)."""
+    from core import personal
+    layout, _, derived = personal.personal_setup(
+        name, personal.Personal(hand=personal.HandProfile(disabled="left")))
+    personal.strip_fillers(layout)
+    chars = {k.position_id: k.char for k in layout.keys}
+    order = T.make_order(chars, derived, STATISTIC["unigrams"])
+    layer_of = {k.char: k.layer for k in layout.keys if k.char}
+    first = T.letters_at(order, 0)
+    assert first and all(layer_of[ch] == 0 for ch in first)
+    layers = [layer_of[ch] for ch in order if ch in layer_of]
+    assert layers == sorted(layers)
+
+
 def test_lines_use_only_unlocked_letters_and_focus():
     src = T.WordSource(T.quote_words(T.load_quotes()), STATISTIC["bigrams"], random.Random(3))
     allowed = list("оанівртк")              # мало слів — домішуються псевдослова
