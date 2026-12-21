@@ -156,8 +156,11 @@ class FilesMixin:
         return bool(path) and self._save_to(path)
 
     def _save_to(self, path) -> bool:
+        symbols = self.geometry.get("altgr")
+        if self.hand_off and not symbols:
+            symbols = None       # однією рукою {} — не «усе прибрано» (символи можуть бути на шарі AltGr)
         try:
-            saved = self.processor.layout_save(self.layout, path, self.geometry.get("altgr"),
+            saved = self.processor.layout_save(self.layout, path, symbols,
                                                self.geometry.get("layer_keys"), self._altgr_file_fields())
         except OSError as error:
             messagebox.showerror("Зберегти", f"Не вдалося зберегти:\n{error}")

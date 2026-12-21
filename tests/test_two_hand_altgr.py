@@ -262,3 +262,16 @@ def test_added_symbol_reaches_export_and_trainer(app, tmp_path):
     ui._save_to(tmp_path / "a.json")
     ui.root.destroy()
     assert app().geometry["altgr"]["к"] == "₴"
+
+
+def test_empty_symbols_marker_only_with_both_hands(app, tmp_path):
+    """Однією рукою порожній altgr — не «усе прибрано»: порожнього поля у файлі нема."""
+    ui = app()
+    ui._set_altgr({})
+    both, one = tmp_path / "both.json", tmp_path / "one.json"
+    ui._save_to(both)
+    assert ui.set_hand("right")
+    ui.geometry["altgr"] = {}
+    ui._save_to(one)
+    has = lambda p: any("altgr" in d for d in json.loads(p.read_text(encoding="utf-8")))     # noqa: E731
+    assert has(both) and not has(one)
