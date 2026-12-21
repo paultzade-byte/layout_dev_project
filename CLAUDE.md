@@ -43,6 +43,10 @@
   `режим:рука`), тренажер `hand_off` + заглушка «Учень». `scripts/calib_patterns.py` — калібрувальний
   набір для «Учня» (`core/calibration.py`), `scripts/personal_check.py` — профіль: ваги було→стало +
   рейтинг розкладок. CLI: `main.py --hand left|right --profile P.json`.
+- `core/altgr.py` + `uiux/app_parts/altgr.py` — AltGr **обома руками** (ANSI/ISO): бік (клік по клавіші AltGr; та сама
+  позиція id 37, ліворуч — місце й палець з `one_hand_positions`; у файлі поле `altgr_side` її запису) і символи
+  (клік у правий верхній кут літери: «+» / змінити / порожньо — прибрати; до 12, `layout_codec.MAX_ALTGR`).
+  Експорт бере бік з геометрії (`level3(lalt_switch)`, README). Тести — `tests/test_two_hand_altgr.py`.
 - `core/mutator.py` — `LayoutOptimizerSA`: simulated annealing із сумішшю
   мутацій (`mutation_mix`: 85% swap / 15% 3-цикл; `null` — стара драбина
   swap → 3-цикл → подвійний swap) + рестарт з best/reheat + фінальне
