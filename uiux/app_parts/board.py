@@ -6,6 +6,7 @@ from core.layout_factory import build_key_from_position
 from uiux import layer_view, render, tooltip
 from core import personal
 from uiux.app_parts.keys import KeyLabel, Slot, _extra_char, layer_mark, layout_key, style_key
+from uiux.widgets import board_width_room
 from uiux.theme import DROP_BLOCKED, DROP_OK, DROP_TEXT, FONT, SLOT, TEXT_DIM, px, ui_scale
 
 
@@ -31,7 +32,7 @@ class BoardMixin:
         # клітинки (з проміжками), а не лише tolerance_x від центру
         self.tolerance = max(self.tolerance, math.hypot(self.key_width + gap, self.key_height + gap) / 2)
 
-        cells = render.key_cells(self.geometry, self.geometry_name, ui_scale())
+        cells = render.key_cells(self.geometry, self.geometry_name, ui_scale(), board_width_room(self.root))
         # ширина вікна під дошку й кнопки — _fit_window()
         for pos, x, y, width in cells:
             x, y = base_x + x, base_y + y
@@ -44,7 +45,8 @@ class BoardMixin:
             tk.Frame(self.board, bg=SLOT, width=width - left, height=height).place(x=x + left, y=y)
             self.slots.append(slot)
         # однією рукою: над кожним шаром — що він і яку клавішу тримати (інакше шар — як друга рука)
-        for text, cx, top in render.layer_captions(self.geometry, self.geometry_name, ui_scale()):
+        for text, cx, top in render.layer_captions(self.geometry, self.geometry_name, ui_scale(),
+                                                     board_width_room(self.root)):
             tk.Label(self.board, text=text, bg=self.board.cget("bg"), fg=TEXT_DIM,
                      font=(FONT, 9, "bold")).place(x=base_x + cx, y=base_y + top - px(3), anchor="s")
 

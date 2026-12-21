@@ -67,22 +67,29 @@ def test_key_cells_scale_for_hidpi():
         assert abs(bx - 1.5 * x) <= 1 and abs(by - 1.5 * y) <= 1 and abs(bw - 1.5 * w) <= 1
 
 
-def test_one_hand_three_layers_wrap_under_base():
-    """ANSI/ISO лише лівою — 3 шари: не більше двох панелей у ряд (три поруч — 1742 px, ширше
-    за екран 1366); третій шар — під основним, без порожнього ряду зверху."""
+def test_one_hand_three_layers_row_or_wrap_by_screen():
+    """ANSI/ISO лише лівою — 3 шари. Влазять в екран (1920) — поруч, в один ряд (стовпчиком вікно
+    вище за 1080); не влазять (1366) — третій шар під основним, без порожнього ряду зверху."""
     from core import personal
     for name in ("generic_105_alpha", "generic_105_iso"):
         _, _, derived = personal.personal_setup(
             name, personal.Personal(hand=personal.HandProfile(disabled="right")))
         assert derived["layers"] == 3
-        cells = render.key_cells(derived, name)
-        width = max(x + w for _, x, _, w in cells)
-        base_x = {x for p, x, _, _ in cells if not p.get("layer")}
+
+        def layout(max_width):
+            cells = render.key_cells(derived, name, max_width=max_width)
+            by_layer = {}
+            for p, x, y, _ in cells:
+                by_layer.setdefault(p.get("layer", 0), []).append((x, y))
+            return max(x + w for _, x, _, w in cells), by_layer
+
+        for wide in (None, 1800):
+            width, by_layer = layout(wide)
+            assert width <= 1800
+            assert {y for _, y in by_layer[2]} <= {y for _, y in by_layer[1]}     # один ряд панелей
+            assert min(x for x, _ in by_layer[2]) > max(x for x, _ in by_layer[1])
+        width, by_layer = layout(1366 - 120)
         assert width < 1200
-        by_layer = {}
-        for p, x, y, _ in cells:
-            by_layer.setdefault(p.get("layer", 0), []).append((x, y))
         base_bottom = max(y for _, y in by_layer[0]) + derived["key_height"]
-        top3 = min(y for _, y in by_layer[2])
-        assert top3 == base_bottom + render.LAYER_GAP
-        assert min(x for x, _ in by_layer[2]) >= min(base_x)
+        assert min(y for _, y in by_layer[2]) == base_bottom + render.LAYER_GAP
+        assert min(x for x, _ in by_layer[2]) >= min(x for x, _ in by_layer[0])

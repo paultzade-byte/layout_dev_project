@@ -35,6 +35,15 @@ def fit_on_screen(x: int, y: int, w: int, h: int, sw: int, sh: int, bottom: int 
     return x, y
 
 
+BOARD_SIDE_ROOM = 120   # px (до масштабу): рамки вікна + поля дошки з обох боків
+
+
+def board_width_room(win) -> int:
+    """Скільки ширини дошка може зайняти на екрані (render.key_cells max_width: шари однієї руки
+    в один ряд, якщо влазять)."""
+    return win.winfo_screenwidth() - px(BOARD_SIDE_ROOM)
+
+
 def screen_room(win) -> int:
     """Скільки висоти вміст вікна може зайняти на екрані (без заголовка й панелі задач)."""
     return win.winfo_screenheight() - px(SCREEN_BOTTOM) - px(TITLE_BAR)

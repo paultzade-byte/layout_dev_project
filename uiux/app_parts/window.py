@@ -4,6 +4,7 @@ import re
 from uiux import layer_view, render
 from uiux.app_parts.consts import TITLE_ALLOWANCE
 from uiux.theme import px, ui_scale
+from uiux.widgets import board_width_room
 
 
 class WindowMixin:
@@ -16,7 +17,7 @@ class WindowMixin:
         шириною (інакше праві кнопки обрізаються), і за висотою (інакше
         обрізається нижній ряд, напр. пробіл ANSI після «Детальніше» на Corne).
         Клавіші стоять через place(), тож розмір дошки задаємо явно."""
-        cells = render.key_cells(self.geometry, self.geometry_name, ui_scale())
+        cells = render.key_cells(self.geometry, self.geometry_name, ui_scale(), board_width_room(self.root))
         board_w = max(x + width for _, x, _, width in cells) + 2 * px(layer_view.BASE_X)
         board_h = (max(y + render.cell_height(pos, self.geometry, ui_scale()) for pos, _, y, _ in cells)
                    + 2 * px(layer_view.BASE_Y))

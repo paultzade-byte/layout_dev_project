@@ -56,7 +56,7 @@ SVG_FONT = "Ubuntu, 'DejaVu Sans', 'Segoe UI', Arial, sans-serif"
 
 
 LAYER_GAP = 60   # px між шарами на дошці / картинці (однією рукою)
-LAYERS_PER_ROW = 2   # панелей шарів у ряд; далі — наступний ряд під ними
+LAYERS_PER_ROW = 2   # панелей шарів у ряд, коли всі поруч не влазять в екран (key_cells max_width)
 
 
 def layer_side(geometry: dict) -> int:
@@ -65,12 +65,13 @@ def layer_side(geometry: dict) -> int:
     return -1 if hands == {"R"} else 1
 
 
-def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[str, int, int]]:
+def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0,
+                   max_width: int | None = None) -> list[tuple[str, int, int]]:
     """[(підпис, x центру, y верху шару)] — «шар N · утримуй <клавішу>» над кожним шаром однієї руки."""
     by_id = {p["id"]: p for p in geometry["positions"]}
     held = {int(layer): by_id.get(pid, {}) for layer, pid in (geometry.get("layer_keys") or {}).items()}
     groups: dict[int, list] = {}
-    for pos, x, y, width in key_cells(geometry, geometry_name, scale):
+    for pos, x, y, width in key_cells(geometry, geometry_name, scale, max_width):
         if pos.get("layer"):
             groups.setdefault(pos["layer"], []).append((x, y, width))
     out = []
@@ -83,7 +84,30 @@ def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0) -> li
     return out
 
 
-def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[dict, int, int, int]]:
+def _span_x(raw) -> int:
+    return max(x + w for _, x, _, w in raw) - min(x for _, x, _, _ in raw)
+
+
+def _arrange_layers(raw, base, h: int, side: int, per_row: int):
+    """Панелі шарів: по per_row у ряд (основний — перший), ряд r — під попереднім; верх найвищої
+    клавіші ряду — на base_top + r * row_h (без порожніх рядів зверху: шар 3 без клавіші в ряду цифр)."""
+    span = (max(x + wd for x, _, wd in base) - min(x for x, _, _ in base) + LAYER_GAP) * side
+    base_top = min(y for _, y, _ in base)
+    row_h = max(y for _, y, _ in base) + h + LAYER_GAP - base_top
+    tops: dict[int, int] = {}
+    for pos, _, y, _ in raw:
+        r = pos.get("layer", 0) // per_row
+        tops[r] = min(tops.get(r, y), y)
+
+    def place(pos, x, y):
+        layer = pos.get("layer", 0)
+        r = layer // per_row
+        return x + (layer % per_row) * span, y + (base_top + r * row_h - tops[r] if r else 0)
+    return [(pos, *place(pos, x, y), width) for pos, x, y, width in raw]
+
+
+def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0,
+              max_width: int | None = None) -> list[tuple[dict, int, int, int]]:
     """[(position, x, y, width)] — верхній лівий кут і ширина клавіші в px,
     від (0, 0) дошки. Та сама сітка, що й у GUI (LayoutBuilderApp.build_grid).
     scale — множник (GUI: theme.ui_scale() на екранах з масштабом Windows).
@@ -112,25 +136,16 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tu
     # шари (персональний профіль, core/personal.py): копія половини збоку від основної, з
     # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша). Основний шар
     # лишається на боці своєї руки: права — шари ліворуч, ліва — праворуч
-    # не більше LAYERS_PER_ROW панелей у ряд: третій шар — під основним (ANSI/ISO лише лівою:
-    # три панелі поруч — 1742 px, ширше за екран 1366/1600)
+    # max_width (px екрана, вже з scale): шари в один ряд, якщо влазять; інакше — по LAYERS_PER_ROW у ряд,
+    # наступні — під основним (ANSI/ISO лише лівою: три панелі поруч — 1742 px, ширше за екран 1366/1600;
+    # стовпчиком — вище за 1080 зі шкалою, тож на широкому екрані — поруч)
     base = [(x, y, width) for pos, x, y, width in raw if not pos.get("layer")]
     if len(base) < len(raw):
-        span = (max(x + wd for x, _, wd in base) - min(x for x, _, _ in base) + LAYER_GAP) * layer_side(geometry)
-        # ряд панелей r: верх його найвищої клавіші — на base_top + r * row_h (без порожніх рядів зверху)
-        base_top = min(y for _, y, _ in base)
-        row_h = max(y for _, y, _ in base) + h + LAYER_GAP - base_top
-        tops: dict[int, int] = {}
-        for pos, _, y, _ in raw:
-            r = pos.get("layer", 0) // LAYERS_PER_ROW
-            tops[r] = min(tops.get(r, y), y)
-
-        def place(pos, x, y):
-            layer = pos.get("layer", 0)
-            r = layer // LAYERS_PER_ROW
-            dy = base_top + r * row_h - tops[r] if r else 0
-            return x + (layer % LAYERS_PER_ROW) * span, y + dy
-        raw = [(pos, *place(pos, x, y), width) for pos, x, y, width in raw]
+        layers = 1 + max(pos.get("layer", 0) for pos, *_ in raw)
+        arranged = _arrange_layers(raw, base, h, layer_side(geometry), layers)
+        if max_width is not None and layers > LAYERS_PER_ROW and _span_x(arranged) * scale > max_width:
+            arranged = _arrange_layers(raw, base, h, layer_side(geometry), LAYERS_PER_ROW)
+        raw = arranged
     min_x = min(x for _, x, _, _ in raw)
     min_y = min(y for _, _, y, _ in raw)
     return [(pos, round((x - min_x) * scale), round((y - min_y) * scale), round(width * scale))
