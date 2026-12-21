@@ -37,6 +37,7 @@ class LayoutOptimizerSA:
         # частка ядра для пошуку (GUI: меню «CPU»); 1.0 — без пауз (скрипти)
         self.throttle = Throttle(cpu_share, stop_event)
         self._unfrozen_cache = None  # (layout, [рухомі Key]) — див. _unfrozen
+        self._groups_cache = None    # (рухомі Key, [групи за шаром]) — див. _groups
         self.moves_config = moves_config
         self.best_layout = copy.deepcopy(initial_layout)
         self.statistics = statistics
@@ -161,7 +162,34 @@ class LayoutOptimizerSA:
             if key.is_frozen == False and key.char and len(key.char) == 1
         ]
         self._unfrozen_cache = (layout, keys)
+        self._groups_cache = None
         return keys
+
+    def _groups(self, layout: Layout):
+        """Рухомі клавіші, згруповані за шаром: літери переставляються лише в межах свого
+        шару (однією рукою основний шар — найчастіші, personal.tier_by_frequency).
+        Без шарів — одна група (той самий порядок, що _unfrozen: rng і старі прогони не міняються)."""
+        keys = self._unfrozen(layout)
+        cached = getattr(self, "_groups_cache", None)
+        if cached is not None and cached[0] is keys:
+            return cached[1]
+        by_layer = {}
+        for key in keys:
+            by_layer.setdefault(key.layer, []).append(key)
+        groups = [keys] if len(by_layer) < 2 else [g for _, g in sorted(by_layer.items())]
+        self._groups_cache = (keys, groups)
+        return groups
+
+    def _sample(self, layout: Layout, n: int):
+        """n різних рухомих клавіш з одного шару (група — пропорційно розміру)."""
+        groups = self._groups(layout)
+        if len(groups) == 1:
+            self._require_mutable_keys(groups[0], n)
+            return self.rng.sample(groups[0], n)
+        fit = [g for g in groups if len(g) >= n]
+        self._require_mutable_keys(max(groups, key=len), n)
+        group = self.rng.choices(fit, weights=[len(g) for g in fit])[0] if len(fit) > 1 else fit[0]
+        return self.rng.sample(group, n)
 
     @staticmethod
     def _require_mutable_keys(keys, required):
@@ -174,27 +202,21 @@ class LayoutOptimizerSA:
     # (key, старий char) для _undo, щоб не клонувати розкладку щоітерації.
 
     def _mutate_single_swap(self, layout: Layout):
-        unfrozen = self._unfrozen(layout)
-        self._require_mutable_keys(unfrozen, 2)
-        k1, k2 = self.rng.sample(unfrozen, 2)
+        k1, k2 = self._sample(layout, 2)
         undo = [(k1, k1.char), (k2, k2.char)]
         k1.char, k2.char = k2.char, k1.char
         return undo
 
     def _mutate_segment_shift(self, layout: Layout):
         """3-циклічний зсув: недосяжний одним swap."""
-        unfrozen = self._unfrozen(layout)
-        self._require_mutable_keys(unfrozen, 3)
-        k1, k2, k3 = self.rng.sample(unfrozen, 3)
+        k1, k2, k3 = self._sample(layout, 3)
         undo = [(k1, k1.char), (k2, k2.char), (k3, k3.char)]
         k1.char, k2.char, k3.char = k3.char, k1.char, k2.char
         return undo
 
     def _mutate_double_swap(self, layout: Layout):
         """Два незалежні swap за один хід (4 позиції рухаються разом)."""
-        unfrozen = self._unfrozen(layout)
-        self._require_mutable_keys(unfrozen, 4)
-        k1, k2, k3, k4 = self.rng.sample(unfrozen, 4)
+        k1, k2, k3, k4 = self._sample(layout, 4)
         undo = [(k1, k1.char), (k2, k2.char), (k3, k3.char), (k4, k4.char)]
         k1.char, k2.char = k2.char, k1.char
         k3.char, k4.char = k4.char, k3.char
@@ -209,7 +231,7 @@ class LayoutOptimizerSA:
 
     def _apply_mutation(self, layout: Layout, ladder_index: int):
         fn = [self._mutate_single_swap, self._mutate_segment_shift, self._mutate_double_swap]
-        mutable_count = len(self._unfrozen(layout))
+        mutable_count = max(len(g) for g in self._groups(layout))
         max_ladder_index = 2 if mutable_count >= 4 else 1 if mutable_count >= 3 else 0
         fn = fn[min(ladder_index, max_ladder_index)]
         return fn(layout)
@@ -268,7 +290,7 @@ class LayoutOptimizerSA:
         if iterations < 1:
             raise ValueError("iterations must be at least 1")
         current = copy.deepcopy(layout)
-        self._require_mutable_keys(self._unfrozen(current), 2)
+        self._require_mutable_keys(max(self._groups(current), key=len), 2)
 
         self.current_layout = current
         self.best_layout = copy.deepcopy(layout)
@@ -453,6 +475,8 @@ class LayoutOptimizerSA:
             best = (score, None, None)
             for a in range(n):
                 for b in range(a + 1, n):
+                    if keys[a].layer != keys[b].layer:
+                        continue          # між шарами не переставляємо (_groups)
                     group = (keys[a], keys[b])
                     chars = (keys[b].char, keys[a].char)
                     value = evaluate(group, chars)
@@ -472,7 +496,11 @@ class LayoutOptimizerSA:
                 if stop is not None and stop.is_set():
                     break
                 for b in range(a + 1, n):
+                    if keys[a].layer != keys[b].layer:
+                        continue
                     for c in range(b + 1, n):
+                        if keys[c].layer != keys[a].layer:
+                            continue
                         ka, kb, kc = keys[a], keys[b], keys[c]
                         group = (ka, kb, kc)
                         for chars in ((kc.char, ka.char, kb.char), (kb.char, kc.char, ka.char)):

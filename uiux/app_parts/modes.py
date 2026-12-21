@@ -83,7 +83,7 @@ class ModesMixin:
                 k.layer and not k.char for k in layout.keys):
             layout.layer_keys = dict(self.geometry.get("layer_keys") or {})
             return layout
-        fitted = personal.fit_chars(build_layout(self.geometry), layout)
+        fitted = personal.fit_chars(build_layout(self.geometry), layout, self.statistic.get("unigrams"))
         fitted.layer_keys = dict(self.geometry.get("layer_keys") or {})
         return fitted
 

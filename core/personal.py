@@ -345,10 +345,11 @@ def movable_chars(layout: Layout) -> List[str]:
     return [k.char for k in layout.keys if k.char and len(k.char) == 1 and not k.is_frozen]
 
 
-def fit_chars(layout: Layout, source: Layout) -> Layout:
+def fit_chars(layout: Layout, source: Layout, unigrams: Optional[Dict[str, float]] = None) -> Layout:
     """Розставляє символи source на похідну розкладку: що має свою позицію — там
     і лишається; решта — у вільні клавіші від найдешевших (шар, base_cost); порожні
-    літерні клавіші — заповнювачі. Мод-клавіші (SPA, CE) лишаються, де є."""
+    літерні клавіші — заповнювачі. Мод-клавіші (SPA, CE) лишаються, де є.
+    unigrams (частоти корпусу) — потім tier_by_frequency: найчастіші на основному шарі."""
     by_id = {k.position_id: k for k in layout.keys}
     for key in layout.keys:
         if not key.is_frozen or key.layer > 0:
@@ -382,6 +383,41 @@ def fit_chars(layout: Layout, source: Layout) -> Layout:
     for key in layout.keys:
         if not key.char:
             key.is_frozen = True
+    if unigrams:
+        tier_by_frequency(layout, unigrams)
+    return layout
+
+
+def tier_by_frequency(layout: Layout, unigrams: Dict[str, float]) -> Layout:
+    """Шари за частотою (правило автора 2026-12-21): на основному шарі — найчастіші рухомі
+    літери, на шарі 1 — наступні, і т.д.; заповнювачі — в кінці. Літера, що вже у своєму
+    шарі, лишається на місці; решта займає звільнені клавіші свого шару — частіша на
+    дешевшу. Заморожені не рухаються (займають місце свого шару). Далі оптимізатор
+    переставляє літери лише в межах шару (LayoutOptimizerSA, _groups)."""
+    slots = [k for k in layout.keys if not k.is_frozen and k.char and len(k.char) == 1 and _slot_key(k)]
+    if len({k.layer for k in slots}) < 2:
+        return layout
+
+    def freq(char: str) -> float:
+        return -1.0 if is_filler(char) else float(unigrams.get(char, 0.0))
+    chars = sorted((k.char for k in slots), key=lambda c: (-freq(c), c))
+    capacity: Dict[int, int] = {}
+    for key in slots:
+        capacity[key.layer] = capacity.get(key.layer, 0) + 1
+    target, it = {}, iter(chars)
+    for layer in sorted(capacity):
+        for _ in range(capacity[layer]):
+            target[next(it)] = layer
+    moving, vacated = [], {layer: [] for layer in capacity}
+    for key in slots:
+        if target[key.char] != key.layer:
+            moving.append(key.char)
+            vacated[key.layer].append(key)
+    moving.sort(key=lambda c: (-freq(c), c))
+    for layer, keys in vacated.items():
+        keys.sort(key=lambda k: (k.base_cost, k.row != k.home_row, k.position_id))
+    for char in moving:
+        vacated[target[char]].pop(0).char = char
     return layout
 
 
@@ -404,10 +440,10 @@ def strip_fillers(layout: Layout) -> Layout:
 def personal_setup(geometry_name: str, personal: Personal):
     """(layout, moves, derived_geometry) для оптимізатора: стартова розкладка
     режиму, перенесена на геометрію під руку, і персональні ваги."""
-    from config.main_config import geometry_config, load_moves, start_layout
+    from config.main_config import STATISTIC, geometry_config, load_moves, start_layout
     source = start_layout(geometry_name)
     derived = derive_geometry(geometry_config(geometry_name), personal.hand, geometry_name,
                               len(movable_chars(source)))
-    layout = fit_chars(build_layout(derived), source)
+    layout = fit_chars(build_layout(derived), source, STATISTIC["unigrams"])
     moves = layer_moves(personal_moves(load_moves(geometry_name), personal, geometry_name), derived)
     return layout, moves, derived
