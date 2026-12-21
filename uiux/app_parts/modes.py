@@ -16,7 +16,9 @@ from uiux.app_parts.consts import (
 )
 from uiux.app_parts.layout_data import altgr_from_data, layout_data_problem, make_score_display
 from uiux.processors import OptimizationProcessor
-from uiux.theme import px
+from uiux import render
+from uiux.theme import px, ui_scale
+from uiux.widgets import board_height_room, board_width_room
 
 
 class ModesMixin:
@@ -47,9 +49,13 @@ class ModesMixin:
             self.base_moves = personal.layer_moves(personal.personal_moves(self.base_moves, profile, name),
                                                    self.geometry)
         self.moves = self._effective_moves()                                # + повзунки
-        self.key_width = px(self.geometry["key_width"])
-        self.key_height = px(self.geometry["key_height"])
-        self.tolerance = px(self.geometry["tolerance_x"])
+        # однією рукою: розстановка шарів і зменшення дошки, щоб влізла в екран (render.layer_arrangement)
+        self.layer_per_row, fit = render.layer_arrangement(
+            self.geometry, name, ui_scale(), board_width_room(self.root), board_height_room(self.root))
+        self.board_scale = ui_scale() * fit
+        self.key_width = round(self.geometry["key_width"] * self.board_scale)
+        self.key_height = round(self.geometry["key_height"] * self.board_scale)
+        self.tolerance = round(self.geometry["tolerance_x"] * self.board_scale)
         self.stages = self.geometry["stages"]
 
     def _build_engine(self):

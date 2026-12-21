@@ -67,29 +67,39 @@ def test_key_cells_scale_for_hidpi():
         assert abs(bx - 1.5 * x) <= 1 and abs(by - 1.5 * y) <= 1 and abs(bw - 1.5 * w) <= 1
 
 
-def test_one_hand_three_layers_row_or_wrap_by_screen():
-    """ANSI/ISO лише лівою — 3 шари. Влазять в екран (1920) — поруч, в один ряд (стовпчиком вікно
-    вище за 1080); не влазять (1366) — третій шар під основним, без порожнього ряду зверху."""
+def test_one_hand_three_layers_arrangement_and_fit():
+    """ANSI/ISO лише лівою — 3 шари. per_row=None — усі в ряд; 2 — третій під основним, без
+    порожнього ряду зверху. layer_arrangement: широкий екран — в ряд як є; вузький — стовпчиком;
+    екран автора (1920x1080, шкала 1.35) — не влазить ніяк: дошка зменшується (fit < 1) і влазить."""
     from core import personal
+    from uiux.widgets import BOARD_CHROME_H, BOARD_SIDE_ROOM, SCREEN_BOTTOM, TITLE_BAR
     for name in ("generic_105_alpha", "generic_105_iso"):
         _, _, derived = personal.personal_setup(
             name, personal.Personal(hand=personal.HandProfile(disabled="right")))
         assert derived["layers"] == 3
 
-        def layout(max_width):
-            cells = render.key_cells(derived, name, max_width=max_width)
-            by_layer = {}
-            for p, x, y, _ in cells:
-                by_layer.setdefault(p.get("layer", 0), []).append((x, y))
-            return max(x + w for _, x, _, w in cells), by_layer
+        def by_layer(per_row):
+            out = {}
+            for p, x, y, _ in render.key_cells(derived, name, per_row=per_row):
+                out.setdefault(p.get("layer", 0), []).append((x, y))
+            return out
 
-        for wide in (None, 1800):
-            width, by_layer = layout(wide)
-            assert width <= 1800
-            assert {y for _, y in by_layer[2]} <= {y for _, y in by_layer[1]}     # один ряд панелей
-            assert min(x for x, _ in by_layer[2]) > max(x for x, _ in by_layer[1])
-        width, by_layer = layout(1366 - 120)
-        assert width < 1200
-        base_bottom = max(y for _, y in by_layer[0]) + derived["key_height"]
-        assert min(y for _, y in by_layer[2]) == base_bottom + render.LAYER_GAP
-        assert min(x for x, _ in by_layer[2]) >= min(x for x, _ in by_layer[0])
+        row = by_layer(None)
+        assert {y for _, y in row[2]} <= {y for _, y in row[1]}
+        assert min(x for x, _ in row[2]) > max(x for x, _ in row[1])
+        wrapped = by_layer(2)
+        base_bottom = max(y for _, y in wrapped[0]) + derived["key_height"]
+        assert min(y for _, y in wrapped[2]) == base_bottom + render.LAYER_GAP
+
+        def room(w, h, scale):
+            return w - BOARD_SIDE_ROOM * scale, h - (SCREEN_BOTTOM + TITLE_BAR + BOARD_CHROME_H) * scale
+
+        assert render.layer_arrangement(derived, name, 1.0, *room(2560, 1440, 1.0)) == (None, 1.0)
+        assert render.layer_arrangement(derived, name, 1.0, *room(1440, 1200, 1.0)) == (2, 1.0)
+        per_row, fit = render.layer_arrangement(derived, name, 1.35, *room(1920, 1080, 1.35))
+        assert 0.6 < fit < 1
+        cells = render.key_cells(derived, name, 1.35 * fit, per_row)
+        rw, rh = room(1920, 1080, 1.35)
+        assert max(x + w for _, x, _, w in cells) <= rw
+        assert max(y + render.cell_height(p, derived, 1.35 * fit) for p, _, y, _ in cells) <= rh + 1
+    assert render.layer_arrangement({"layers": None}, "x", 1.0, 100, 100) == (None, 1.0)

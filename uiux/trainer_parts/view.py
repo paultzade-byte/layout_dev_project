@@ -13,7 +13,7 @@ from uiux.trainer_parts.consts import (
     BOARD_SCALES, GENERATED_MODES, MAX_RESERVE_CHUNKS, MIN_TEXT_PX, MODES, PROBE_LINES, RESERVE_SAMPLES,
     TEXT_PAD_X, TEXT_PAD_Y, TEXT_SIZES, TEXT_SPACING, _finger,
 )
-from uiux.widgets import board_width_room, keep_on_screen, place_over, screen_room
+from uiux.widgets import board_height_room, board_width_room, keep_on_screen, place_over, screen_room
 
 
 class ViewMixin:
@@ -24,7 +24,9 @@ class ViewMixin:
         # s — пікселі (з масштабом екрана), шрифти — у пунктах, їх масштабує сам Tk
         b, s, fs = self.board, self.board_scale * ui_scale(), self.board_scale
         b.delete("all")
-        cells = key_cells(self.geometry, self.geometry_name, max_width=board_width_room(self.win) / s)
+        per_row, _ = render.layer_arrangement(self.geometry, self.geometry_name, s,
+                                              board_width_room(self.win), board_height_room(self.win))
+        cells = key_cells(self.geometry, self.geometry_name, per_row=per_row)
         heights = {pos["id"]: render.cell_height(pos, self.geometry) for pos, _, _, _ in cells}
         width = max(x + cw for _, x, _, cw in cells) * s
         height = max(y + heights[pos["id"]] for pos, _, y, _ in cells) * s

@@ -5,8 +5,8 @@ import tkinter as tk
 from core.layout_factory import build_key_from_position
 from uiux import layer_view, render, tooltip
 from core import personal
+from uiux.app_parts import keys as keys_mod
 from uiux.app_parts.keys import KeyLabel, Slot, _extra_char, layer_mark, layout_key, style_key
-from uiux.widgets import board_width_room
 from uiux.theme import DROP_BLOCKED, DROP_OK, DROP_TEXT, FONT, SLOT, TEXT_DIM, px, ui_scale
 
 
@@ -27,26 +27,27 @@ class BoardMixin:
     def build_grid(self):
         """Побудова сітки слотів на основі геометрії"""
         base_x, base_y = px(layer_view.BASE_X), px(layer_view.BASE_Y)  # та сама сітка, що й у вкладках шарів
-        gap = px(render.GAP)  # Відстань між кнопками
+        gap = round(render.GAP * self.board_scale)  # Відстань між кнопками (дошка однієї руки буває зменшена)
         # відпущена клавіша прилипає до найближчого слота в межах усієї його
         # клітинки (з проміжками), а не лише tolerance_x від центру
         self.tolerance = max(self.tolerance, math.hypot(self.key_width + gap, self.key_height + gap) / 2)
 
-        cells = render.key_cells(self.geometry, self.geometry_name, ui_scale(), board_width_room(self.root))
+        cells = render.key_cells(self.geometry, self.geometry_name, self.board_scale, self.layer_per_row)
+        keys_mod.set_font_fit(self.board_scale / ui_scale())   # зменшена дошка — дрібніші написи
         # ширина вікна під дошку й кнопки — _fit_window()
         for pos, x, y, width in cells:
             x, y = base_x + x, base_y + y
-            height = render.cell_height(pos, self.geometry, ui_scale())   # ISO Enter — на два ряди
+            height = render.cell_height(pos, self.geometry, self.board_scale)   # ISO Enter — на два ряди
             slot = Slot(pos, x, y, width, height)
-            slot.notch = render.cell_notch(pos, self.geometry, ui_scale())
+            slot.notch = render.cell_notch(pos, self.geometry, self.board_scale)
 
             # Малюємо заглушку (контур слота) для візуалізації; «Г» (ISO Enter) — колоною, без вирізу
             left = slot.notch[0] if slot.notch else 0
             tk.Frame(self.board, bg=SLOT, width=width - left, height=height).place(x=x + left, y=y)
             self.slots.append(slot)
         # однією рукою: над кожним шаром — що він і яку клавішу тримати (інакше шар — як друга рука)
-        for text, cx, top in render.layer_captions(self.geometry, self.geometry_name, ui_scale(),
-                                                     board_width_room(self.root)):
+        for text, cx, top in render.layer_captions(self.geometry, self.geometry_name, self.board_scale,
+                                                     self.layer_per_row):
             tk.Label(self.board, text=text, bg=self.board.cget("bg"), fg=TEXT_DIM,
                      font=(FONT, 9, "bold")).place(x=base_x + cx, y=base_y + top - px(3), anchor="s")
 

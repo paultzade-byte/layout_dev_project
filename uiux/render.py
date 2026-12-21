@@ -56,7 +56,7 @@ SVG_FONT = "Ubuntu, 'DejaVu Sans', 'Segoe UI', Arial, sans-serif"
 
 
 LAYER_GAP = 60   # px між шарами на дошці / картинці (однією рукою)
-LAYERS_PER_ROW = 2   # панелей шарів у ряд, коли всі поруч не влазять в екран (key_cells max_width)
+LAYERS_PER_ROW = 2   # панелей шарів у ряд, коли всі поруч не влазять в екран (layer_arrangement)
 
 
 def layer_side(geometry: dict) -> int:
@@ -66,12 +66,12 @@ def layer_side(geometry: dict) -> int:
 
 
 def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0,
-                   max_width: int | None = None) -> list[tuple[str, int, int]]:
+                   per_row: int | None = None) -> list[tuple[str, int, int]]:
     """[(підпис, x центру, y верху шару)] — «шар N · утримуй <клавішу>» над кожним шаром однієї руки."""
     by_id = {p["id"]: p for p in geometry["positions"]}
     held = {int(layer): by_id.get(pid, {}) for layer, pid in (geometry.get("layer_keys") or {}).items()}
     groups: dict[int, list] = {}
-    for pos, x, y, width in key_cells(geometry, geometry_name, scale, max_width):
+    for pos, x, y, width in key_cells(geometry, geometry_name, scale, per_row):
         if pos.get("layer"):
             groups.setdefault(pos["layer"], []).append((x, y, width))
     out = []
@@ -84,8 +84,25 @@ def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0,
     return out
 
 
-def _span_x(raw) -> int:
-    return max(x + w for _, x, _, w in raw) - min(x for _, x, _, _ in raw)
+def layer_arrangement(geometry: dict, geometry_name: str, scale: float,
+                      room_w: float, room_h: float) -> tuple[int | None, float]:
+    """(per_row, fit) для дошки однієї руки з шарами на екрані room_w x room_h px: розстановка
+    (усі шари в ряд або по LAYERS_PER_ROW, наступні — під основним), за якої дошку треба
+    зменшувати найменше, і множник fit <= 1 до scale, щоб вона влізла (1 — влазить як є).
+    Без шарів — (None, 1.0). Автор, 2026-12-21: на 1920x1080 зі шкалою 1.35 три шари не влазили
+    ні в ряд (ширина), ні стовпчиком (висота)."""
+    if not geometry.get("layers") or geometry["layers"] < 2:
+        return None, 1.0
+    options = [None] + ([LAYERS_PER_ROW] if geometry["layers"] > LAYERS_PER_ROW else [])
+    best = (None, -1.0)
+    for per_row in options:
+        cells = key_cells(geometry, geometry_name, 1.0, per_row)
+        w = max(x + cw for _, x, _, cw in cells)
+        h = max(y + cell_height(pos, geometry) for pos, _, y, _ in cells)
+        fit = min(1.0, room_w / (w * scale), room_h / (h * scale))
+        if fit > best[1] + 1e-9:
+            best = (per_row, fit)
+    return best
 
 
 def _arrange_layers(raw, base, h: int, side: int, per_row: int):
@@ -107,7 +124,7 @@ def _arrange_layers(raw, base, h: int, side: int, per_row: int):
 
 
 def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0,
-              max_width: int | None = None) -> list[tuple[dict, int, int, int]]:
+              per_row: int | None = None) -> list[tuple[dict, int, int, int]]:
     """[(position, x, y, width)] — верхній лівий кут і ширина клавіші в px,
     від (0, 0) дошки. Та сама сітка, що й у GUI (LayoutBuilderApp.build_grid).
     scale — множник (GUI: theme.ui_scale() на екранах з масштабом Windows).
@@ -136,16 +153,12 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0,
     # шари (персональний профіль, core/personal.py): копія половини збоку від основної, з
     # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша). Основний шар
     # лишається на боці своєї руки: права — шари ліворуч, ліва — праворуч
-    # max_width (px екрана, вже з scale): шари в один ряд, якщо влазять; інакше — по LAYERS_PER_ROW у ряд,
-    # наступні — під основним (ANSI/ISO лише лівою: три панелі поруч — 1742 px, ширше за екран 1366/1600;
-    # стовпчиком — вище за 1080 зі шкалою, тож на широкому екрані — поруч)
+    # per_row — скільки панелей у ряд (None — усі в один ряд); наступні — під основним.
+    # Який вибрати під екран — layer_arrangement
     base = [(x, y, width) for pos, x, y, width in raw if not pos.get("layer")]
     if len(base) < len(raw):
         layers = 1 + max(pos.get("layer", 0) for pos, *_ in raw)
-        arranged = _arrange_layers(raw, base, h, layer_side(geometry), layers)
-        if max_width is not None and layers > LAYERS_PER_ROW and _span_x(arranged) * scale > max_width:
-            arranged = _arrange_layers(raw, base, h, layer_side(geometry), LAYERS_PER_ROW)
-        raw = arranged
+        raw = _arrange_layers(raw, base, h, layer_side(geometry), per_row or layers)
     min_x = min(x for _, x, _, _ in raw)
     min_y = min(y for _, _, y, _ in raw)
     return [(pos, round((x - min_x) * scale), round((y - min_y) * scale), round(width * scale))

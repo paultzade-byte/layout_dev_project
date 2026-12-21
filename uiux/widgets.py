@@ -39,9 +39,18 @@ BOARD_SIDE_ROOM = 120   # px (до масштабу): рамки вікна + п
 
 
 def board_width_room(win) -> int:
-    """Скільки ширини дошка може зайняти на екрані (render.key_cells max_width: шари однієї руки
-    в один ряд, якщо влазять)."""
+    """Скільки ширини дошка може зайняти на екрані (render.layer_arrangement: шари однієї руки
+    в ряд чи стовпчиком і чи зменшувати дошку)."""
     return win.winfo_screenwidth() - px(BOARD_SIDE_ROOM)
+
+
+BOARD_CHROME_H = 360    # px (до масштабу): усе у вікні, крім клавіш дошки (заголовок, штраф, кнопки, поля)
+
+
+def board_height_room(win) -> int:
+    """Скільки висоти клавіші дошки можуть зайняти на екрані (без заголовка вікна, панелі задач,
+    штрафу й кнопок)."""
+    return win.winfo_screenheight() - px(SCREEN_BOTTOM + TITLE_BAR + BOARD_CHROME_H)
 
 
 def screen_room(win) -> int:
