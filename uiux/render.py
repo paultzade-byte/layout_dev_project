@@ -440,6 +440,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     geometry = geometry_config(args.geometry)
+    if args.layout != "-":
+        from core import altgr
+        geometry = altgr.with_side(geometry, altgr.side_from_file(args.layout) or altgr.DEFAULT_SIDE)
     layout = build_layout(geometry)
     if args.layout != "-":
         chars = {d["position_id"]: d["char"] for d in json.loads(Path(args.layout).read_text(encoding="utf-8"))}

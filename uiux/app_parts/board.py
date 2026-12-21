@@ -127,23 +127,27 @@ class BoardMixin:
     def _altgr_tip(self, widget) -> str:
         extra = _extra_char(widget, widget.key)
         return (f"AltGr+«{widget.key.char}» = «{extra}».\nТягни цей символ на іншу літеру — "
-                "AltGr переїде туди (якщо там уже є свій — поміняються).")
+                "AltGr переїде туди (якщо там уже є свій — поміняються)."
+                + ("\nКлацни — змінити або прибрати." if self._altgr_editable(widget) else ""))
 
     def _altgr_hover(self, widget, x: float, y: float) -> None:
         """Підсвітка мітки під курсором (прямокутник під символом) і курсор «тягнути»."""
         if self._altgr_drag is not None:
             return
-        on = self._altgr_draggable(widget) and self._altgr_hit(widget, x, y)
+        add = self._altgr_addable(widget, x, y)      # порожній кут: «+» (app_parts/altgr.py)
+        on = add or self._altgr_draggable(widget) and self._altgr_hit(widget, x, y)
         if on == getattr(widget, "altgr_hot", False):
             return
         widget.altgr_hot = on
         if on:
+            if add:
+                widget.itemconfig(widget.altgr_id, text="+", state="normal")
             box = widget.bbox(widget.altgr_id)
             pad = px(2)
             widget.coords(widget.altgr_bg_id, box[0] - pad, box[1], box[2] + pad, box[3])
             widget.itemconfig(widget.altgr_bg_id, fill=DROP_OK, state="normal")
             widget.itemconfig(widget.altgr_id, fill=DROP_TEXT)
-            widget.config(cursor="fleur")
+            widget.config(cursor="hand2" if add else "fleur")
         else:
             widget.itemconfig(widget.altgr_bg_id, state="hidden")
             widget.config(cursor="hand2")
@@ -200,6 +204,7 @@ class BoardMixin:
 
     def _key_press(self, event):
         widget = event.widget
+        self._altgr_note_press(event)
         if self._layer_draggable(widget):
             return self._layer_press(event)
         if not (self._altgr_draggable(widget) and self._altgr_hit(widget, event.x, event.y)):
@@ -222,11 +227,15 @@ class BoardMixin:
         self._altgr_motion(event)
 
     def _key_release(self, event):
+        click = self._altgr_click(event)      # клік по AltGr / куті клавіші (app_parts/altgr.py)
         if self._layer_drag is not None:
-            return self._layer_release(event)
-        if self._altgr_drag is None:
-            return self.on_drag_release(event)
-        self._altgr_release(event)
+            self._layer_release(event)
+        elif self._altgr_drag is None:
+            self.on_drag_release(event)
+        else:
+            self._altgr_release(event)
+        if click:
+            click()
 
     def _altgr_target(self, source, x_root, y_root):
         """(клавіша під курсором або None, чи можна туди покласти)."""

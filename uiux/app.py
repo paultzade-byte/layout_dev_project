@@ -3,6 +3,7 @@
 
     tips.py    підказки й теплова карта        modes.py   режими, «Руки», стартові файли
     window.py  розмір і положення вікна        search.py  Start / Stop пошуку, черга воркера
+    altgr.py   бік AltGr і символи на ньому (дві руки)
     board.py   дошка, drag&drop, AltGr, замороз. menus.py   меню CPU і «Статистика»
     knobs.py   повзунки, пресети, ваги          files.py   Відкрити / Зберегти, меню «Файли»
     zmk.py     шари Corne, «На клаву» / «З клави»
@@ -34,6 +35,7 @@ from uiux.theme import (
 )
 from uiux.toast import Toasts
 from uiux.widgets import IconButton, emblem
+from uiux.app_parts.altgr import AltgrMixin
 from uiux.app_parts.board import BoardMixin
 from uiux.app_parts.buttons import ButtonPanel, make_button
 from uiux.app_parts.consts import HEAT_TITLES, NEW_LOOK, geometry_enabled
@@ -63,7 +65,7 @@ from uiux.app_parts.layout_data import (  # noqa: E402,F401
 )
 
 
-class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMixin, MenusMixin, KnobsMixin,
+class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMixin, AltgrMixin, MenusMixin, KnobsMixin,
                        FilesMixin, ZmkMixin, ScoreMixin):
     def __init__(
         self,

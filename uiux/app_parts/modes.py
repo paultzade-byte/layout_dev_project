@@ -4,7 +4,7 @@ import copy
 import tkinter as tk
 from config import settings
 from config.main_config import GEOMETRY_TITLES, geometry_config, load_moves, start_layout
-from core import features, personal
+from core import altgr, features, personal
 from core.layout_factory import build_layout
 from core.models import Layout
 from core.scorer import MovementScoringEngine
@@ -39,6 +39,8 @@ class ModesMixin:
             self.geometry = personal.derive_geometry(self.geometry, profile.hand, name, self._n_chars(name),
                                                      wanted)
             self._layer_keys[self._mode_key()] = dict(self.geometry["layer_keys"])
+        else:
+            self.geometry = altgr.with_side(self.geometry, self._altgr_side_for(name))
         if "altgr" in self.geometry:
             # своя копія: мітку AltGr можна перетягнути на іншу літеру (_altgr_drop),
             # спільний GEOMETRIES не чіпаємо
