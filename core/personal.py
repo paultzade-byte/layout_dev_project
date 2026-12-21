@@ -218,6 +218,8 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
             continue
         if hand.disabled and position.get("one_hand") is False:
             continue                              # TLDE: однією рукою задалеко для літери
+        if hand.disabled and altgr_side(position) not in (None, active):
+            continue                              # однією рукою — лише AltGr з боку руки, що друкує
         if hand_name == hand.disabled:
             if not (_either_thumb(position) and _finger_of(position) == "thumb"):
                 continue
@@ -301,12 +303,6 @@ def altgr_side(position: Dict[str, Any]) -> Optional[str]:
     """"left" / "right" — AltGr однієї руки (лівий Alt як AltGr / правий Alt), None — не AltGr."""
     side = position.get("altgr_side")
     return side if side in HANDS else None
-
-
-def altgr_holders(geometry: Dict[str, Any]) -> Dict[str, int]:
-    """{сторона: id} клавіш AltGr похідної геометрії (однією рукою на звичайній клавіатурі)."""
-    return {altgr_side(p): p["id"] for p in geometry.get("positions", [])
-            if altgr_side(p) and can_hold_layer(p)}
 
 
 def can_hold_layer(position: Dict[str, Any]) -> bool:

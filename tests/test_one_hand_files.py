@@ -142,18 +142,16 @@ def test_left_hand_layers_ansi_iso():
         assert len(on3) == len(personal.movable_chars(start_layout(geo))) - 2 * per
 
 
-@pytest.mark.parametrize("side,pid", [("left", 43), ("right", 37)])
-def test_altgr_side_saved_and_read(tmp_path, side, pid):
-    derived, layout = one_hand(ANSI, "right", {2: pid})
-    assert derived["layer_keys"][2] == pid
-    assert personal.altgr_holders(derived) == {"left": 43, "right": 37}
-    by_pos = {p["id"]: p for p in derived["positions"]}
-    assert personal.altgr_side(by_pos[pid]) == side
-    path = tmp_path / f"{side}.json"
-    data = save(layout, derived, path)
-    check_one_hand_file(data, derived, ANSI, "right")
-    back, _ = ModesMixin._fit_start_file(ANSI, "right", path, start_layout(ANSI))
-    assert back.layer_keys == {1: 36, 2: pid}
+@pytest.mark.parametrize("geo,off,own,other", [(ANSI, "right", 43, 37), (ANSI, "left", 37, 43),
+                                               (ISO, "right", 43, 37), (ISO, "left", 37, 43)])
+def test_one_hand_keeps_only_own_altgr(tmp_path, geo, off, own, other):
+    """Однією рукою — лише AltGr руки, що друкує; у файлі другого AltGr нема, файл читається назад."""
+    derived, layout = one_hand(geo, off)
+    ids = {p["id"] for p in derived["positions"]}
+    assert own in ids and other not in ids
+    data = save(layout, derived, tmp_path / "x.json")
+    assert other not in {d["position_id"] for d in data}
+    check_one_hand_file(data, derived, geo, off)
 
 
 def test_old_file_with_caps_layer_falls_back_to_altgr(tmp_path):

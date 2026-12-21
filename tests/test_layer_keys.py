@@ -47,7 +47,9 @@ def test_left_hand_third_layer_on_altgr_not_caps():
     assert d["layers"] == 3 and d["layer_keys"] == {1: 36, 2: 43}
     by_id = {p["id"]: p for p in d["positions"]}
     assert by_id[43]["finger"] == "L_thumb" and by_id[43]["keysym"] == "Alt_L"
-    assert by_id[37]["finger"] == "L_thumb"                    # правий AltGr — теж для лівого великого
+    assert 37 not in by_id                                     # правий AltGr лише лівою не малюється
+    right = {p["id"]: p for p in derive(ANSI, "left")["positions"]}
+    assert 37 in right and 43 not in right                     # лише правою — правий AltGr, лівого нема
     on2 = [p for p in d["positions"] if p.get("layer") == 2]
     assert any(p["finger"] == "L_pinky" for p in on2)
     on1 = [p for p in d["positions"] if p.get("layer") == 1]
@@ -61,8 +63,9 @@ def test_wanted_layer_key_and_fallbacks():
     assert derive(ANSI, "left", {1: 39})["layer_keys"] == {1: 36}   # Tab — лівої руки, її нема
     # Caps шар не тримає ніколи: старий файл з Caps — типові клавіші
     assert derive(ANSI, "right", {2: 40})["layer_keys"] == {1: 36, 2: 43}
-    assert derive(ANSI, "right", {2: 37})["layer_keys"] == {1: 36, 2: 37}   # AltGr справа
-    assert derive(ANSI, "left", {1: 43})["layer_keys"] == {1: 43}   # лівий Alt — і правій руці
+    # старий файл з AltGr не з того боку — типовий AltGr руки, що друкує
+    assert derive(ANSI, "right", {2: 37})["layer_keys"] == {1: 36, 2: 43}
+    assert derive(ANSI, "left", {1: 43})["layer_keys"] == {1: 36}
     assert derive(CORNE, "right", {"1": 34})["layer_keys"] == {1: 34}
     assert derive(CORNE, "right")["layer_keys"] == {1: 33}     # ⌫ / Alt під лівим великим
     assert derive(CORNE, "left")["layer_keys"] == {1: 37}
@@ -164,8 +167,8 @@ def test_hold_without_tap_is_layer_at_once():
 
 def test_hold_keysyms_from_geometry():
     assert layer_hold.hold_keysyms(derive(ANSI, "right")) == {"space": 1, "Alt_L": 2, "Meta_L": 2}
-    assert layer_hold.hold_keysyms(derive(ANSI, "right", {2: 37})) == {
-        "space": 1, "ISO_Level3_Shift": 2, "Alt_R": 2}
+    # лише лівою правого AltGr нема: старий файл з ним — шар на лівому Alt
+    assert layer_hold.hold_keysyms(derive(ANSI, "right", {2: 37})) == {"space": 1, "Alt_L": 2, "Meta_L": 2}
     # Alt з Shift X11 називає Meta_L — та сама клавіша; 33 (⌫) шле лише Alt
     assert layer_hold.hold_keysyms(derive(CORNE, "right")) == {"Alt_L": 1, "Meta_L": 1}
     assert layer_hold.shift_layers(derive(CORNE, "right")) == set()
@@ -342,11 +345,12 @@ def test_gui_corne_hold_shift_key_and_user_shift(tmp_path, monkeypatch):
 
 
 @needs_display
-def test_gui_altgr_side_menu(tmp_path, monkeypatch):
-    """«Руки ▾» → «AltGr зліва / справа»: шар 3 лише лівою — на лівому Alt (типово) або правому AltGr;
-    літери ті самі, Caps мітку шару не приймає. Лише правою (2 шари, AltGr не тримає шар) — пунктів нема."""
+def test_gui_one_hand_shows_only_own_altgr(tmp_path, monkeypatch):
+    """Однією рукою на дошці лише AltGr руки, що друкує (лише лівою — лівий Alt як AltGr, лише
+    правою — правий AltGr); вибору сторони в «Руки ▾» нема. Caps мітку шару не приймає."""
     monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
     from uiux import app as A
+    from uiux import render
     popups = []
     monkeypatch.setattr(A.tk.Menu, "tk_popup", lambda self, *a, **k: popups.append(self))
     root = tk.Tk()
@@ -354,33 +358,22 @@ def test_gui_altgr_side_menu(tmp_path, monkeypatch):
         ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves(ANSI), geometry_name=ANSI,
                                 on_layout_changed=A.make_score_display(A.STATISTIC, A.MOVES_CONFIG))
         root.update()
-        assert ui.altgr_side() is None                          # обома руками
+        ids = lambda: {s.id for s in ui.slots}
+        assert 37 in ids() and 43 not in ids()                  # обома руками — звичайна дошка
         assert ui.set_hand("right")                             # друкує ліва
         root.update()
-        assert ui.altgr_side() == "left" and ui.geometry["layer_keys"] == {1: 36, 2: 43}
+        assert ui.geometry["layer_keys"] == {1: 36, 2: 43}
+        assert 43 in ids() and 37 not in ids()
         caps = next(s.current_key for s in ui.slots if s.id == 40)
         assert not caps.can_hold                                # тягнути мітку шару на Caps не можна
-        letters = sorted(k.char for k in ui.layout.keys if len(k.char) == 1 and not personal.is_filler(k.char))
+        captions = [t for t, _, _ in render.layer_captions(ui.geometry, ANSI)]
+        assert captions == ["шар 2 · утримуй пробіл", "шар 3 · утримуй AltGr зліва"]
         ui.show_hands_menu()
         menu = popups[-1]
-        labels = [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)
-                  if menu.type(i) == "radiobutton"]
-        assert "AltGr зліва (лівий Alt)" in labels and "AltGr справа" in labels
-        right = labels.index("AltGr справа")
-        menu.invoke([i for i in range(menu.index("end") + 1) if menu.type(i) == "radiobutton"][right])
+        assert not any("AltGr" in str(menu.entrycget(i, "label"))
+                       for i in range(menu.index("end") + 1) if menu.type(i) == "radiobutton")
+        assert ui.set_hand("left")                              # друкує права
         root.update()
-        assert ui.altgr_side() == "right" and ui.geometry["layer_keys"] == {1: 36, 2: 37}
-        assert sorted(k.char for k in ui.layout.keys
-                      if len(k.char) == 1 and not personal.is_filler(k.char)) == letters
-        from uiux import render
-        captions = [t for t, _, _ in render.layer_captions(ui.geometry, ANSI)]
-        assert captions == ["шар 2 · утримуй пробіл", "шар 3 · утримуй AltGr справа"]
-        assert ui.set_altgr_side("left") and ui.geometry["layer_keys"] == {1: 36, 2: 43}
-        assert ui.set_hand("left")                              # друкує права: 2 шари, лише пробіл
-        root.update()
-        assert ui.altgr_side() is None and not ui.set_altgr_side("right")
-        ui.show_hands_menu()
-        assert not any("AltGr" in str(popups[-1].entrycget(i, "label"))
-                       for i in range(popups[-1].index("end") + 1) if popups[-1].type(i) == "radiobutton")
+        assert 37 in ids() and 43 not in ids()
     finally:
         root.destroy()
