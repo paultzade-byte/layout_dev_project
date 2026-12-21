@@ -65,3 +65,24 @@ def test_key_cells_scale_for_hidpi():
     plain, big = key_cells(g, "generic_105_alpha"), key_cells(g, "generic_105_alpha", 1.5)
     for (_, x, y, w), (_, bx, by, bw) in zip(plain, big):
         assert abs(bx - 1.5 * x) <= 1 and abs(by - 1.5 * y) <= 1 and abs(bw - 1.5 * w) <= 1
+
+
+def test_one_hand_three_layers_wrap_under_base():
+    """ANSI/ISO лише лівою — 3 шари: не більше двох панелей у ряд (три поруч — 1742 px, ширше
+    за екран 1366); третій шар — під основним, без порожнього ряду зверху."""
+    from core import personal
+    for name in ("generic_105_alpha", "generic_105_iso"):
+        _, _, derived = personal.personal_setup(
+            name, personal.Personal(hand=personal.HandProfile(disabled="right")))
+        assert derived["layers"] == 3
+        cells = render.key_cells(derived, name)
+        width = max(x + w for _, x, _, w in cells)
+        base_x = {x for p, x, _, _ in cells if not p.get("layer")}
+        assert width < 1200
+        by_layer = {}
+        for p, x, y, _ in cells:
+            by_layer.setdefault(p.get("layer", 0), []).append((x, y))
+        base_bottom = max(y for _, y in by_layer[0]) + derived["key_height"]
+        top3 = min(y for _, y in by_layer[2])
+        assert top3 == base_bottom + render.LAYER_GAP
+        assert min(x for x, _ in by_layer[2]) >= min(base_x)

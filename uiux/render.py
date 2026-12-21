@@ -56,6 +56,7 @@ SVG_FONT = "Ubuntu, 'DejaVu Sans', 'Segoe UI', Arial, sans-serif"
 
 
 LAYER_GAP = 60   # px між шарами на дошці / картинці (однією рукою)
+LAYERS_PER_ROW = 2   # панелей шарів у ряд; далі — наступний ряд під ними
 
 
 def layer_side(geometry: dict) -> int:
@@ -111,10 +112,25 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tu
     # шари (персональний профіль, core/personal.py): копія половини збоку від основної, з
     # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша). Основний шар
     # лишається на боці своєї руки: права — шари ліворуч, ліва — праворуч
-    base = [(x, width) for pos, x, _, width in raw if not pos.get("layer")]
+    # не більше LAYERS_PER_ROW панелей у ряд: третій шар — під основним (ANSI/ISO лише лівою:
+    # три панелі поруч — 1742 px, ширше за екран 1366/1600)
+    base = [(x, y, width) for pos, x, y, width in raw if not pos.get("layer")]
     if len(base) < len(raw):
-        span = (max(x + wd for x, wd in base) - min(x for x, _ in base) + LAYER_GAP) * layer_side(geometry)
-        raw = [(pos, x + pos.get("layer", 0) * span, y, width) for pos, x, y, width in raw]
+        span = (max(x + wd for x, _, wd in base) - min(x for x, _, _ in base) + LAYER_GAP) * layer_side(geometry)
+        # ряд панелей r: верх його найвищої клавіші — на base_top + r * row_h (без порожніх рядів зверху)
+        base_top = min(y for _, y, _ in base)
+        row_h = max(y for _, y, _ in base) + h + LAYER_GAP - base_top
+        tops: dict[int, int] = {}
+        for pos, _, y, _ in raw:
+            r = pos.get("layer", 0) // LAYERS_PER_ROW
+            tops[r] = min(tops.get(r, y), y)
+
+        def place(pos, x, y):
+            layer = pos.get("layer", 0)
+            r = layer // LAYERS_PER_ROW
+            dy = base_top + r * row_h - tops[r] if r else 0
+            return x + (layer % LAYERS_PER_ROW) * span, y + dy
+        raw = [(pos, *place(pos, x, y), width) for pos, x, y, width in raw]
     min_x = min(x for _, x, _, _ in raw)
     min_y = min(y for _, _, y, _ in raw)
     return [(pos, round((x - min_x) * scale), round((y - min_y) * scale), round(width * scale))
