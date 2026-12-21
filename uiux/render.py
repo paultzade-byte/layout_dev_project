@@ -48,7 +48,8 @@ MOD_LABELS = {
     "corne_42": {"SPA": "⌫", "CE": "␣"},
     # Dactyl: службові назви довші за 1 символ — щоб не рахувались літерами
     "dactyl": {"BSPC": "⌫", "SHFT": "⇧", "SPC": "␣"},
-    "generic_105_alpha": {"Shft": "⇧ Shift", "SPA": "", "CE": "AltGr", "Enter": "Enter ⏎"},
+    # LAG — лівий Alt як AltGr (лише однією рукою, geometry.json one_hand_positions)
+    "generic_105_alpha": {"Shft": "⇧ Shift", "SPA": "", "CE": "AltGr", "LAG": "AltGr", "Enter": "Enter ⏎"},
 }
 # ISO — ті самі службові клавіші, що ANSI (same_ids_as у geometry.json)
 MOD_LABELS["generic_105_iso"] = MOD_LABELS["generic_105_alpha"]
@@ -81,11 +82,23 @@ def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0,
     out = []
     for layer, cells in sorted(groups.items()):
         holder = held.get(layer, {})
-        name = "пробіл" if holder.get("types_space") else MOD_LABELS.get(geometry_name, {}).get(
-            holder.get("default", ""), holder.get("default", "")) or "великий палець"
+        name = holder_name(holder, geometry_name)
         x0, x1 = min(x for x, _, _ in cells), max(x + w for x, _, w in cells)
         out.append((f"шар {layer + 1} · утримуй {name}", (x0 + x1) // 2, min(y for _, y, _ in cells)))
     return out
+
+
+def holder_name(holder: dict, geometry_name: str) -> str:
+    """Назва клавіші, що тримає шар, для підписів: «пробіл», «AltGr зліва», «Caps»…"""
+    from core.personal import altgr_side
+    if holder.get("types_space"):
+        return "пробіл"
+    name = MOD_LABELS.get(geometry_name, {}).get(holder.get("default", ""), holder.get("default", ""))
+    side = altgr_side(holder)
+    if side:
+        return f"{name} {'зліва' if side == 'left' else 'справа'}"
+    return name or "великий палець"
+
 
 
 def layer_arrangement(geometry: dict, geometry_name: str, scale: float,

@@ -100,6 +100,9 @@ class ModesMixin:
         current = dict(self.geometry.get("layer_keys") or {})
         if self.processor.is_running or not self.hand_off or current.get(layer) == position_id:
             return False
+        target = next((p for p in self.geometry["positions"] if p["id"] == position_id), None)
+        if target is None or not personal.can_hold_layer(target):
+            return False                          # Caps (holds_layer: false), літера, копія шару
         wanted = dict(current)
         other = next((l for l, pid in current.items() if pid == position_id), None)
         if other is not None:
@@ -118,10 +121,11 @@ class ModesMixin:
     def _mod_title(self, position: dict) -> str:
         """Назва службової клавіші для повідомлень: «пробіл», «Caps»…"""
         from uiux import render
-        label = render.MOD_LABELS.get(self.geometry_name, {}).get(position.get("default", ""), position.get("default"))
+        label = render.holder_name(position, self.geometry_name)
         if position.get("types_space"):
             return "пробіл"
-        return f"«{label}»" if label else "порожній великий" if "thumb" in position.get("finger", "") else "клавіша"
+        has_label = render.MOD_LABELS.get(self.geometry_name, {}).get(position.get("default", ""), position.get("default"))
+        return f"«{label}»" if has_label else "порожній великий" if "thumb" in position.get("finger", "") else "клавіша"
 
     def _mode_key(self, name: str | None = None, hand_off=...):
         return (name or self.geometry_name, self.hand_off if hand_off is ... else hand_off)
@@ -137,7 +141,43 @@ class ModesMixin:
                              ("right", "Лише ліва (права вимкнена)")):
             menu.add_radiobutton(label=title, value=str(value), variable=self._hands_var,
                                  command=lambda v=value: self.set_hand(v))
+        side = self.altgr_side()
+        if side:
+            # шар, що тримає AltGr: лівий Alt як AltGr або правий — як зручніше руці
+            menu.add_separator()
+            self._altgr_side_var = tk.StringVar(value=side)
+            for value, title in (("left", "AltGr зліва (лівий Alt)"), ("right", "AltGr справа")):
+                menu.add_radiobutton(label=title, value=value, variable=self._altgr_side_var,
+                                     command=lambda v=value: self.set_altgr_side(v))
         return popup_below(menu, self.button_hands)
+
+    def _altgr_layer(self) -> tuple[int, str] | None:
+        """(шар, сторона) — шар однієї руки, який тримає AltGr; None — такого нема."""
+        if not self.hand_off:
+            return None
+        holders = personal.altgr_holders(self.geometry)
+        if len(holders) < 2:
+            return None
+        sides = {pid: side for side, pid in holders.items()}
+        for layer, pid in sorted((self.geometry.get("layer_keys") or {}).items()):
+            if pid in sides:
+                return int(layer), sides[pid]
+        return None
+
+    def altgr_side(self) -> str | None:
+        """"left" / "right" — з якого боку AltGr, що тримає шар; None — шар не на AltGr."""
+        found = self._altgr_layer()
+        return found[1] if found else None
+
+    def set_altgr_side(self, side: str) -> bool:
+        """Шар на AltGr — лівий Alt (як AltGr) або правий Alt. False — нема такого шару / пошук іде."""
+        found = self._altgr_layer()
+        if found is None or side not in personal.HANDS:
+            return False
+        layer, current = found
+        if side == current:
+            return True
+        return self.set_layer_key(layer, personal.altgr_holders(self.geometry)[side])
 
     # «Клавіатура ▾»: одна кнопка з назвою поточної, у меню — усі (GEOMETRIES_ORDER)
     def _mode_title(self) -> str:

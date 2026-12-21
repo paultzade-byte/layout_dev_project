@@ -207,15 +207,22 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
     blocked = set(hand.blocked_positions.get(geometry_name, ()))
     active = _active_hand(hand)
     positions = []
-    for source in geometry["positions"]:
+    sources = list(geometry["positions"])
+    if hand.disabled:
+        # однією рукою: лівий Alt як AltGr (на звичайній клавіатурі; обома руками його нема на дошці)
+        sources += geometry.get("one_hand_positions", [])
+    for source in sources:
         position = dict(source)
         hand_name = _hand_of(position)
         if position["id"] in blocked:
             continue
+        if hand.disabled and position.get("one_hand") is False:
+            continue                              # TLDE: однією рукою задалеко для літери
         if hand_name == hand.disabled:
-            if not (position.get("shared") and _finger_of(position) == "thumb"):
+            if not (_either_thumb(position) and _finger_of(position) == "thumb"):
                 continue
-            # пробіл звичайної клавіатури — під обома великими: лишається руці, що друкує
+            # пробіл звичайної клавіатури — під обома великими, AltGr — під будь-яким: лишається руці,
+            # що друкує
             position["hand"] = _HAND_PREFIX[active]
             position["finger"] = f"{_HAND_PREFIX[active]}_thumb"
         finger = _finger_of(position)
@@ -284,9 +291,29 @@ def _busy(slot: Dict[str, Any], holder: Dict[str, Any]) -> bool:
             and slot["finger"] == holder["finger"])
 
 
+def _either_thumb(position: Dict[str, Any]) -> bool:
+    """Клавіша під великим, якою однією рукою користується рука, що друкує, хоч би з якого боку
+    вона була: пробіл (shared — під обома великими) і AltGr (either_thumb — правий чи лівий Alt)."""
+    return bool(position.get("shared") or position.get("either_thumb"))
+
+
+def altgr_side(position: Dict[str, Any]) -> Optional[str]:
+    """"left" / "right" — AltGr однієї руки (лівий Alt як AltGr / правий Alt), None — не AltGr."""
+    side = position.get("altgr_side")
+    return side if side in HANDS else None
+
+
+def altgr_holders(geometry: Dict[str, Any]) -> Dict[str, int]:
+    """{сторона: id} клавіш AltGr похідної геометрії (однією рукою на звичайній клавіатурі)."""
+    return {altgr_side(p): p["id"] for p in geometry.get("positions", [])
+            if altgr_side(p) and can_hold_layer(p)}
+
+
 def can_hold_layer(position: Dict[str, Any]) -> bool:
-    """Чи може клавіша тримати шар: службова (role mod) фізична клавіша, не копія шару."""
-    return position.get("role") == "mod" and not position.get("layer")
+    """Чи може клавіша тримати шар: службова (role mod) фізична клавіша, не копія шару. Caps — ні
+    (holds_layer: false): ОС без прошивки не розрізняє тап і утримання, Caps Lock вмикався б."""
+    return (position.get("role") == "mod" and not position.get("layer")
+            and position.get("holds_layer", True) is not False)
 
 
 def _layer_holders(geometry, positions, wanted: Dict[int, int], active: str):
