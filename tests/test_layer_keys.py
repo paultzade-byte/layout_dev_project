@@ -364,6 +364,10 @@ def test_gui_one_hand_shows_only_own_altgr(tmp_path, monkeypatch):
         root.update()
         assert ui.geometry["layer_keys"] == {1: 36, 2: 43}
         assert 43 in ids() and 37 not in ids()
+        assert ui.geometry["altgr"] == {}                       # AltGr тримає шар: позначок AltGr нема
+        on3 = {k.char for k in ui.layout.keys if k.layer == 2}
+        assert {"'", "ї", "ґ"} <= on3                           # що було на AltGr — на шарі AltGr
+        assert not ui._unsaved_changes()                         # щойно увімкнений режим — без «збережи?»
         caps = next(s.current_key for s in ui.slots if s.id == 40)
         assert not caps.can_hold                                # тягнути мітку шару на Caps не можна
         captions = [t for t, _, _ in render.layer_captions(ui.geometry, ANSI)]

@@ -129,10 +129,11 @@ def test_gui_beta10_hands_only(tmp_path, monkeypatch):
         root.update()
         assert {k.hand.value for k in ui.layout.keys} == {"left"}
         uni = A.STATISTIC["unigrams"]
+        pins = personal.altgr_layer_pins(ui.geometry)           # ї ґ ' — на шарі AltGr, поза частотою
         by_layer = {}
         for k in ui.layout.keys:
             if k.char and len(k.char) == 1 and not personal.is_filler(k.char) and not k.is_frozen \
-                    and k.finger.value != 5:
+                    and k.finger.value != 5 and k.char not in pins:
                 by_layer.setdefault(k.layer, []).append(uni.get(k.char, 0))
         layers = sorted(by_layer)
         assert len(layers) >= 2

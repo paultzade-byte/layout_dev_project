@@ -89,7 +89,8 @@ class ModesMixin:
                 k.layer and not k.char for k in layout.keys):
             layout.layer_keys = dict(self.geometry.get("layer_keys") or {})
             return layout
-        fitted = personal.fit_chars(build_layout(self.geometry), layout, self.statistic.get("unigrams"))
+        fitted = personal.fit_chars(build_layout(self.geometry), layout, self.statistic.get("unigrams"),
+                                    self.geometry)
         fitted.layer_keys = dict(self.geometry.get("layer_keys") or {})
         return fitted
 
@@ -300,10 +301,18 @@ class ModesMixin:
         except (OSError, ValueError, TypeError):
             return None
 
+    def _default_altgr(self) -> dict:
+        """Типові AltGr-символи режиму: з geometry.json; однією рукою, коли AltGr тримає шар, — жодних
+        (ї ґ ' — літери шару AltGr, personal.altgr_layer_pins)."""
+        if self.geometry.get("altgr_layer") is not None:
+            return {}
+        return dict(geometry_config(self.geometry_name).get("altgr") or {})
+
     def _set_altgr(self, mapping: dict | None) -> None:
-        """AltGr-символи дошки -> mapping (на місці: віджети тримають той самий словник)."""
+        """AltGr-символи дошки -> mapping (на місці: віджети тримають той самий словник). Однією
+        рукою, коли AltGr тримає шар, AltGr-символів нема."""
         altgr = self.geometry.get("altgr")
-        if mapping is None or altgr is None:
+        if mapping is None or altgr is None or self.geometry.get("altgr_layer") is not None:
             return
         altgr.clear()
         altgr.update(mapping)
@@ -371,7 +380,7 @@ class ModesMixin:
         wanted = personal.layer_keys_from_data(data)     # клавіші шару, з якими файл збережено
         derived = personal.derive_geometry(geometry_config(name), hand, name,
                                            len(personal.movable_chars(fallback)), wanted)
-        layout = personal.fit_chars(build_layout(derived), fallback)
+        layout = personal.fit_chars(build_layout(derived), fallback, geometry=derived)
         layout.layer_keys = dict(derived["layer_keys"])
         try:
             if layout_data_problem(data, layout) is None:

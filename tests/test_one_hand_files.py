@@ -31,7 +31,7 @@ def one_hand(geo, off, wanted=None):
     source = start_layout(geo)
     derived = personal.derive_geometry(geometry_config(geo), personal.HandProfile(disabled=off), geo,
                                        len(personal.movable_chars(source)), wanted)
-    layout = personal.fit_chars(build_layout(derived), source, STATISTIC["unigrams"])
+    layout = personal.fit_chars(build_layout(derived), source, STATISTIC["unigrams"], derived)
     layout.layer_keys = dict(derived["layer_keys"])
     return derived, layout
 
@@ -56,8 +56,10 @@ def check_one_hand_file(data, derived, geo, off):
     assert set(ids) == set(by_pos), "файл — рівно позиції похідної геометрії"
     by_id = {d["position_id"]: d for d in data}
 
-    # абетка та сама, що в режимі обома руками, кожна літера рівно раз, заповнювачів у файлі нема
-    assert letters(d["char"] for d in data) == letters(personal.movable_chars(start_layout(geo)))
+    # абетка та сама, що в режимі обома руками (+ символи AltGr, коли AltGr тримає шар), кожна літера
+    # рівно раз, заповнювачів у файлі нема
+    expected = set(personal.movable_chars(start_layout(geo))) | set(personal.altgr_layer_pins(derived))
+    assert letters(d["char"] for d in data) == letters(expected)
     assert not any(personal.is_filler(d["char"]) for d in data if d["char"])
     file_letters = [d["char"] for d in data if len(d["char"]) == 1]
     assert len(file_letters) == len(set(file_letters))
@@ -91,11 +93,15 @@ def check_one_hand_file(data, derived, geo, off):
             assert not any(p.get("layer") == layer and p["finger"] == pos["finger"]
                            for p in derived["positions"])
 
-    # шари за частотою: найрідша літера шару частіша за найчастішу наступного (вільні — не рахуються)
+    # шари за частотою: найрідша літера шару частіша за найчастішу наступного (вільні — не рахуються);
+    # символи AltGr (ї ґ ') — закріплені за шаром AltGr, поза частотою
+    pins = personal.altgr_layer_pins(derived)
+    for char, layer in pins.items():
+        assert any(d["char"] == char and d.get("layer", 0) == layer for d in data)
     freq = STATISTIC["unigrams"]
     on_layer = {}
     for d in data:
-        if len(d["char"]) == 1 and not d.get("is_frozen"):
+        if len(d["char"]) == 1 and not d.get("is_frozen") and d["char"] not in pins:
             on_layer.setdefault(d.get("layer", 0), []).append(freq.get(d["char"], 0.0))
     for layer in range(1, derived["layers"]):
         if on_layer.get(layer):
@@ -139,7 +145,17 @@ def test_left_hand_layers_ansi_iso():
                 slots[p.get("layer", 0)] = slots.get(p.get("layer", 0), 0) + 1
         assert slots == {0: per, 1: per, 2: per}
         on3 = [k.char for k in layout.keys if k.layer == 2 and len(k.char) == 1 and not personal.is_filler(k.char)]
-        assert len(on3) == len(personal.movable_chars(start_layout(geo))) - 2 * per
+        extra = {"'"} - set(personal.movable_chars(start_layout(geo)))     # ANSI: апостроф був лише на AltGr
+        assert len(on3) == len(personal.movable_chars(start_layout(geo))) + len(extra) - 2 * per
+        assert {"'", "ї", "ґ"} <= set(on3)                               # те, що було на AltGr, — на шарі AltGr
+        assert derived["altgr"] == {}                                     # AltGr+літера більше нічого не дає
+
+
+def test_right_hand_keeps_altgr_symbols():
+    """Лише правою AltGr шар не тримає: AltGr-символи лишаються, апострофа-літери не додаємо."""
+    derived, layout = one_hand(ANSI, "left")
+    assert derived["altgr"] == geometry_config(ANSI)["altgr"] and "altgr_layer" not in derived
+    assert "'" not in {k.char for k in layout.keys}
 
 
 @pytest.mark.parametrize("geo,off,own,other", [(ANSI, "right", 43, 37), (ANSI, "left", 37, 43),

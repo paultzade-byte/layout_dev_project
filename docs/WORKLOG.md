@@ -2385,4 +2385,10 @@ prerelease, якщо в тегу є «-». Run 45621495845 зелений; zip s
 Старий файл з AltGr не з того боку відкривається з типовим AltGr. Тести: `test_gui_one_hand_shows_only_own_altgr`,
 `test_one_hand_keeps_only_own_altgr` (ANSI/ISO × обидві руки). Скріни riso/planet 1920×1080 — один AltGr.
 Дворукий вибір сторони AltGr і літери на шарі AltGr — сесія «altgr add», гілка feat/two-hand-altgr.
-Відкрито: «лише лівою — більше літер на шарі AltGr» — уточнити в автора.
+**Лише лівою — шар AltGr (автор, 2026-12-21):** AltGr тримає шар, тож AltGr+літера більше нічого не дає.
+Символи, що були на AltGr (ї ґ ', і ґ з тильди), — літери шару AltGr (`derive_geometry` → `altgr_layer`,
+`altgr_layer_chars`, `altgr = {}`; `altgr_layer_pins`; `fit_chars(..., geometry)` додає ' на ANSI;
+`tier_by_frequency(..., pins)` ставить їх на шар AltGr першими, решта шару — найрідші з шару 2).
+ANSI лише лівою: основний «авдеиклнопрстуі», шар 2 «,.бгжзймхцчшьюя», шар 3 «'фщєїґ». Лише правою AltGr шар не
+тримає — AltGr-символи лишаються. `_default_altgr()` (modes) — типові AltGr режиму для «Відкрити» й «збережи?».
+Автор перевіряє в застосунку 2026-12-22.

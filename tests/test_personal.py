@@ -5,6 +5,7 @@ import pytest
 
 from config.main_config import STATISTIC, geometry_config, load_moves, start_layout
 from core.layout_factory import build_layout
+from core import personal as personal_mod
 from core.personal import (
     LAYER_ID_STEP, derive_geometry, fit_chars, is_filler, movable_chars, personal_moves,
     personal_setup, profile_from_dict, strip_fillers, tier_by_frequency,
@@ -27,7 +28,8 @@ def test_one_hand_keeps_only_other_hand_and_all_chars(geo, side):
     assert {k.hand.value for k in layout.keys} == {other}
     assert derived["layers"] >= 2
     placed = sorted(k.char for k in layout.keys if k.char and not is_filler(k.char) and not k.is_frozen)
-    assert placed == sorted(movable_chars(start_layout(geo)))
+    # + символи AltGr (ї ґ '), коли AltGr тримає шар: вони — літери цього шару
+    assert placed == sorted(set(movable_chars(start_layout(geo))) | set(personal_mod.altgr_layer_pins(derived)))
     for key in layout.keys:
         if key.layer:
             assert key.position_id == key.layer * LAYER_ID_STEP + key.position_id % LAYER_ID_STEP
@@ -196,9 +198,11 @@ def _layer_chars(layout):
     return out
 
 
-def _tiered(by_layer):
-    """Кожна літера нижчого шару частіша за кожну вищого (правило автора 2026-12-21)."""
+def _tiered(by_layer, pins=None):
+    """Кожна літера нижчого шару частіша за кожну вищого (правило автора 2026-12-21); pins —
+    закріплені за шаром (ї ґ ' на шарі AltGr) — не рахуються."""
     uni = STATISTIC["unigrams"]
+    by_layer = {layer: chars - set(pins or {}) for layer, chars in by_layer.items()}
     layers = sorted(by_layer)
     return all(min(uni.get(c, 0) for c in by_layer[a]) >= max(uni.get(c, 0) for c in by_layer[b])
                for a, b in zip(layers, layers[1:]))
@@ -209,9 +213,11 @@ def _tiered(by_layer):
 def test_one_hand_base_layer_holds_most_frequent(geo, side):
     """Однією рукою: основний шар — найчастіші літери, шар 2 — менш уживані; пошук
     переставляє лише в межах шару, тож після нього правило те саме."""
-    layout, moves, _ = personal_setup(geo, profile(disabled=side))
+    layout, moves, derived = personal_setup(geo, profile(disabled=side))
     before = _layer_chars(layout)
-    assert len(before) >= 2 and _tiered(before)
+    pins = personal_mod.altgr_layer_pins(derived)
+    assert len(before) >= 2 and _tiered(before, pins)
+    assert all(char in before[layer] for char, layer in pins.items())
     optimizer = LayoutOptimizerSA(layout, STATISTIC, moves, config={"seed": 1, "polish": False})
     optimizer.run_optimization(layout, iterations=300)
     assert _layer_chars(optimizer.best_layout) == before

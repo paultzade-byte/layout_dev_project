@@ -2,7 +2,7 @@
 
 import copy
 from config import settings
-from config.main_config import GEOMETRY_TITLES, geometry_config
+from config.main_config import GEOMETRY_TITLES
 from config.paths import layouts_dir
 from core import personal
 from core.about import VERSION
@@ -97,7 +97,7 @@ class FilesMixin:
             return True
         altgr = self._file_altgr(path, start)
         if altgr is None:      # файл без AltGr (чи вбудована) — стартує з типових geometry.json
-            altgr = geometry_config(self.geometry_name).get("altgr") or {}
+            altgr = self._default_altgr()
         return dict(self.geometry.get("altgr") or {}) != dict(altgr)
 
     def _before_restart(self) -> bool:
@@ -185,7 +185,7 @@ class FilesMixin:
             messagebox.showerror("Відкрити", f"{Path(path).name}: {problem}")
             return
         # старий файл без AltGr — типові з геометрії
-        self._set_altgr(altgr_from_data(data, self.layout) or geometry_config(self.geometry_name).get("altgr"))
+        self._set_altgr(altgr_from_data(data, self.layout) or self._default_altgr())
         self._apply_recorded_state(data)
         self._set_current_file(path)
         self.status_var.set(f"Відкрито: {path} · {self.status_var.get()}")
