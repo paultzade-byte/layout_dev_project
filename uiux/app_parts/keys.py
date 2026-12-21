@@ -101,7 +101,7 @@ def layout_key(widget, width: int | None = None, height: int | None = None) -> N
         w, h = getattr(widget, "size", (w, h))
     widget.size = (w, h)
     edge = px(2)                                 # рамка (highlightthickness)
-    widget.coords(widget.altgr_id, w - px(5), px(2))
+    widget.coords(widget.altgr_id, w - px(render.ALTGR_INSET), px(render.ALTGR_TOP))
     widget.coords(widget.layer_mark_id, px(5), px(2))
     cap = getattr(widget, "cap", None)
     lift = px(keycap.BOTTOM.get(KEY_STYLE, 0)) if cap is not None else 0   # нижній борт / смужка ковпачка

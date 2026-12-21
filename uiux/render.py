@@ -37,6 +37,10 @@ TITLE_H = 34          # смуга заголовка над клавішами
 FOOTER_H = 46         # рядок під дошкою (навантаження пальців на тепловій мапі)
 # Риска орієнтира на F і J (position "homing" у geometry.json): ширина, товщина, відступ від низу (px).
 HOMING_W, HOMING_H, HOMING_BOTTOM = 14, 3, 5
+# AltGr-символ у правому верхньому куті: відступ від правого краю клавіші (px). Було 5 — на скінах з
+# товстою рамкою / заокругленим кутом символ лягав на межу (автор, 2026-12-21: на 3–4 px лівіше)
+ALTGR_INSET = 9
+ALTGR_TOP = 4     # відступ згори на дошці (було 2: крапки ї лягали на верхню рамку в riso)
 
 # Підписи службових клавіш (role: mod). У corne_42 мітки в geometry.json
 # переплутані (WORKLOG «Наступні кроки» 4): 33 — Backspace, 36 — пробіл.
@@ -315,7 +319,7 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
             _png_shape(draw, x0, y0, c, s, c["color"])
             draw.text(center, c["label"], font=key_font, fill=c["ink"], anchor="mm")
             if c["altgr"]:  # AltGr-символ — дрібно в правому верхньому куті
-                draw.text((x0 + (c["w"] - 5) * s, y0 + 3 * s), c["altgr"], font=altgr_font,
+                draw.text((x0 + (c["w"] - ALTGR_INSET) * s, y0 + 3 * s), c["altgr"], font=altgr_font,
                           fill=c["ink"], anchor="ra")
             if c["note"]:  # теплова мапа: відсоток — дрібно внизу
                 draw.text((center[0], y0 + (c["h"] - 3) * s), c["note"], font=note_font,
@@ -380,7 +384,7 @@ def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtit
         parts.append(f'<text x="{cx}" y="{cy}" font-family="{SVG_FONT}" font-weight="bold" font-size="{size}" '
                      f'text-anchor="middle" dominant-baseline="central" fill="{fill}">{escape(c["label"])}</text>')
         if c["altgr"]:
-            parts.append(f'<text x="{x + c["w"] - 5}" y="{y + 3}" font-family="{SVG_FONT}" font-weight="bold" '
+            parts.append(f'<text x="{x + c["w"] - ALTGR_INSET}" y="{y + 3}" font-family="{SVG_FONT}" font-weight="bold" '
                          f'font-size="13" text-anchor="end" dominant-baseline="hanging" fill="{c["ink"]}">'
                          f'{escape(c["altgr"])}</text>')
         if c["note"]:
