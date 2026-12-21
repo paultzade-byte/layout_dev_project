@@ -175,7 +175,7 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         # «Учень» — поки заглушка (справжній — окрема програма, docs/PLAN_personal.md)
         self.button_student = _button(top, "Учень", self._on_student)
         self.button_student.pack(side="left", padx=(0, px(6)))
-        if features.enabled("hand_select"):
+        if features.enabled("calibration"):
             tooltip.add(self.button_student, STUDENT_TIP)
         else:   # фічафлаг (core/features.py): «незабаром»
             self.button_student.config(state="disabled")

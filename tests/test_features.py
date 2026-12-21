@@ -11,7 +11,7 @@ from uiux.app_parts.consts import GEOMETRIES_ORDER
 ROOT = Path(__file__).resolve().parents[1]
 
 
-SHIPPED = {"skins": True, "hand_select": False, "dactyl": False}
+SHIPPED = {"skins": True, "hand_select": False, "dactyl": False, "calibration": False}
 
 
 def test_shipped_flags():
@@ -106,5 +106,39 @@ def test_gui_flags_on(tmp_path, monkeypatch):
         assert ui.button_hands.cget("state") == "normal" and menu.entrycget(dactyl, "state") == "normal"
         assert menu.entrycget(dactyl, "label").strip() == "Dactyl"
         assert ui.button_settings.winfo_ismapped()
+    finally:
+        root.destroy()
+
+
+@gui
+def test_gui_beta10_hands_only(tmp_path, monkeypatch):
+    """Конфігурація beta.10: скіни + «Руки ▾»; Dactyl і «Учень» — далі «незабаром».
+    Однією рукою на ISO: основний шар — найчастіші літери."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    monkeypatch.setenv("UKR_FEATURES", "skins,hand_select")
+    from core import personal
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_iso"), geometry_name="generic_105_iso")
+        root.update()
+        assert ui.button_hands.cget("state") == "normal"
+        menu = ui._mode_menu()
+        assert menu.entrycget(GEOMETRIES_ORDER.index("dactyl"), "state") == "disabled"
+        assert ui.set_hand("right") and ui.hand_off == "right"
+        root.update()
+        assert {k.hand.value for k in ui.layout.keys} == {"left"}
+        uni = A.STATISTIC["unigrams"]
+        by_layer = {}
+        for k in ui.layout.keys:
+            if k.char and len(k.char) == 1 and not personal.is_filler(k.char) and not k.is_frozen \
+                    and k.finger.value != 5:
+                by_layer.setdefault(k.layer, []).append(uni.get(k.char, 0))
+        layers = sorted(by_layer)
+        assert len(layers) >= 2
+        assert all(min(by_layer[a]) >= max(by_layer[b]) for a, b in zip(layers, layers[1:]))
+        tw = ui.on_train()
+        root.update()
+        assert tw.button_student.cget("state") == "disabled"
     finally:
         root.destroy()
