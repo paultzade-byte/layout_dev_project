@@ -12,6 +12,7 @@ Pillow, без браузера/inkscape — щоб працювало і в з�
 
 import argparse
 import json
+import math
 import sys
 from datetime import datetime
 from html import escape
@@ -122,10 +123,23 @@ def layer_arrangement(geometry: dict, geometry_name: str, scale: float,
     return best
 
 
+def _layer_span(raw, h: int, side: int) -> int:
+    """Крок між сусідніми шарами: найменший, за якого в кожному ряду між клавішами шарів лишається
+    LAYER_GAP. Пробіл і AltGr нижче за літери шарів, тож шари не відсувають (автор, 2026-12-22)."""
+    need = 0
+    for a, ax, ay, aw in raw:
+        for b, bx, by, bw in raw:
+            steps = b.get("layer", 0) - a.get("layer", 0)
+            if steps > 0 and abs(ay - by) < h:        # той самий ряд (Dactyl — зі зсувом колонок)
+                overlap = ax + aw - bx if side > 0 else bx + bw - ax
+                need = max(need, math.ceil((overlap + LAYER_GAP) / steps))
+    return need
+
+
 def _arrange_layers(raw, base, h: int, side: int, per_row: int):
     """Панелі шарів: по per_row у ряд (основний — перший), ряд r — під попереднім; верх найвищої
     клавіші ряду — на base_top + r * row_h (без порожніх рядів зверху: шар 3 без клавіші в ряду цифр)."""
-    span = (max(x + wd for x, _, wd in base) - min(x for x, _, _ in base) + LAYER_GAP) * side
+    span = _layer_span(raw, h, side) * side
     base_top = min(y for _, y, _ in base)
     row_h = max(y for _, y, _ in base) + h + LAYER_GAP - base_top
     tops: dict[int, int] = {}
@@ -168,7 +182,7 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0,
             x += split_gap
         raw.append((pos, x, pos["row"] * pitch_y + pos.get("offset_y", 0), width))
     # шари (персональний профіль, core/personal.py): копія половини збоку від основної, з
-    # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша). Основний шар
+    # проміжком LAYER_GAP у кожному ряду — лише на показ (у скорері це та сама фізична клавіша). Основний шар
     # лишається на боці своєї руки: права — шари ліворуч, ліва — праворуч
     # per_row — скільки панелей у ряд (None — усі в один ряд); наступні — під основним.
     # Який вибрати під екран — layer_arrangement
