@@ -122,7 +122,8 @@ class FingersWindow:
                     bg, fg = soft, BUTTON_TEXT
                 else:
                     bg, fg = BUTTON, BUTTON_TEXT
-                b.config(bg=bg, fg=fg, activebackground=theme.blend(TEXT, bg, 0.12), state=state)
+                b.config(bg=bg, fg=fg, activebackground=theme.blend(TEXT, bg, 0.12), state=state,
+                         disabledforeground=fg if level == chosen else TEXT_DIM)   # «×» видно і в неактивної
         default = all(v == personal.DEFAULT_STRENGTH[k.split(".")[1]] for k, v in self.levels.items()
                       if not self._off(k))
         self.button_preset.config(state="disabled" if default else "normal")
