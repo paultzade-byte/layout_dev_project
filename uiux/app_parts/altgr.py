@@ -3,7 +3,6 @@
 Перетягування символу з літери на літеру — board.py; логіка без Tk — core/altgr.py."""
 
 import tkinter as tk
-from config.main_config import geometry_config
 from core import altgr
 from uiux.app_parts.buttons import make_menu, popup_below
 from uiux.theme import DROP_OK, DROP_TEXT, FONT, px
@@ -44,7 +43,7 @@ class AltgrMixin:
         if side == altgr.side_of(self.geometry):
             return True
         self._altgr_sides[self.geometry_name] = side
-        self.geometry["positions"] = altgr.with_side(geometry_config(self.geometry_name), side)["positions"]
+        self.geometry["positions"] = self._hand_geometry(self.geometry_name, self._personal().hand)["positions"]
         self.positions_by_id = {p["id"]: p for p in self.geometry["positions"]}
         for key in self.layout.keys:
             self._resync_key_geometry(key)

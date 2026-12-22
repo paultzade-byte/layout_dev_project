@@ -4,7 +4,7 @@ import tkinter as tk
 from core import personal
 from core.layout_factory import build_key_from_position
 from core.models import Finger, Key
-from uiux import keycap, render
+from uiux import finger_marks, keycap, render
 from uiux.theme import (
     FILL_TEXT, FINGER_COLORS, FONT, FROZEN_BG, FROZEN_FG, KEY_FONT, KEY_STYLE, KEY_TEXT, PANEL, SLOT,
     TEXT_DIM, px,
@@ -28,11 +28,14 @@ def fitted(font: tuple) -> tuple:
     return (font[0], max(6, round(font[1] * FONT_FIT)), *font[2:])
 
 
-def style_key(widget, border: str | None = None, finger: Finger | None = None) -> None:
+def style_key(widget, border: str | None = None, slot: "Slot | None" = None) -> None:
     """Єдине місце, де задається вигляд клавіші. Під час перетягування:
-    border — рамка (DROP_OK / DROP_BLOCKED), finger — зона пальця, в яку
-    клавіша потрапить (попередній перегляд кольору)."""
+    border — рамка (DROP_OK / DROP_BLOCKED), slot — місце, куди
+    клавіша потрапить (попередній перегляд кольору зони пальця)."""
     key = widget.key
+    finger = slot.finger if slot is not None else key.finger
+    # сила пальця / клавіша вимкненого (uiux/finger_marks.py) — належить місцю, не літері
+    mark = getattr(widget, "marks", {}).get(slot.id if slot is not None else key.position_id, finger_marks.PLAIN)
     # cap — палець, у кольорі якого ковпачок у стилі скіна малює layout_key (uiux/keycap.py);
     # None — клавішу заливає сам віджет (старий вигляд, теплова мапа, заморожена)
     cap = None
@@ -50,11 +53,14 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
         bg, fg = SLOT, TEXT_DIM
     elif widget.is_frozen:
         bg, fg = FROZEN_BG, FROZEN_FG
+    elif mark.cover is not None:
+        bg, fg, cap = keycap.OFF_FACE if KEY_STYLE == "fill" else PANEL, keycap.OFF_TEXT, finger
     elif KEY_STYLE == "fill":
-        bg, fg = FINGER_COLORS.get(finger or key.finger, TEXT_DIM), FILL_TEXT
+        bg = keycap.face_color(finger, "fill", mark.step) if finger in FINGER_COLORS else TEXT_DIM
+        fg = FILL_TEXT
     else:   # ковпачок у стилі скіна; рамка підсвітки (перетягування) — колір дошки
-        bg, fg, cap = PANEL, KEY_TEXT, finger or key.finger
-    widget.cap = cap
+        bg, fg, cap = PANEL, KEY_TEXT, finger
+    widget.cap, widget.cap_mark = cap, mark
     border = border or (TEXT_DIM if mod and KEY_STYLE != "fill" else FROZEN_FG if widget.is_frozen else bg)
     # службові клавіші (Shft, SPA...) — підписи як на картинці (render.MOD_LABELS)
     text = getattr(widget, "labels", {}).get(key.char, key.char)
@@ -104,7 +110,7 @@ def layout_key(widget, width: int | None = None, height: int | None = None) -> N
     widget.coords(widget.altgr_id, w - px(render.ALTGR_INSET), px(render.ALTGR_TOP))
     widget.coords(widget.layer_mark_id, px(5), px(2))
     cap = getattr(widget, "cap", None)
-    lift = px(keycap.BOTTOM.get(KEY_STYLE, 0)) if cap is not None else 0   # нижній борт / смужка ковпачка
+    lift = px(keycap.lift(widget.cap_mark)) if cap is not None else 0   # нижній борт / смужка ковпачка
     notch = getattr(widget, "notch", None)
     cx, cy = render.text_center(w, h, notch)     # у «Г» (ISO Enter) — посередині колони
     widget.coords(widget.note_id, cx, h - px(2))
@@ -121,8 +127,8 @@ def layout_key(widget, width: int | None = None, height: int | None = None) -> N
         keycap.draw_shape(widget, 0, 0, render.cell_rects(w, h, notch), fill, border, edge)
     left = notch[0] if notch else 0              # ковпачок скіна в «Г» — у колоні (прямокутником)
     if cap is not None:
-        keycap.draw(widget, edge + left, edge, w - edge, h - edge, cap, tag="cap")
-    elif KEY_STYLE != "fill":
+        keycap.draw(widget, edge + left, edge, w - edge, h - edge, cap, tag="cap", mark=widget.cap_mark)
+    else:
         widget.delete("cap")
 
 

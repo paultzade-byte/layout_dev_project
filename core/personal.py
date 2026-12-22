@@ -301,13 +301,28 @@ def is_letter_slot(position: Dict[str, Any]) -> bool:
 
 def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: str,
                     n_chars: int, layer_keys: Optional[Dict[int, int]] = None) -> Dict[str, Any]:
-    """Геометрія під руку: див. докстрінг модуля. n_chars — скільки літер (рухомих
+    """Геометрія під руку (_derive). Бажані клавіші шару лишають замало місця (палець, що тримає
+    шар, — один з небагатьох увімкнених) — тоді типові: вимкнений палець не має ламати режим."""
+    if layer_keys:
+        try:
+            return _derive(geometry, hand, geometry_name, n_chars, layer_keys)
+        except ValueError:
+            pass
+    return _derive(geometry, hand, geometry_name, n_chars, None)
+
+
+def _derive(geometry: Dict[str, Any], hand: HandProfile, geometry_name: str,
+            n_chars: int, layer_keys: Optional[Dict[int, int]]) -> Dict[str, Any]:
+    """Див. докстрінг модуля. n_chars — скільки літер (рухомих
     символів) треба розмістити; від нього залежить кількість шарів.
 
     layer_keys — {шар: id службової клавіші, що його тримає} (перетягнута мітка «шар» на
     дошці / поле "layer_key" у файлі); чого нема або не підходить — типові
     (``layer_key_defaults`` геометрії). Палець, що тримає шар (не великий), не натискає
-    клавіші цього шару — їх у шарі немає."""
+    клавіші цього шару — їх у шарі немає.
+
+    Для показу (uiux/finger_marks.py): позиція вимкненого пальця має ``covers`` — чия вона була
+    (``finger`` — хто її тепер бере); ``finger_levels`` геометрії — нетипові сили {"left.ring": 5}."""
     blocked = set(hand.blocked_positions.get(geometry_name, ()))
     active = _active_hand(hand)
     covers = _cover_plan(geometry, hand)
@@ -338,6 +353,7 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
                 cover = covers.get(position["id"])
                 if cover is None:
                     continue
+                position["covers"] = finger
                 position["finger"] = f"{_HAND_PREFIX[hand_name]}_{cover}"
                 position["home_col"] = 0          # чужа колонка: для пальця-замінника — дотична
                 position["base_cost"] = position.get("base_cost", 1.0) * hand.reassign_cost
@@ -378,6 +394,7 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
     if "altgr_positions" in derived:
         derived["altgr_positions"] = {k: v for k, v in derived["altgr_positions"].items() if int(k) in kept_ids}
     derived["positions"] = positions
+    derived["finger_levels"] = strengths_to_dict(hand.fingers)
     derived["layers"] = layers
     derived["layer_keys"] = {layer: holder["id"] for layer, holder in chosen.items()}
     altgr_layer = next((layer for layer, holder in chosen.items() if altgr_side(holder)), None)
@@ -465,6 +482,33 @@ def layer_keys_from_data(data: Any) -> Dict[int, int]:
                 and isinstance(pid, int) and not isinstance(pid, bool)):
             out[layer] = pid
     return out
+
+
+def layout_from_data(data: Any, geometry: Dict[str, Any], chars: List[str]) -> Optional[Layout]:
+    """Файл однієї руки, позиції якого не збігаються з поточними (збережено з іншими вимкненими
+    пальцями, тож шари мають інші клавіші) -> Layout з його літерами там, де вони у файлі; на
+    поточну геометрію його переносить fit_chars. geometry — базова; chars — літери режиму.
+    None — файл іншої клавіатури / з іншими літерами / зіпсований."""
+    known = {p["id"]: p for p in [*geometry["positions"], *geometry.get("one_hand_positions", [])]}
+    positions, by_id = [], {}
+    if not isinstance(data, list):
+        return None
+    for entry in data:
+        pid = entry.get("position_id") if isinstance(entry, dict) else None
+        if not isinstance(pid, int) or pid % LAYER_ID_STEP not in known or pid in by_id \
+                or not isinstance(entry.get("char"), str):
+            return None
+        by_id[pid] = entry
+        positions.append(dict(known[pid % LAYER_ID_STEP], id=pid, layer=pid // LAYER_ID_STEP))
+    letters = sorted(e["char"] for e in data if len(e["char"]) == 1 and not is_filler(e["char"]))
+    if letters != sorted(chars):
+        return None
+    layout = build_layout({**geometry, "positions": positions})
+    for key in layout.keys:
+        entry = by_id[key.position_id]
+        key.char, key.is_frozen = entry["char"], bool(entry.get("is_frozen"))
+    layout.layer_keys = layer_keys_from_data(data)
+    return layout
 
 
 def layer_moves(moves: Dict[str, Any], geometry: Dict[str, Any]) -> Dict[str, Any]:

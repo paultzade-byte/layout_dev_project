@@ -2,7 +2,7 @@
 
 import copy
 from config import settings
-from config.main_config import GEOMETRY_TITLES
+from config.main_config import GEOMETRY_TITLES, geometry_config
 from config.paths import layouts_dir
 from core import altgr as core_altgr
 from core import personal
@@ -86,10 +86,11 @@ class FilesMixin:
         щось перезапуск): літери, заморожені клавіші й AltGr-символи — усе, що пише «Зберегти»."""
         start, path = self._session_start_layout(self.geometry_name, self.hand_off)
         if self.hand_off:
+            start_keys = dict(start.layer_keys)
             # однією рукою: старт — на тих самих шарах; клавіші шару — теж частина файлу
             if {k.position_id for k in start.keys} != {k.position_id for k in self.layout.keys}:
                 start = self._fit_layout(start)
-            if path is not None and dict(start.layer_keys) != dict(self.geometry.get("layer_keys") or {}):
+            if path is not None and start_keys != dict(self.geometry.get("layer_keys") or {}):
                 return True
         if not self._board_is(start):
             return True
@@ -187,6 +188,8 @@ class FilesMixin:
             data = adapt_layout_data(raw, self.geometry)
             self._use_file_layer_keys(data)
             problem = self.layout_file_problem(data)
+            if problem and self.hand_off:
+                data, problem = self._refit_one_hand(data, problem)
         except (OSError, ValueError, KeyError, TypeError) as error:
             problem = f"файл не читається як розкладка: {error}"
         if problem:
@@ -196,11 +199,22 @@ class FilesMixin:
         if side:
             self.place_altgr(side)
         # старий файл без AltGr — типові з геометрії; {} — усі символи прибрано
-        symbols = altgr_from_data(data, self.layout)
+        symbols = altgr_from_data(raw if self.hand_off else data, self.layout)
         self._set_altgr(self._default_altgr() if symbols is None else symbols)
         self._apply_recorded_state(data)
         self._set_current_file(path)
         self.status_var.set(f"Відкрито: {path} · {self.status_var.get()}")
+
+    def _refit_one_hand(self, data, problem: str):
+        """Файл однієї руки, збережений з іншими вимкненими пальцями (на шарах інші клавіші), ->
+        (записи під поточну дошку, None); не підходить — (data, problem) як було."""
+        chars = [k.char for k in self.layout.keys if len(k.char) == 1 and not personal.is_filler(k.char)]
+        source = personal.layout_from_data(data, geometry_config(self.geometry_name), chars)
+        if source is None:
+            return data, problem
+        fitted = self._fit_layout(source)
+        return [{"position_id": k.position_id, "char": k.char, "is_frozen": k.is_frozen}
+                for k in fitted.keys], None
 
     def _use_file_layer_keys(self, data) -> None:
         """Однією рукою: файл збережено з іншими клавішами шару — спершу перебудувати шари під них

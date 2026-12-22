@@ -30,17 +30,10 @@ class ModesMixin:
     def _load_geometry(self, name: str, moves: dict | None = None):
         """Атрибути геометрії: позиції, розміри клавіш, ваги."""
         self.geometry_name = name
-        self.geometry = dict(geometry_config(name))
         profile = self._personal()
-        if self.hand_off or not profile.hand.fingers_default:
-            # геометрія під руку: лише її половина + шари (та сама клавіша з утриманим шаром);
-            # клавіші шару — перетягнуті / з файлу (_layer_keys), решта типові
-            wanted = self._layer_keys.get(self._mode_key())
-            self.geometry = personal.derive_geometry(self.geometry, profile.hand, name, self._n_chars(name),
-                                                     wanted)
+        self.geometry = self._hand_geometry(name, profile.hand)
+        if self.hand_off:
             self._layer_keys[self._mode_key()] = dict(self.geometry["layer_keys"])
-        else:
-            self.geometry = altgr.with_side(self.geometry, self._altgr_side_for(name))
         if "altgr" in self.geometry:
             # своя копія: мітку AltGr можна перетягнути на іншу літеру (_altgr_drop),
             # спільний GEOMETRIES не чіпаємо
@@ -59,6 +52,19 @@ class ModesMixin:
         self.key_height = round(self.geometry["key_height"] * self.board_scale)
         self.tolerance = round(self.geometry["tolerance_x"] * self.board_scale)
         self.stages = self.geometry["stages"]
+
+    def _hand_geometry(self, name: str, hand) -> dict:
+        """Геометрія режиму name під профіль руки hand: обома руками — з вибраним боком AltGr; однією
+        або з нетиповими силами пальців — похідна (personal.derive_geometry)."""
+        geometry = dict(geometry_config(name))
+        if not self.hand_off:
+            geometry = altgr.with_side(geometry, self._altgr_side_for(name))
+        if self.hand_off or not hand.fingers_default:
+            # лише її половина + шари (та сама клавіша з утриманим шаром);
+            # клавіші шару — перетягнуті / з файлу (_layer_keys), решта типові
+            geometry = personal.derive_geometry(geometry, hand, name, self._n_chars(name),
+                                                self._layer_keys.get(self._mode_key(name)))
+        return geometry
 
     def _build_engine(self):
         # heavy / depends on statistic / once per geometry
@@ -83,8 +89,9 @@ class ModesMixin:
         data = settings.load().get("finger_strength")
         return personal.strengths_to_dict(personal.strengths_from_dict(data))
 
-    def _finger_specs(self) -> dict:
-        return personal.strengths_from_dict(self._saved_strengths())
+    @staticmethod
+    def _finger_specs() -> dict:
+        return personal.strengths_from_dict(ModesMixin._saved_strengths())
 
     def show_fingers(self):
         from uiux.fingers_window import FingersWindow
@@ -134,6 +141,15 @@ class ModesMixin:
                 key.finger, key.hand, key.home_col, key.base_cost = f.finger, f.hand, f.home_col, f.base_cost
             layout.layer_keys = dict(self.geometry.get("layer_keys") or {})
             return layout
+        if self.hand_off and self._finger_specs():
+            # спершу — на шари зі звичайними пальцями: куди лягають літери, не має залежати від сил
+            # (інакше сама зміна сили робила б дошку «незбереженою»); потім — на поточні
+            plain = self._hand_geometry(self.geometry_name, personal.HandProfile(disabled=self.hand_off))
+            if {p["id"] for p in plain["positions"]} != {k.position_id for k in layout.keys}:
+                source = personal.fit_chars(build_layout(plain), layout, self.statistic.get("unigrams"), plain)
+                if {k.position_id for k in source.keys} == ids:
+                    return self._fit_layout(source)
+                layout = personal.strip_fillers(source)
         fitted = personal.fit_chars(build_layout(self.geometry), layout, self.statistic.get("unigrams"),
                                     self.geometry)
         fitted.layer_keys = dict(self.geometry.get("layer_keys") or {})
@@ -423,12 +439,36 @@ class ModesMixin:
 
     @staticmethod
     def _fit_start_file(name: str, hand_off: str, path, fallback: Layout):
-        """Збережений файл режиму однієї руки -> (layout на похідній геометрії, файл)."""
-        hand = personal.HandProfile(disabled=hand_off)
+        """Збережений файл режиму однієї руки -> (layout, файл): на похідній геометрії з поточними
+        силами пальців або зі звичайними; збережено з іншими вимкненими пальцями — як у файлі
+        (personal.layout_from_data), на дошку переносить _fit_layout."""
         try:
             data = OptimizationProcessor.layout_load(path)
         except (OSError, ValueError):
             return fallback, None
+        specs = ModesMixin._finger_specs()
+        for fingers in ([specs, {}] if specs else [{}]):
+            layout = ModesMixin._start_file_on(name, personal.HandProfile(hand_off, fingers), data, fallback)
+            if layout is not None:
+                return layout, Path(path)
+        base = geometry_config(name)
+        for chars in (personal.movable_chars(fallback), ModesMixin._one_hand_chars(name, hand_off, fallback)):
+            layout = personal.layout_from_data(data, base, chars)
+            if layout is not None:
+                return layout, Path(path)
+        return fallback, None
+
+    @staticmethod
+    def _one_hand_chars(name: str, hand_off: str, fallback: Layout) -> list[str]:
+        """Літери режиму однієї руки: стартові + ті, що з AltGr переїхали на його шар (ї ґ ')."""
+        derived = personal.derive_geometry(geometry_config(name), personal.HandProfile(disabled=hand_off), name,
+                                           len(personal.movable_chars(fallback)))
+        chars = personal.movable_chars(fallback)
+        return chars + [c for c in personal.altgr_layer_pins(derived) if c not in chars]
+
+    @staticmethod
+    def _start_file_on(name: str, hand, data, fallback: Layout) -> Layout | None:
+        """Файл однієї руки на геометрії під hand; None — позиції чи літери не збігаються."""
         wanted = personal.layer_keys_from_data(data)     # клавіші шару, з якими файл збережено
         derived = personal.derive_geometry(geometry_config(name), hand, name,
                                            len(personal.movable_chars(fallback)), wanted)
@@ -442,10 +482,10 @@ class ModesMixin:
                     if entry is not None and not (not entry["char"] and personal.is_filler(key.char)):
                         key.char = entry["char"]
                         key.is_frozen = bool(entry.get("is_frozen"))
-                return layout, Path(path)
-        except (OSError, ValueError, KeyError, TypeError):
+                return layout
+        except (ValueError, KeyError, TypeError):
             pass
-        return fallback, None
+        return None
 
     @staticmethod
     def default_layout(name: str, hand_off=None) -> Layout:
