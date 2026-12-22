@@ -3,7 +3,7 @@
 import math
 import tkinter as tk
 from core.layout_factory import build_key_from_position
-from uiux import layer_view, render, tooltip
+from uiux import finger_marks, layer_view, render, tooltip
 from core import personal
 from uiux.app_parts import keys as keys_mod
 from uiux.app_parts.keys import KeyLabel, Slot, _extra_char, layer_mark, layout_key, style_key
@@ -59,6 +59,7 @@ class BoardMixin:
         layer_holds = {pid: layer for layer, pid in (self.geometry.get("layer_keys") or {}).items()}
         holder_ids = {p["id"] for p in self.geometry["positions"] if personal.can_hold_layer(p)}
         mod_ids = {p["id"] for p in self.geometry["positions"] if p.get("role") == "mod"}
+        marks = finger_marks.marks(self.geometry)      # сила пальців кольором — спільне для всіх клавіш
         for pos, slot in zip(self.geometry["positions"], self.slots):
             key = self.keys_by_position[pos["id"]]
             #char = pos.get("default", "")
@@ -71,6 +72,7 @@ class BoardMixin:
             widget.altgr_fixed = {int(pid): ch for pid, ch in self.geometry.get("altgr_positions", {}).items()}
             widget.homing_ids = homing_ids
             widget.mod_ids = mod_ids
+            widget.marks = marks
             widget.layer_holds = layer_holds
             widget.can_hold = pos["id"] in holder_ids
             widget.key = key
@@ -342,7 +344,7 @@ class BoardMixin:
             # пальця, куди вона потрапить
             if target_key and not target_key.is_frozen:
                 style_key(target_key, DROP_OK)
-                style_key(widget, DROP_OK, finger=closest_slot.finger)
+                style_key(widget, DROP_OK, slot=closest_slot)
             elif target_key:
                 style_key(target_key, DROP_BLOCKED)
                 style_key(widget, DROP_BLOCKED)

@@ -6,7 +6,8 @@
 
 Не модальне, як «Налаштування»: друге натискання лише піднімає відкрите. Кожна зміна одразу
 йде в on_change({"left.ring": 5, ...} — лише нетипові) -> bool; False (напр. іде пошук) —
-вибір повертається назад. Сили — людини (settings.json "finger_strength"), не розкладки.
+вибір повертається назад. Рука, вимкнена в «Руки ▾» (hand_off), показана нулями й не редагується; її
+збережені сили не губляться — повертаються разом з рукою (set_hand_off). Сили — людини (settings.json "finger_strength"), не розкладки.
 """
 
 from __future__ import annotations
@@ -31,10 +32,12 @@ def level_text(level: int) -> str:
 
 
 class FingersWindow:
-    """FingersWindow.show(root, strengths, on_change) — відкрити або підняти відкрите."""
+    """FingersWindow.show(root, strengths, on_change, hand_off=None) — відкрити або підняти відкрите."""
 
-    def __init__(self, root: tk.Misc, strengths: dict, on_change, program: str = "ukr-layout"):
+    def __init__(self, root: tk.Misc, strengths: dict, on_change, program: str = "ukr-layout",
+                 hand_off: str | None = None):
         self.on_change = on_change
+        self.hand_off = hand_off
         self.levels = {f"{h}.{f}": personal.DEFAULT_STRENGTH[f] for h in personal.HANDS for f in personal.FINGERS}
         self.levels.update(personal.strengths_to_dict(personal.strengths_from_dict(strengths)))
         owner = root.winfo_toplevel()
@@ -92,22 +95,38 @@ class FingersWindow:
         """Лише нетипові сили — як у settings.json."""
         return {k: v for k, v in self.levels.items() if v != personal.DEFAULT_STRENGTH[k.split(".")[1]]}
 
+    def _off(self, key: str) -> bool:
+        """Палець руки, вимкненої в «Руки ▾»."""
+        return self.hand_off is not None and key.startswith(f"{self.hand_off}.")
+
+    def shown_level(self, key: str) -> int:
+        return 0 if self._off(key) else self.levels[key]
+
+    def set_hand_off(self, hand_off: str | None) -> None:
+        """«Руки ▾» змінили, поки вікно відкрите."""
+        self.hand_off = hand_off
+        self._restyle()
+
     def _restyle(self) -> None:
         """Вибрана сила — акцент; слабші за неї — притишений акцент (смужка «скільки сили»)."""
         soft = theme.blend(ACCENT, BUTTON, 0.4)
         for key, row in self.buttons.items():
-            chosen = self.levels[key]
+            chosen = self.shown_level(key)
+            state = "disabled" if self._off(key) else "normal"
             finger = personal_finger(key.split(".")[1])
-            self.swatches[key].config(bg=theme.FINGER_COLORS[finger] if chosen else theme.LINE)
+            self.swatches[key].config(bg=theme.FINGER_COLORS[finger] if chosen else theme.SLOT)
             for level, b in row.items():
                 if level == chosen:
                     bg, fg = (TEXT_DIM if level == 0 else ACCENT), theme.ACCENT_TEXT
+                    if self._off(key):      # неактивна кнопка пише й обводить TEXT_DIM — фон блідіший, щоб «×» було видно
+                        bg = theme.blend(TEXT_DIM, BUTTON, 0.25)
                 elif 0 < level < chosen:
                     bg, fg = soft, BUTTON_TEXT
                 else:
                     bg, fg = BUTTON, BUTTON_TEXT
-                b.config(bg=bg, fg=fg, activebackground=theme.blend(TEXT, bg, 0.12))
-        default = all(v == personal.DEFAULT_STRENGTH[k.split(".")[1]] for k, v in self.levels.items())
+                b.config(bg=bg, fg=fg, activebackground=theme.blend(TEXT, bg, 0.12), state=state)
+        default = all(v == personal.DEFAULT_STRENGTH[k.split(".")[1]] for k, v in self.levels.items()
+                      if not self._off(k))
         self.button_preset.config(state="disabled" if default else "normal")
 
     def _apply(self, levels: dict) -> bool:
@@ -120,12 +139,15 @@ class FingersWindow:
         return True
 
     def pick(self, key: str, level: int) -> bool:
+        if self._off(key):
+            return False
         if self.levels[key] == level:
             return True
         return self._apply({**self.levels, key: level})
 
     def on_preset(self) -> bool:
-        return self._apply({k: personal.DEFAULT_STRENGTH[k.split(".")[1]] for k in self.levels})
+        return self._apply({k: v if self._off(k) else personal.DEFAULT_STRENGTH[k.split(".")[1]]
+                            for k, v in self.levels.items()})
 
     def exists(self) -> bool:
         try:

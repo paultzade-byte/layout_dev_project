@@ -1,8 +1,8 @@
 {
-  "_comment": "Фічафлаги (core/features.py): незавершене ховається, доки тут false (скіни — увімкнені з 2026-12-13, «Руки» — з 2026-12-22). Розробка: UKR_FEATURES=all або UKR_FEATURES=skins,dactyl. Веб (скіни) — scripts/build_web_skins.py після зміни.",
+  "_comment": "Фічафлаги (core/features.py): незавершене ховається, доки тут false (скіни — увімкнені з 2026-12-13, «Руки» і «Пальці» — з 2026-12-22). Розробка: UKR_FEATURES=all або UKR_FEATURES=skins,dactyl. Веб (скіни) — scripts/build_web_skins.py після зміни.",
   "skins": true,
   "hand_select": true,
   "dactyl": false,
   "calibration": false,
-  "finger_strength": false
+  "finger_strength": true
 }

@@ -111,6 +111,9 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         start_file = None
         if layout is None:
             layout, start_file = self._session_start_layout(self.geometry_name, self.hand_off)
+        if self.hand_off and getattr(layout, "layer_keys", None):   # клавіші шару — з файлу, як у _rebuild_mode
+            self._layer_keys[self._mode_key()] = dict(layout.layer_keys)
+            self._load_geometry(self.geometry_name, moves_config)
         self.layout = self._fit_layout(layout)
         self.keys_by_position = {key.position_id: key for key in self.layout.keys}
         if start_file:

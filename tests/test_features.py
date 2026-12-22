@@ -11,12 +11,12 @@ from uiux.app_parts.consts import GEOMETRIES_ORDER
 ROOT = Path(__file__).resolve().parents[1]
 
 
-SHIPPED = {"skins": True, "hand_select": True, "dactyl": False, "calibration": False, "finger_strength": False}
+SHIPPED = {"skins": True, "hand_select": True, "dactyl": False, "calibration": False, "finger_strength": True}
 
 
 def test_shipped_flags():
     """У репо (і в exe) незавершене сховане: вмикати — лише свідомо, разом зі злиттям функції.
-    Скіни готові (2026-12-13), «Руки» — 2026-12-22; Dactyl і калібрування — ще ні."""
+    Скіни готові (2026-12-13), «Руки» і «Пальці» — 2026-12-22; Dactyl і калібрування — ще ні."""
     data = json.loads((ROOT / "config" / "features.json").read_text(encoding="utf-8"))
     assert {k: v for k, v in data.items() if not k.startswith("_")} == SHIPPED
     assert set(SHIPPED) == set(features.FLAGS)

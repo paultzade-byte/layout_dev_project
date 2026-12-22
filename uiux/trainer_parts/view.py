@@ -3,7 +3,7 @@
 import random
 from config import settings
 from core import trainer
-from uiux import keycap, render
+from uiux import finger_marks, keycap, render
 from uiux.render import key_cells
 from uiux.theme import (
     ACCENT, ACCENT_TEXT, FILL_TEXT, FINGER_COLORS, FONT, KEY_STYLE, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, px,
@@ -31,10 +31,10 @@ class ViewMixin:
         width = max(x + cw for _, x, _, cw in cells) * s
         height = max(y + heights[pos["id"]] for pos, _, y, _ in cells) * s
         b.config(width=width + 4, height=height + 4)
+        self.marks = finger_marks.marks(self.geometry)      # сила пальців кольором, як на дошці
         self.board_keys = {}
         self.board_boxes = {}      # pid -> (x0, y0, x1, y1, [написи]) — ковпачки скіна (uiux/keycap.py)
         ink = FILL_TEXT if KEY_STYLE == "fill" else KEY_TEXT
-        lift = keycap.BOTTOM.get(KEY_STYLE, 0) * s if KEY_STYLE != "fill" else 0
         big, small = max(8, round(17 * fs)), max(6, round(11 * fs))
         for pos, x, y, cw in cells:
             ch = self.chars.get(pos["id"], "")
@@ -50,6 +50,7 @@ class ViewMixin:
             if alt:
                 texts.append(b.create_text(x1 - px(small), y0 + px(small + 1), text=alt, fill=ink,
                                            font=(FONT, small)))
+            lift = keycap.lift(self.marks.get(pos["id"], finger_marks.PLAIN)) * s
             holds = {pid: layer for layer, pid in (self.geometry.get("layer_keys") or {}).items()}
             if pos["id"] in holds:   # однією рукою: клавіша, що тримає шар — видна завжди, з назвою
                 name = "␣" if pos.get("types_space") else render.MOD_LABELS.get(
@@ -261,15 +262,34 @@ class ViewMixin:
                 continue
             if ch and (ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT):
                 on = ch in self.allowed
-                base = FINGER_COLORS.get(_finger(finger), SLOT) if on else SLOT
-                if nxt and nxt != " " and nxt.lower() in trainer.key_outputs(ch, altgr):
+                mark = self.marks.get(pid, finger_marks.PLAIN)
+                known = _finger(finger) in FINGER_COLORS
+                base = keycap.face_color(_finger(finger), "fill", mark.step) if on and known else SLOT
+                is_next = bool(nxt and nxt != " " and nxt.lower() in trainer.key_outputs(ch, altgr))
+                if is_next:
                     base = ACCENT
+                if mark.cover is not None:      # клавіша вимкненого пальця: штрих замість заливки
+                    self._paint_off(pid, rect, mark, on and not is_next, ch in self.marked and ch != nxt)
+                    if on and not is_next:
+                        continue
                 if ch in self.marked and ch != nxt:
                     self.board.itemconfigure(rect, fill=base, outline=ACCENT, width=px(2))
                     continue
                 self.board.itemconfigure(rect, fill=base, outline="", width=0)
             else:
                 self.board.itemconfigure(rect, fill=PANEL, outline="", width=0)
+
+    def _paint_off(self, pid, rect, mark, hatch: bool, focus: bool):
+        """«Ностальгія»: клавіша вимкненого пальця — ковпачок зі штрихом (hatch) або звичайна заливка."""
+        x0, y0, x1, y1, texts = self.board_boxes[pid]
+        tag = f"cap{pid}"
+        if hatch:
+            self.board.itemconfigure(rect, fill="", outline="", width=0)
+            keycap.draw(self.board, x0, y0, x1, y1, None, tag=tag, mark=mark, outline=ACCENT if focus else None)
+        else:
+            self.board.delete(tag)
+        for t in texts:
+            self.board.itemconfigure(t, fill=keycap.OFF_TEXT if hatch else FILL_TEXT)
 
     def _paint_cap(self, pid, ch, finger, nxt, holder=False):
         """Клавіша схеми в стилі скіна (не fill): ковпачок uiux/keycap.py; наступна літера — ACCENT,
@@ -293,10 +313,12 @@ class ViewMixin:
         is_next = bool(nxt and nxt != " " and nxt.lower() in trainer.key_outputs(ch, self.altgr))
         face = ACCENT if is_next else None if on else SLOT
         outline = ACCENT if ch in self.marked and ch != nxt else None
+        mark = self.marks.get(pid, finger_marks.PLAIN)
         keycap.draw(self.board, x0, y0, x1, y1, _finger(finger) if on else None, tag=tag,
-                    face=face, outline=outline)
+                    face=face, outline=outline, mark=mark)
+        ink = keycap.OFF_TEXT if mark.cover is not None else KEY_TEXT
         for t in texts:
-            self.board.itemconfigure(t, fill=ACCENT_TEXT if is_next else KEY_TEXT if on else TEXT_DIM)
+            self.board.itemconfigure(t, fill=ACCENT_TEXT if is_next else ink if on else TEXT_DIM)
 
     def _render(self):
         s = self.session

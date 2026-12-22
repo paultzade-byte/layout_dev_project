@@ -21,7 +21,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from core.models import Finger
-from uiux.theme import NOSTALGIA as _N
+from uiux import finger_marks, smooth
+from uiux.theme import NOSTALGIA as _N, blend
 
 # Картинки (кнопки «Скрін», «На клаву», CLI) — завжди в палітрі «Ностальгії», від скіна GUI не
 # залежать: однакові картинки в чаті / README незалежно від того, хто який скін вибрав.
@@ -30,6 +31,8 @@ KEY_TEXT, FROZEN_BG, FROZEN_FG = _N["key_text"], _N["frozen_bg"], _N["frozen_fg"
 FINGER_COLORS = {Finger.PINKY: _N["fingers"]["pinky"], Finger.RING: _N["fingers"]["ring"],
                  Finger.MIDDLE: _N["fingers"]["middle"], Finger.INDEX: _N["fingers"]["index"],
                  Finger.THUMB: _N["fingers"]["thumb"]}
+
+OFF_STRIPE = blend(TEXT_DIM, SLOT, 0.25)     # штрих клавіші вимкненого пальця (як uiux/keycap.py)
 
 GAP = 6               # відстань між клавішами (як у GUI)
 SPLIT_GAP = 400       # зсув правої половини спліта (як у GUI)
@@ -251,6 +254,7 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
     from core.layout_codec import altgr_map
     altgr = altgr_map({k.position_id: k.char for k in keys}, geometry)
     holds = {pid: layer for layer, pid in (geometry.get("layer_keys") or {}).items()}   # однією рукою
+    marks = finger_marks.marks(geometry)       # сила пальців: густіше / блідіше, вимкнений — штрих
     out = []
     for pos, x, y, width in key_cells(geometry, geometry_name):
         key = by_position.get(pos["id"])
@@ -260,6 +264,12 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
         is_mod = pos.get("role") == "mod" or not char
         finger = key.finger if key is not None else None
         color, ink, note = FINGER_COLORS.get(finger, TEXT_DIM) if finger is not None else TEXT_DIM, KEY_TEXT, ""
+        mark, cover = marks.get(pos["id"], finger_marks.PLAIN), ""
+        if heat is None and not is_mod and finger is not None:
+            if mark.cover is not None:
+                color, ink, cover = SLOT, TEXT, FINGER_COLORS[mark.cover]
+            elif mark.step:
+                color = finger_marks.shade(color, mark.step, finger_marks.vivid(color), SLOT, KEY_TEXT)
         if heat is not None and not is_mod:
             cell = heat.get(pos["id"])
             color, ink, note = (cell["fill"], cell["ink"], cell["text"]) if cell else (SLOT, TEXT_DIM, "")
@@ -269,7 +279,7 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
             "label": labels.get(char, char) if is_mod else char,
             "mod": is_mod,
             "altgr": "" if is_mod else altgr.get(char, ""),
-            "color": color, "ink": ink, "note": note,
+            "color": color, "ink": ink, "note": note, "cover": cover,
             "homing": bool(pos.get("homing")),
             "layer_key": f"шар {holds[pos['id']] + 1}" if pos["id"] in holds else "",
         })
@@ -344,6 +354,12 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
                 draw.text((x0 + 5 * s, y0 + 3 * s), c["layer_key"], font=altgr_font, fill=FROZEN_FG, anchor="la")
         else:
             _png_shape(draw, x0, y0, c, s, c["color"])
+            if c["cover"]:  # клавіша вимкненого пальця: штрих і крапка пальця, що її бере
+                x1, y1 = x0 + c["w"] * s - 1, y0 + c["h"] * s - 1
+                smooth.paste_hatch(image, (x0, y0, x1, y1), 3 * s, OFF_STRIPE,
+                                   finger_marks.HATCH_STEP * s, finger_marks.HATCH_WIDTH * s)
+                d = finger_marks.DOT * s
+                draw.ellipse((x1 - 4 * s - d, y1 - 4 * s - d, x1 - 4 * s, y1 - 4 * s), fill=c["cover"])
             draw.text(center, c["label"], font=key_font, fill=c["ink"], anchor="mm")
             if c["altgr"]:  # AltGr-символ — дрібно в правому верхньому куті
                 draw.text((x0 + (c["w"] - ALTGR_INSET) * s, y0 + 3 * s), c["altgr"], font=altgr_font,
@@ -388,6 +404,11 @@ def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtit
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
              f'viewBox="0 0 {width} {height}">',
              f'<rect width="100%" height="100%" fill="{PANEL}"/>']
+    if any(c["cover"] for c in cells):   # штрих клавіш вимкненого пальця
+        step = finger_marks.HATCH_STEP * 0.7071          # крок упоперек ліній, як у PNG
+        parts.append(f'<defs><pattern id="off" width="{step:.2f}" height="{step:.2f}" patternUnits="userSpaceOnUse" '
+                     f'patternTransform="rotate(45)"><rect width="{finger_marks.HATCH_WIDTH}" height="{step:.2f}" '
+                     f'fill="{OFF_STRIPE}"/></pattern></defs>')
     if title:
         parts.append(f'<text x="{MARGIN}" y="{MARGIN + 18}" font-family="{SVG_FONT}" font-size="17" '
                      f'fill="{TEXT}">{escape(title)}</text>')
@@ -407,6 +428,11 @@ def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtit
                              f'font-size="10" fill="{FROZEN_FG}">{escape(c["layer_key"])}</text>')
         else:
             parts += _svg_shape(x, y, c, c["color"])
+            if c["cover"]:
+                half = finger_marks.DOT / 2
+                parts.append(f'<rect x="{x}" y="{y}" width="{c["w"]}" height="{c["h"]}" rx="3" fill="url(#off)"/>'
+                             f'<circle cx="{x + c["w"] - 4 - half}" cy="{y + c["h"] - 4 - half}" r="{half}" '
+                             f'fill="{c["cover"]}"/>')
             size, fill = 22, c["ink"]
         parts.append(f'<text x="{cx}" y="{cy}" font-family="{SVG_FONT}" font-weight="bold" font-size="{size}" '
                      f'text-anchor="middle" dominant-baseline="central" fill="{fill}">{escape(c["label"])}</text>')

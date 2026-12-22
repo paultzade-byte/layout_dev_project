@@ -53,6 +53,10 @@ class Shape:
         box = (min(x for x, _ in pts), min(y for _, y in pts), max(x for x, _ in pts), max(y for _, y in pts))
         self.ops.append(("p", box, 0.0, fill, pts, 0.0))
 
+    def hatch(self, box, r, color, step, width):
+        """Діагональний штрих у межах заокругленого прямокутника (клавіша вимкненого пальця)."""
+        self.ops.append(("h", tuple(float(v) for v in box), float(r), color, float(step), float(width)))
+
     def ellipse(self, box, fill):
         self.ops.append(("e", tuple(float(v) for v in box), 0.0, fill, "", 0.0))
 
@@ -115,6 +119,9 @@ def render(w, h, bg_rgb, ops):
         if box[2] <= box[0] or box[3] <= box[1]:
             continue
         rad = max(0.0, min(r * SS, (box[2] - box[0]) / 2, (box[3] - box[1]) / 2))
+        if kind == "h":    # outline = крок штриха
+            paste_hatch(big, box, rad, fill, outline * SS, width * SS)
+            continue
         if kind == "g":    # fill = верхній колір, outline = нижній
             bw, bh = box[2] - box[0] + 1, box[3] - box[1] + 1
             grad = Image.linear_gradient("L").resize((bw, bh))
@@ -127,6 +134,20 @@ def render(w, h, bg_rgb, ops):
         lw = max(1, round(width * SS)) if outline else 0
         draw.rounded_rectangle(box, radius=rad, fill=fill or None, outline=outline or None, width=lw)
     return big.resize((w, h), Image.LANCZOS)
+
+
+def paste_hatch(image, box, radius, color, step, width) -> None:
+    """Штрих «/» кольору color на PIL-картинці в межах box (заокруглений на radius); і для «Скріну»."""
+    from PIL import Image, ImageChops, ImageDraw
+    w, h = box[2] - box[0] + 1, box[3] - box[1] + 1
+    lines, mask = Image.new("L", (w, h), 0), Image.new("L", (w, h), 0)
+    draw = ImageDraw.Draw(lines)
+    x = 0.0
+    while x < w + h:
+        draw.line([(x, 0), (x - h, h)], fill=255, width=max(1, round(width)))
+        x += step
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=radius, fill=255)
+    image.paste(Image.new("RGB", (w, h), _hex(color)), (box[0], box[1]), ImageChops.multiply(lines, mask))
 
 
 def _hex(color: str):
