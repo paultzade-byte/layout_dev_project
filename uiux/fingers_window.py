@@ -98,7 +98,7 @@ class FingersWindow:
         for key, row in self.buttons.items():
             chosen = self.levels[key]
             finger = personal_finger(key.split(".")[1])
-            self.swatches[key].config(bg=theme.FINGER_COLORS[finger] if chosen else theme.LINE)
+            self.swatches[key].config(bg=theme.FINGER_COLORS[finger] if chosen else theme.SLOT)
             for level, b in row.items():
                 if level == chosen:
                     bg, fg = (TEXT_DIM if level == 0 else ACCENT), theme.ACCENT_TEXT
