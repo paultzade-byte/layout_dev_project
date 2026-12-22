@@ -5,7 +5,9 @@
 
 - ``hand`` — що може рука (анатомія; однакова для всіх клавіатур):
   ``disabled`` — "left" / "right" (однорукий режим: друга рука не друкує),
-  ``fingers`` — {"left.ring": {"available": false}, "right.pinky": {"cost": 1.3}},
+  ``fingers`` — {"left.ring": {"strength": 5}, "right.pinky": {"strength": 0}} — сила пальця
+  0..5 (вікно «Пальці»; 0 = вимкнено, як ``available: false``; без поля — типова «Звичайні»:
+  мізинець 2, безіменний 3, середній 4, вказівний 4) і ``cost`` — додатковий множник base_cost,
   ``blocked_positions`` — {"corne_42": [id, ...]} клавіші, до яких рука не дістає,
   ``reassign_cost`` — множник base_cost клавіші, яку бере сусідній палець замість
   відсутнього, ``max_layers`` — скільки шарів можна (1 + шари з утриманням).
@@ -14,8 +16,10 @@
   клавіатур (ваги прив'язані до типів рухів, тож переносяться), потім — своєї.
 
 Похідна геометрія: позиції вимкненої руки, заблоковані й ті, що нікому взяти, —
-прибираються; позиції відсутнього пальця бере найближчий доступний палець тієї ж
-руки (як дотичну колонку: home_col = 0). Якщо літер більше, ніж клавіш, додаються
+прибираються; позиції відсутнього пальця беруть найближчі доступні пальці тієї ж
+руки (як дотичну колонку: home_col = 0): якщо сусідів двоє — ділять клавіші навпіл.
+Сила пальця стає вагами: base_cost його клавіш × ``effort_factor`` і ліміт навантаження
+``finger_load.cap`` × ``load_factor`` (окремо для кожної руки — moves ``finger_load.hand_scale``). Якщо літер більше, ніж клавіш, додаються
 шари: та сама фізична клавіша з ``layer`` 1, 2 (id = layer * LAYER_ID_STEP + id),
 скорер рахує їх через moves ``layers`` (press_mult, switch).
 
@@ -45,11 +49,44 @@ FINGERS = ("pinky", "ring", "middle", "index")
 _FINGER_ORDER = {"pinky": 1, "ring": 2, "middle": 3, "index": 4}
 _HAND_PREFIX = {"left": "L", "right": "R"}
 
+# Сила пальця (вікно «Пальці», рішення автора 2026-12-19): 0 — вимкнено, 1 — слабкий … 5 — сильний.
+# Типова («Звичайні») відповідає стандартним вагам moves — з нею нічого не змінюється.
+STRENGTH_LEVELS = (0, 1, 2, 3, 4, 5)
+DEFAULT_STRENGTH = {"pinky": 2, "ring": 3, "middle": 4, "index": 4}
+# Зусилля натискання пальцем такої сили (як base_effort.finger_multiplier: мізинець 1.40 при 2,
+# безіменний 1.15 при 3, середній 1.05 при 4). Множник клавіш пальця = EFFORT[сила] / EFFORT[типова]:
+# мізинець сили 4 тисне, як середній.
+STRENGTH_EFFORT = {1: 1.70, 2: 1.40, 3: 1.15, 4: 1.05, 5: 0.92}
+# Частка натискань, яку палець такої сили несе без штрафу (як finger_load.cap: мізинець 0.10,
+# решта 0.16). Множник ліміту = LOAD[сила] / LOAD[типова].
+STRENGTH_LOAD = {1: 0.05, 2: 0.10, 3: 0.14, 4: 0.16, 5: 0.20}
+
 
 @dataclass
 class FingerSpec:
     available: bool = True
     cost: float = 1.0          # множник base_cost клавіш пальця (слабкий / маленький палець > 1)
+    strength: Optional[int] = None   # 0..5; None — типова для цього пальця (DEFAULT_STRENGTH)
+
+    def level(self, name: str) -> int:
+        """Сила 0..5 (0 — вимкнений)."""
+        if not self.available:
+            return 0
+        return DEFAULT_STRENGTH[name] if self.strength is None else self.strength
+
+    def effort_factor(self, name: str) -> float:
+        """Множник base_cost клавіш пальця: сила + cost."""
+        level = self.level(name)
+        if level == 0:
+            return self.cost
+        return self.cost * STRENGTH_EFFORT[level] / STRENGTH_EFFORT[DEFAULT_STRENGTH[name]]
+
+    def load_factor(self, name: str) -> float:
+        """Множник ліміту навантаження пальця (finger_load.cap)."""
+        level = self.level(name)
+        if level == 0:
+            return 1.0
+        return STRENGTH_LOAD[level] / STRENGTH_LOAD[DEFAULT_STRENGTH[name]]
 
 
 @dataclass
@@ -63,10 +100,40 @@ class HandProfile:
     def finger(self, hand: str, name: str) -> FingerSpec:
         return self.fingers.get((hand, name), FingerSpec())
 
+    def level(self, hand: str, name: str) -> int:
+        return self.finger(hand, name).level(name)
+
     @property
     def is_default(self) -> bool:
         return (self.disabled is None and not self.blocked_positions
-                and all(s.available and s.cost == 1.0 for s in self.fingers.values()))
+                and all(s.available and s.cost == 1.0 and s.level(name) == DEFAULT_STRENGTH[name]
+                        for (_, name), s in self.fingers.items()))
+
+    @property
+    def fingers_default(self) -> bool:
+        """Сили й наявність пальців — типові (вимкнена рука / заблоковані клавіші не враховуються)."""
+        return all(s.available and s.cost == 1.0 and s.level(name) == DEFAULT_STRENGTH[name]
+                   for (_, name), s in self.fingers.items())
+
+
+def strengths_from_dict(data: Any) -> Dict[Tuple[str, str], FingerSpec]:
+    """{"left.ring": 5, ...} (settings / вікно «Пальці») -> fingers для HandProfile. Биті й типові
+    записи пропускаються (налаштування не мають ламати запуск)."""
+    out: Dict[Tuple[str, str], FingerSpec] = {}
+    if not isinstance(data, dict):
+        return out
+    for key, value in data.items():
+        hand, _, name = str(key).partition(".")
+        if (hand in HANDS and name in FINGERS and isinstance(value, int) and not isinstance(value, bool)
+                and value in STRENGTH_LEVELS and value != DEFAULT_STRENGTH[name]):
+            out[(hand, name)] = FingerSpec(available=value > 0, strength=value)
+    return out
+
+
+def strengths_to_dict(fingers: Dict[Tuple[str, str], FingerSpec]) -> Dict[str, int]:
+    """Зворотне до strengths_from_dict: лише нетипові сили."""
+    return {f"{hand}.{name}": spec.level(name) for (hand, name), spec in sorted(fingers.items())
+            if spec.level(name) != DEFAULT_STRENGTH[name]}
 
 
 @dataclass
@@ -103,13 +170,21 @@ def profile_from_dict(data: Any) -> Personal:
             raise ValueError(f"hand.fingers: ключ «рука.палець» (left.ring), а не {key!r}")
         if not isinstance(spec, dict):
             raise ValueError(f"hand.fingers.{key}: має бути об'єктом")
-        unknown = set(spec) - {"available", "cost"}
+        unknown = set(spec) - {"available", "cost", "strength"}
         if unknown:
             raise ValueError(f"hand.fingers.{key}: невідомі поля {sorted(unknown)}")
         available = spec.get("available", True)
         if not isinstance(available, bool):
             raise ValueError(f"hand.fingers.{key}.available: true / false")
-        fingers[(hand, name)] = FingerSpec(available, _number(spec.get("cost", 1.0), f"hand.fingers.{key}.cost", 0.1))
+        strength = spec.get("strength")
+        if strength is not None:
+            if isinstance(strength, bool) or not isinstance(strength, int) or strength not in STRENGTH_LEVELS:
+                raise ValueError(f"hand.fingers.{key}.strength: ціле 0..5, а не {strength!r}")
+            if strength > 0 and not available:
+                raise ValueError(f"hand.fingers.{key}: available: false, але strength {strength}")
+            available = strength > 0
+        fingers[(hand, name)] = FingerSpec(available, _number(spec.get("cost", 1.0), f"hand.fingers.{key}.cost", 0.1),
+                                           strength)
     blocked = {}
     for geometry, ids in (hand_data.get("blocked_positions") or {}).items():
         if not isinstance(ids, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
@@ -162,6 +237,10 @@ def personal_moves(moves: Dict[str, Any], personal: Personal, geometry: str) -> 
             except KeyError:
                 raise ValueError(f"weights.{scope}: у moves немає числової ваги {path!r}") from None
             node[leaf] = value
+    scale = {h: {f: personal.hand.finger(h, f).load_factor(f) for f in FINGERS} for h in HANDS}
+    if any(v != 1.0 for by_finger in scale.values() for v in by_finger.values()):
+        # сила пальця -> ліміт його навантаження, окремо для кожної руки (скорер: _load_scale)
+        out["finger_load"]["hand_scale"] = scale
     if personal.hand.disabled:
         # одна рука несе всі натискання: ліміти навантаження пальців — частка всіх натискань,
         # тож для однієї руки вдвічі вищі (інакше штраф за перевантаження сталий і великий)
@@ -181,14 +260,39 @@ def _finger_of(position: Dict[str, Any]) -> str:
     return position["finger"].split("_", 1)[1]
 
 
-def _cover_finger(hand: HandProfile, hand_name: str, missing: str) -> Optional[str]:
-    """Найближчий доступний палець тієї ж руки; при рівній відстані — ближчий до
-    вказівного (сильніший)."""
+def _cover_fingers(hand: HandProfile, hand_name: str, missing: str) -> List[str]:
+    """Найближчі доступні пальці тієї ж руки (один або два сусіди на рівній відстані):
+    сильніший першим, при рівній силі — ближчий до вказівного."""
     order = _FINGER_ORDER[missing]
     candidates = [f for f in FINGERS if f != missing and hand.finger(hand_name, f).available]
     if not candidates:
-        return None
-    return min(candidates, key=lambda f: (abs(_FINGER_ORDER[f] - order), -_FINGER_ORDER[f]))
+        return []
+    nearest = min(abs(_FINGER_ORDER[f] - order) for f in candidates)
+    return sorted((f for f in candidates if abs(_FINGER_ORDER[f] - order) == nearest),
+                  key=lambda f: (-hand.level(hand_name, f), -_FINGER_ORDER[f]))
+
+
+def _cover_plan(geometry: Dict[str, Any], hand: HandProfile) -> Dict[int, str]:
+    """{id позиції вимкненого пальця: палець, що її бере}. Двоє сусідів ділять клавіші по черзі:
+    домашній ряд — сильнішому, далі верхній, нижній, решта (у межах ряду — за колонкою).
+    Точніший розподіл — справа калібратора (рішення автора 2026-12-19)."""
+    plan: Dict[int, str] = {}
+    groups: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for position in geometry["positions"]:
+        if position.get("layer"):
+            continue
+        finger = _finger_of(position)
+        if finger != "thumb" and not hand.finger(_hand_of(position), finger).available:
+            groups.setdefault((_hand_of(position), finger), []).append(position)
+    for (hand_name, finger), positions in groups.items():
+        covers = _cover_fingers(hand, hand_name, finger)
+        if not covers:
+            continue
+        rank = lambda p: (p.get("home_row") != 1, {0: 0, 2: 1}.get(p["row"], 2), p["row"],
+                          p.get("home_col") != 1, p["col"])
+        for i, position in enumerate(sorted(positions, key=rank)):
+            plan[position["id"]] = covers[i % len(covers)]
+    return plan
 
 
 def is_letter_slot(position: Dict[str, Any]) -> bool:
@@ -206,6 +310,7 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
     клавіші цього шару — їх у шарі немає."""
     blocked = set(hand.blocked_positions.get(geometry_name, ()))
     active = _active_hand(hand)
+    covers = _cover_plan(geometry, hand)
     positions = []
     sources = list(geometry["positions"])
     if hand.disabled:
@@ -229,16 +334,15 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
             position["finger"] = f"{_HAND_PREFIX[active]}_thumb"
         finger = _finger_of(position)
         if finger != "thumb":
-            spec = hand.finger(hand_name, finger)
-            if not spec.available:
-                cover = _cover_finger(hand, hand_name, finger)
+            if not hand.finger(hand_name, finger).available:
+                cover = covers.get(position["id"])
                 if cover is None:
                     continue
                 position["finger"] = f"{_HAND_PREFIX[hand_name]}_{cover}"
                 position["home_col"] = 0          # чужа колонка: для пальця-замінника — дотична
                 position["base_cost"] = position.get("base_cost", 1.0) * hand.reassign_cost
-                spec = hand.finger(hand_name, cover)
-            position["base_cost"] = position.get("base_cost", 1.0) * spec.cost
+                finger = cover
+            position["base_cost"] = position.get("base_cost", 1.0) * hand.finger(hand_name, finger).effort_factor(finger)
         positions.append(position)
 
     slots = [p for p in positions if is_letter_slot(p)]

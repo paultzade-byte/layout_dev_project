@@ -52,6 +52,15 @@ jobs:
           PYTHONUTF8: "1"           # кирилиця в повідомленні на Windows
         run: python -c "import os, runpy, sys; v = runpy.run_path('core/about.py')['VERSION']; t = os.environ['TAG']; sys.exit(0 if t == 'v' + v else f'тег {t} != v{v} з core/about.py — підніми VERSION (і у вебі) або перестав тег')"
 
+      # «Що нового» для нотаток релізу: перед тегом vX у CHANGELOG.md має бути розділ «## vX»
+      - name: Розділ у CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          PYTHONUTF8: "1"
+        run: python scripts/changelog_section.py "$TAG" > /dev/null
+
       - name: Залежності
         run: |
           python -m pip install --upgrade pip
@@ -95,6 +104,10 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item LICENSE, PRIVACY.md, TERMS.md, THIRD_PARTY_NOTICES.md dist\ukr-layout\
+
+      # тексти ліцензій сторонніх бібліотек (BSD/MIT/Apache/PSF вимагають їх у кожній бінарній копії)
+      - name: Ліцензії сторонніх компонентів
+        run: python scripts/collect_licenses.py dist/ukr-layout/licenses --require-python
 
       # ярлики без інсталятора: юзер запускає .bat поруч з exe (packaging/windows)
       - name: Скрипти ярликів
@@ -190,6 +203,9 @@ jobs:
         run: |
           $run = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           $t = Get-Content -Raw -Encoding utf8 packaging/release_notes.md
+          $news = (python3 scripts/changelog_section.py "${{ github.ref_name }}" | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not $news) { throw "немає розділу ${{ github.ref_name }} у CHANGELOG.md" }
+          $t = "**Що нового**`n`n$news`n`n---`n`n" + $t
           $t = $t.Replace('{SHA256}', "$env:ZIP_SHA256  ukr-layout-windows.zip")
           $t = $t.Replace('{RUN_URL}', $run).Replace('{REPO}', '${{ github.repository }}')
           Set-Content -Encoding utf8 -Path release_body.md -Value $t

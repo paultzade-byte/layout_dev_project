@@ -40,7 +40,10 @@
   порожніх місць шару — `is_filler`, у файл не пишуться). Клавіша шару — службова позиція (`layer_keys`, `layer_key_defaults`
   у geometry.json; `keysym` — що бачить ОС при утриманні, `types_space`, `shared`; ANSI/ISO: `one_hand_positions` — лівий Alt як AltGr, `either_thumb`/`altgr_side` — однією рукою лишається лише AltGr руки, що друкує (лише лівою — лівий Alt як AltGr, лише правою — правий AltGr), вибору сторони нема; Caps `holds_layer: false`, TLDE `one_hand: false`; тести файлів — `tests/test_one_hand_files.py`), перетягується міткою «шар N»
   (`set_layer_key`), у файлі — поле `layer_key`; скорер: межі слів (`_layer_edge`, `space_hold`); тренажер — `core/trainer/layer_hold.py`. GUI «Руки ▾» (settings `hand_off`, start_files
-  `режим:рука`), тренажер `hand_off` + заглушка «Учень». `scripts/calib_patterns.py` — калібрувальний
+  `режим:рука`), тренажер `hand_off` + заглушка «Учень». Сила пальця 0..5 (`hand.fingers.*.strength`, 0 — вимкнений,
+  клавіші ділять сусіди): base_cost × `STRENGTH_EFFORT`, ліміт × `STRENGTH_LOAD` окремо для руки (moves
+  `finger_load.hand_scale` -> скорер `_load_scale`); GUI — вікно «Пальці» `uiux/fingers_window.py` (кнопка біля «Руки ▾»,
+  прапорець `finger_strength`, settings `finger_strength`, `ModesMixin.set_finger_strengths`). `scripts/calib_patterns.py` — калібрувальний
   набір для «Учня» (`core/calibration.py`), `scripts/personal_check.py` — профіль: ваги було→стало +
   рейтинг розкладок. CLI: `main.py --hand left|right --profile P.json`.
 - `core/altgr.py` + `uiux/app_parts/altgr.py` — AltGr **обома руками** (ANSI/ISO): бік (клік по клавіші AltGr; та сама
@@ -75,8 +78,9 @@
   Збережений файл стає стартовим для режиму наступного запуску (settings `start_files`,
   `_session_start_layout`); «↺ За замовчуванням» — завжди вбудована `start_layout`.
   Пресети повзунків — всередині панелі «Детальніше» (видалення — підменю «Видалити пресет ▸»).
-- **Фічафлаги** — `config/features.json` -> `core/features.py` (`enabled(name)`): `skins`, `hand_select`, `dactyl`;
-  у main/збірці `skins` (з 2026-12-13) і `hand_select` (з 2026-12-22) — `true`, `dactyl` і `calibration` — `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
+- **Фічафлаги** — `config/features.json` -> `core/features.py` (`enabled(name)`): `skins`, `hand_select`, `dactyl`,
+  `calibration`, `finger_strength`;
+  у main/збірці `skins` (з 2026-12-13) і `hand_select` (з 2026-12-22) — `true`, `dactyl`, `calibration` і `finger_strength` — `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
   Тести: `conftest.py` ставить `UKR_FEATURES=all`, вимкнений стан — `tests/test_features.py`. Веб: прапорець `skins`
   потрапляє в `web/js/skins-data.js` (`SKINS_ENABLED`) через `scripts/build_web_skins.py`. Функцію готово — увімкнути у файлі.
 - Скіни — `config/skins.json` (8 шт., «Планета» і «Матриця» додані 2026-12-20, порядок `order`; `nostalgia` = старий дизайн 1:1) -> `uiux/theme.py`: активний —
@@ -196,7 +200,11 @@
   «Про програму»; `uiux/about.py` — вікно ⓘ (не модальне) в оптимізаторі й «Статистиці текстів».
   Ліцензія PolyForm Noncommercial 1.0.0 — `LICENSE` (+ `TERMS.md`, `PRIVACY.md`, `THIRD_PARTY_NOTICES.md`
   у корені; у zip exe — поруч з програмою).
-  Реліз: підняти `VERSION` у `core/about.py` і `web/js/about.js` → тег `v<VERSION>` → після публікації
+  Тексти ліцензій сторонніх пакетів — у zip теці `licenses\` (`scripts/collect_licenses.py`, крок CI; нова
+  бібліотека в збірці — додати в `PACKAGES` і в таблицю THIRD_PARTY_NOTICES). Тексти для людей — від імені «автор», не «я/ми».
+  Реліз: підняти `VERSION` у `core/about.py` і `web/js/about.js` + розділ `## v<VERSION>` у `CHANGELOG.md`
+  («Що нового» для тестерів; CI ставить його на початок нотаток релізу, без нього тег не пройде,
+  `scripts/changelog_section.py`) → тег `v<VERSION>` → після публікації
   релізу `python scripts/official_builds.py` (переписує `OFFICIAL_BUILDS.md`: коміт + SHA-256 з релізів) і
   закомітити; `--check` — чи актуальний. Нова програма в наборі — додати в `TERMS.md` §0, `PRIVACY.md`,
   `core/about.py` `PROGRAMS`.

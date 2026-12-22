@@ -14,9 +14,13 @@ FONTS = {
     "editorial": ("Inter+Tight:wght@400;500;600;800", "'Inter Tight'"),
     "riso": ("Golos+Text:wght@400;500;600;700&family=Unbounded:wght@600;800", "'Golos Text'"),
     "relief": ("Manrope:wght@500;600;700;800", "'Manrope'"),
+    "planet": ("Geologica:wght@400;500;600;700&family=Unbounded:wght@600;800", "'Geologica'"),
+    "matrix": ("JetBrains+Mono:wght@400;500;600;700", "'JetBrains Mono'"),
 }
-TITLES = {"paper": "Папір", "instrument": "Прилад", "editorial": "Редакція", "riso": "Ризограф", "relief": "Рельєф"}
-IDS = {"paper": "C1-Papir", "instrument": "C2-Prylad", "editorial": "C3-Redaktsiia", "riso": "C4-Ryzohraf", "relief": "C5-Reliief"}
+TITLES = {"paper": "Папір", "instrument": "Прилад", "editorial": "Редакція", "riso": "Ризограф", "relief": "Рельєф",
+          "planet": "Планета", "matrix": "Матриця"}
+IDS = {"paper": "C1-Papir", "instrument": "C2-Prylad", "editorial": "C3-Redaktsiia", "riso": "C4-Ryzohraf", "relief": "C5-Reliief",
+       "planet": "C6-Planeta", "matrix": "C7-Matrytsia"}
 
 
 def style(name, s):
@@ -24,7 +28,7 @@ def style(name, s):
     a, line, text, dim = s["accent"], s["line"], s["text"], s["text_dim"]
     if name == "paper":
         return dict(
-            pop=f"background: #FFFFFF; border: 1px solid {line}; border-radius: 12px; box-shadow: 4px 4px 0 #E4DFD5",
+            pop=f"background: #FFFFFF; border: 1px solid {line}; border-radius: 12px; box-shadow: 4px 4px 0 {s['slot']}",
             win=f"background: {s['panel']}; border: 1px solid {line}; border-radius: 14px",
             winbar=f"border-bottom: 1px solid {line}",
             hover=f"background: {s['bg']}; box-shadow: inset 3px 0 0 {a}",
@@ -33,7 +37,7 @@ def style(name, s):
             primary=f"background: {a}; color: #FFFFFF; border: 1px solid {a}; border-radius: 10px; box-shadow: inset 0 -4px 0 #0A5A57",
             sep="#D9D4CA", panel=f"background: #FFFFFF; border: 1px solid {line}; border-radius: 12px",
             opt=f"background: #FFFFFF; border: 1px solid #CFCAC0; border-radius: 10px", opt_on=f"border: 2px solid {a}",
-            track="#E4DFD5")
+            track=s["slot"])
     if name == "instrument":
         return dict(
             pop="background: #202124; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5), inset 0 1px 0 #2F3034",
@@ -70,6 +74,31 @@ def style(name, s):
             sep=line, panel=f"background: {s['panel']}; border: 2px solid {line}; border-radius: 18px",
             opt=f"background: {s['panel']}; border: 2px solid {line}; border-radius: 14px", opt_on="box-shadow: 3px 3px 0 #FF5A8A",
             track="#EDE6D6")
+    if name == "planet":     # темний relief: опуклі поверхні, нижній борт key_line
+        kl, btn, hov = s["key_line"], s["button"], s["button_hover"]
+        return dict(
+            pop=f"background: {btn}; border-radius: 14px; box-shadow: 0 4px 0 {kl}, 0 14px 30px rgba(0,0,0,0.45)",
+            win=f"background: {s['panel']}; border-radius: 20px; box-shadow: 0 5px 0 {kl}, 0 16px 36px rgba(0,0,0,0.4)",
+            winbar=f"border-bottom: 1px solid {line}",
+            hover=f"background: {hov}; box-shadow: inset 3px 0 0 {a}",
+            btn=f"background: linear-gradient({hov}, {btn}); color: {text}; border: 0; border-radius: 12px; box-shadow: 0 4px 0 {kl}",
+            btn_on=f"background: {s['slot']}; color: {a}; border: 0; border-radius: 12px; box-shadow: inset 0 2px 5px rgba(0,0,0,0.5)",
+            primary=f"background: {a}; color: {s['accent_text']}; border: 0; border-radius: 12px; box-shadow: 0 4px 0 #1b6e48",
+            sep=line, panel=f"background: {s['panel']}; border-radius: 18px; box-shadow: 0 4px 0 {kl}",
+            opt=f"background: {btn}; border: 0; border-radius: 12px; box-shadow: 0 3px 0 {kl}", opt_on=f"box-shadow: 0 3px 0 {a}, inset 0 0 0 2px {a}",
+            track=s["slot"])
+    if name == "matrix":     # термінал: темні поверхні, тонкі зелені лінії, без тіней
+        return dict(
+            pop=f"background: {s['panel']}; border: 1px solid {a}; border-radius: 4px; box-shadow: 0 0 18px rgba(34,211,95,0.18)",
+            win=f"background: {s['panel']}; border: 1px solid {line}; border-radius: 6px",
+            winbar=f"border-bottom: 1px solid {line}",
+            hover=f"background: {s['button_hover']}; color: {a}; box-shadow: inset 3px 0 0 {a}",
+            btn=f"background: {s['button']}; color: {text}; border: 1px solid {line}; border-radius: 4px; box-shadow: inset 3px 0 0 {s['text_dim']}",
+            btn_on=f"background: {s['button']}; color: {a}; border: 1px solid {a}; border-radius: 4px; box-shadow: inset 3px 0 0 {a}",
+            primary=f"background: {a}; color: {s['accent_text']}; border: 1px solid {a}; border-radius: 4px",
+            sep=line, panel=f"background: {s['panel']}; border: 1px solid {line}; border-radius: 6px",
+            opt=f"background: {s['button']}; border: 1px solid {line}; border-radius: 4px", opt_on=f"border: 1px solid {a}; box-shadow: inset 3px 0 0 {a}",
+            track=s["slot"])
     return dict(  # relief
         pop="background: #F7F5F1; border-radius: 14px; box-shadow: 0 5px 0 #CFCAC1, 0 12px 24px rgba(0,0,0,0.14)",
         win="background: #F2EFEA; border-radius: 22px; box-shadow: 0 5px 0 #CFCAC1, 0 14px 30px rgba(0,0,0,0.12)",
@@ -84,7 +113,8 @@ def style(name, s):
 
 
 FILES_SVG = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2.5 5.5v10h15v-8h-7l-2-2z"></path></svg>'
-GEAR_SVG = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="2.6"></circle><path d="M10 2.2v2.3M10 15.5v2.3M2.2 10h2.3M15.5 10h2.3M4.5 4.5l1.6 1.6M13.9 13.9l1.6 1.6M4.5 15.5l1.6-1.6M13.9 6.1l1.6-1.6"></path><circle cx="10" cy="10" r="5.4"></circle></svg>'
+# контур — uiux.widgets.gear_points(10, 10, 8.6, steps=3), як шестерня програми
+GEAR_SVG = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6.31 4.19 L7.01 3.81 L7.74 3.50 L8.50 3.29 L8.92 1.47 L11.08 1.47 L11.50 3.29 L12.26 3.50 L12.99 3.81 L13.69 4.19 L15.27 3.20 L16.80 4.73 L15.81 6.31 L16.19 7.01 L16.50 7.74 L16.71 8.50 L18.53 8.92 L18.53 11.08 L16.71 11.50 L16.50 12.26 L16.19 12.99 L15.81 13.69 L16.80 15.27 L15.27 16.80 L13.69 15.81 L12.99 16.19 L12.26 16.50 L11.50 16.71 L11.08 18.53 L8.92 18.53 L8.50 16.71 L7.74 16.50 L7.01 16.19 L6.31 15.81 L4.73 16.80 L3.20 15.27 L4.19 13.69 L3.81 12.99 L3.50 12.26 L3.29 11.50 L1.47 11.08 L1.47 8.92 L3.29 8.50 L3.50 7.74 L3.81 7.01 L4.19 6.31 L3.20 4.73 L4.73 3.20Z"></path><circle cx="10" cy="10" r="2.6"></circle></svg>'
 INFO_SVG = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"></circle><path d="M10 9v5M10 6.2v.1"></path></svg>'
 
 KNOBS = [("Домашній ряд", "зараз 61% натискань", "байдуже", "якомога більше", 50),
@@ -179,7 +209,7 @@ def page(name):
 {rows}
 </div>'''
 
-    h = 1700
+    h = 1760
     body = f'''<!doctype html>
 <html lang="uk">
 <head>
@@ -243,6 +273,6 @@ class Component extends DCLogic {{
     (OUT / f"{IDS[name]}.dc.html").write_text(body, encoding="utf-8")
 
 
-for n in ("paper", "instrument", "editorial", "riso", "relief"):
+for n in IDS:
     page(n)
 print("ok")

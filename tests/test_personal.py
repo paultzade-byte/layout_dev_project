@@ -1,14 +1,16 @@
 """Персональний профіль (core/personal.py): одна рука, відсутній палець, шари, ваги «Учня»."""
 import random
 
+import numpy as np
 import pytest
 
 from config.main_config import STATISTIC, geometry_config, load_moves, start_layout
 from core.layout_factory import build_layout
 from core import personal as personal_mod
 from core.personal import (
-    LAYER_ID_STEP, derive_geometry, fit_chars, is_filler, movable_chars, personal_moves,
-    personal_setup, profile_from_dict, strip_fillers, tier_by_frequency,
+    DEFAULT_STRENGTH, LAYER_ID_STEP, FingerSpec, HandProfile, derive_geometry, fit_chars, is_filler,
+    movable_chars, personal_moves, personal_setup, profile_from_dict, strengths_from_dict, strengths_to_dict,
+    strip_fillers, tier_by_frequency,
 )
 from core.mutator import LayoutOptimizerSA
 from core.scorer import MovementScoringEngine
@@ -50,15 +52,110 @@ def test_default_profile_changes_nothing():
     assert a == pytest.approx(b)
 
 
-def test_missing_finger_goes_to_neighbour_with_cost():
+@pytest.mark.parametrize("spec", [{"available": False}, {"strength": 0}])
+def test_missing_finger_is_shared_by_both_neighbours(spec):
+    """Клавіші вимкненого пальця ділять обидва сусіди (рішення автора 2026-12-19): домашній ряд —
+    сильнішому (середній 4 > мізинець 2), верхній — іншому, нижній — знову сильнішому."""
     geo = geometry_config("corne_42")
-    hand = profile(fingers={"left.ring": {"available": False}}, reassign_cost=2.0).hand
+    hand = profile(fingers={"left.ring": spec}, reassign_cost=2.0).hand
     derived = derive_geometry(geo, hand, "corne_42", 30)
-    ring_ids = {p["id"] for p in geo["positions"] if p["finger"] == "L_ring"}
-    moved = [p for p in derived["positions"] if p["id"] in ring_ids]
-    assert moved and all(p["finger"] == "L_middle" and p["home_col"] == 0 for p in moved)
-    assert all(p["base_cost"] == 2.0 for p in moved)
+    ring = {p["row"]: p["id"] for p in geo["positions"] if p["finger"] == "L_ring"}
+    got = {p["id"]: p for p in derived["positions"] if p["id"] in ring.values()}
+    assert {row: got[pid]["finger"] for row, pid in ring.items()} == {
+        1: "L_middle", 0: "L_pinky", 2: "L_middle"}
+    assert all(p["home_col"] == 0 for p in got.values())
+    pinky_factor = FingerSpec().effort_factor("pinky")
+    assert got[ring[1]]["base_cost"] == 2.0 and got[ring[0]]["base_cost"] == pytest.approx(2.0 * pinky_factor)
     assert not any(p["finger"] == "L_ring" for p in derived["positions"])
+
+
+def test_missing_finger_with_one_neighbour_and_stronger_first():
+    geo = geometry_config("corne_42")
+    # мізинця нема — усе бере безіменний (єдиний сусід)
+    derived = derive_geometry(geo, profile(fingers={"right.pinky": {"strength": 0}}).hand, "corne_42", 30)
+    pinky = {p["id"] for p in geo["positions"] if p["finger"] == "R_pinky"}
+    assert {p["finger"] for p in derived["positions"] if p["id"] in pinky} == {"R_ring"}
+    # середнього нема, безіменний сильніший за вказівний — домашня клавіша йому
+    hand = profile(fingers={"left.middle": {"strength": 0}, "left.ring": {"strength": 5}}).hand
+    derived = derive_geometry(geo, hand, "corne_42", 30)
+    home = next(p["id"] for p in geo["positions"] if p["finger"] == "L_middle" and p["row"] == 1)
+    assert next(p for p in derived["positions"] if p["id"] == home)["finger"] == "L_ring"
+
+
+def test_default_strengths_change_nothing():
+    fingers = {f"{h}.{f}": {"strength": s} for h in ("left", "right") for f, s in DEFAULT_STRENGTH.items()}
+    p = profile(fingers=fingers)
+    assert p.hand.is_default
+    layout, moves, _ = personal_setup("corne_42", p)
+    assert moves == load_moves("corne_42")
+    assert all(k.base_cost == 1.0 for k in layout.keys)
+
+
+def test_strength_scales_effort_and_load_of_one_hand_only():
+    p = profile(fingers={"left.ring": {"strength": 5}, "right.pinky": {"strength": 1}})
+    layout, moves, derived = personal_setup("corne_42", p)
+    cost = {}
+    for pos in derived["positions"]:
+        cost.setdefault(pos["finger"], set()).add(pos.get("base_cost", 1.0))
+    assert max(cost["L_ring"]) < 1.0 and cost["R_ring"] == {1.0}
+    assert min(cost["R_pinky"]) > 1.0 and cost["L_pinky"] == {1.0}
+    scale = moves["finger_load"]["hand_scale"]
+    assert scale["left"]["ring"] > 1.0 and scale["right"]["ring"] == 1.0
+    assert scale["right"]["pinky"] < 1.0 and scale["left"]["pinky"] == 1.0
+    # скорер: ліміт — окремо для руки (слот рука * 6 + палець)
+    engine = MovementScoringEngine(layout.keys, moves).prepare_statistics(STATISTIC)
+    base = MovementScoringEngine(start_layout("corne_42").keys, load_moves("corne_42")).prepare_statistics(STATISTIC)
+    ratio = engine._load_cap / np.where(base._load_cap > 0, base._load_cap, 1.0)
+    assert ratio[0 * 6 + 2] == pytest.approx(scale["left"]["ring"])
+    assert ratio[1 * 6 + 2] == pytest.approx(1.0)
+    assert ratio[1 * 6 + 1] == pytest.approx(scale["right"]["pinky"])
+    assert engine.score().total_penalty != base.score().total_penalty
+
+
+def test_bad_hand_scale_is_refused():
+    moves = load_moves("corne_42")
+    moves["finger_load"]["hand_scale"] = {"left": {"ring": 0}}
+    with pytest.raises(ValueError, match="hand_scale"):
+        MovementScoringEngine(start_layout("corne_42").keys, moves)
+
+
+def _left_pinky_share(strength):
+    """Дотюнювання (усі swap) лише літер лівої руки: частка натискань лівого мізинця."""
+    layout, moves, _ = personal_setup("corne_42", profile(fingers={"left.pinky": {"strength": strength}}))
+    for key in layout.keys:
+        if key.hand.value != "left" or key.row > 2:
+            key.is_frozen = True
+    opt = LayoutOptimizerSA(layout, STATISTIC, moves, config={"seed": 1, "polish": True, "polish_cycles": False})
+    opt.best_layout = layout
+    opt.best_score = opt._load(layout)
+    opt._polish(layout)
+    uni = STATISTIC["unigrams"]
+    total = sum(uni.get(k.char, 0) for k in layout.keys if k.hand.value == "left")
+    return sum(uni.get(k.char, 0) for k in layout.keys if k.finger.name == "PINKY" and k.hand.value == "left") / total
+
+
+def test_stronger_finger_gets_more_work_after_optimization():
+    """Сила пальця міняє оптимізацію: сильний мізинець отримує частіші літери, ніж слабкий."""
+    assert _left_pinky_share(5) > _left_pinky_share(1)
+
+
+def test_disabled_finger_gets_no_letter():
+    layout, _, _ = personal_setup("corne_42", profile(fingers={"left.ring": {"strength": 0},
+                                                              "right.middle": {"strength": 0}}))
+    fingers = {(k.hand.value, k.finger.name) for k in layout.keys if k.char}
+    assert ("left", "RING") not in fingers and ("right", "MIDDLE") not in fingers
+    assert sorted(k.char for k in layout.keys if k.char and len(k.char) == 1 and not is_filler(k.char)
+                  and not k.is_frozen) == sorted(movable_chars(start_layout("corne_42")))
+
+
+def test_strengths_settings_roundtrip():
+    data = {"left.ring": 5, "right.pinky": 0, "left.index": 4, "bad": 3, "left.middle": 9, "right.ring": True}
+    fingers = strengths_from_dict(data)
+    assert set(fingers) == {("left", "ring"), ("right", "pinky")}
+    assert not fingers[("right", "pinky")].available
+    assert strengths_to_dict(fingers) == {"left.ring": 5, "right.pinky": 0}
+    assert not HandProfile(fingers=fingers).is_default
+    assert strengths_from_dict(None) == {}
 
 
 def test_blocked_positions_and_finger_cost():
@@ -83,7 +180,11 @@ def test_too_many_layers_is_refused():
     {"version": 1, "hand": {"disabled": "both"}},
     {"version": 1, "hand": {"fingers": {"ring": {}}}},
     {"version": 1, "hand": {"fingers": {"left.ring": {"cost": "x"}}}},
-    {"version": 1, "hand": {"fingers": {"left.ring": {"strength": 1}}}},
+    {"version": 1, "hand": {"fingers": {"left.ring": {"strength": 6}}}},
+    {"version": 1, "hand": {"fingers": {"left.ring": {"strength": True}}}},
+    {"version": 1, "hand": {"fingers": {"left.ring": {"strength": 2.5}}}},
+    {"version": 1, "hand": {"fingers": {"left.ring": {"available": False, "strength": 3}}}},
+    {"version": 1, "hand": {"fingers": {"left.ring": {"speed": 1}}}},
     {"version": 1, "weights": {"all": {"same_finger.vertical": float("nan")}}},
 ])
 def test_bad_profiles(bad):

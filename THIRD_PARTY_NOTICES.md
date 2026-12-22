@@ -1,6 +1,6 @@
 # Сторонні компоненти
 
-Програма стоїть на плечах відкритих проєктів. Дякуємо їхнім авторам.
+Програма стоїть на плечах відкритих проєктів. Автор дякує їхнім авторам.
 Кожен компонент поширюється за власною ліцензією. Ліцензія PolyForm
 Noncommercial цього проєкту (`LICENSE`) стосується лише коду автора і
 не змінює умов сторонніх компонентів.
@@ -20,8 +20,15 @@ Noncommercial цього проєкту (`LICENSE`) стосується лиш�
 | qrcode | BSD-3-Clause | <https://github.com/lincolnloop/python-qrcode> |
 | PyInstaller (збирає exe) | GPL-2.0 з винятком для bootloader: дозволяє поширювати зібрані програми на будь-яких умовах | <https://pyinstaller.org/> |
 
-Повні тексти ліцензій лежать у пакетах цих бібліотек (каталоги
-`*.dist-info`) та на їхніх сайтах.
+Ці бібліотеки містять вбудовані сторонні бібліотеки: NumPy — OpenBLAS і LAPACK
+(BSD-3-Clause); Pillow — FreeType, libjpeg-turbo, libpng, zlib, libwebp, OpenJPEG,
+LittleCMS та інші; Python — OpenSSL (Apache-2.0), libffi (MIT), zlib, Tcl/Tk.
+Portions of this software are copyright © The FreeType Project
+(<https://freetype.org>). All rights reserved.
+
+Повні тексти ліцензій усіх цих компонентів, разом із вбудованими бібліотеками, лежать
+у збірці в теці `licenses\` поруч з exe (їх туди кладе `scripts/collect_licenses.py`),
+ліцензія Tk — у `_internal\_tk_data\license.terms`.
 
 ### Шрифти скінів
 
@@ -59,7 +66,7 @@ Regular (400) і Bold (700). Це змінена версія в розумін�
   (`config/statistic.json`, `config/word_stats.json`, `web/data/corpus.json`)
   обчислено з корпусу української мови **UberText** проєкту
   [lang-uk](https://lang.org.ua/uk/corpora/). Поширюються лише агреговані
-  числа, текстів корпусу в програмі немає. Дякуємо команді lang-uk.
+  числа, текстів корпусу в програмі немає. Автор дякує команді lang-uk.
 - **Тексти класики** для тренажера (`config/quotes_uk.json`,
   `web/data/quotes.json`): уривки творів української класики, що перейшли в
   суспільне надбання. Тексти взято з
