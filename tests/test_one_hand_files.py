@@ -6,7 +6,7 @@
    однією рукою літер нема. Прочитаний файл дає ту саму дошку.
 2. Експорт в ОС (.klc, .xkb, .keylayout) — розбір кожного файлу назад у таблицю рівнів і звірка з
    export.keymap; Caps Lock лишається звичайним (регістр), жодна службова клавіша не перевизначена.
-   Однією рукою експорт в ОС відмовляє (шари ще не експортуються) і не пише напівфайлів.
+   Однією рукою — файли Kanata і keyd (шари тримає програма), а не розкладка ОС без половини літер.
 """
 import json
 import re
@@ -330,17 +330,19 @@ def test_readme_lists_altgr_of_geometry(exported):
 
 
 @pytest.mark.parametrize("geo,off", [(ANSI, "left"), (ANSI, "right"), (ISO, "right")])
-def test_one_hand_os_export_refuses_without_partial_files(tmp_path, geo, off):
-    """Однією рукою шари в ОС ще не експортуються: export_all відмовляє і нічого не пише,
-    кнопка «Експорт» вимкнена (а не файл без шарів, з яким половини літер нема)."""
+def test_one_hand_os_export_is_layers_only(tmp_path, geo, off):
+    """Однією рукою — лише файли програм, що вміють шари (tests/test_export_layers.py), без .klc / .xkb /
+    .keylayout, з якими половини літер нема. Corne без назв фізичних клавіш — без експорту."""
     derived, layout = one_hand(geo, off)
-    out = tmp_path / "out"
-    with pytest.raises(ValueError):
-        export.export_all(export.chars_from_keys(layout.keys), derived, out)
-    assert not out.exists()
-    ui = SimpleNamespace(hand_off=off, geometry=derived)
-    assert not ModesMixin._export_mode(ui)
+    paths = export.export_all(export.chars_from_keys(layout.keys), derived, tmp_path / "out")
+    assert {p.suffix for p in paths} == {".kbd", ".conf", ".txt"} == {p.suffix for p in (tmp_path / "out").iterdir()}
+    assert ModesMixin._export_mode(SimpleNamespace(hand_off=off, geometry=derived))
     assert ModesMixin._export_mode(SimpleNamespace(hand_off=None, geometry=geometry_config(geo)))
+    corne, keys = one_hand(CORNE, off)
+    assert not ModesMixin._export_mode(SimpleNamespace(hand_off=off, geometry=corne))
+    with pytest.raises(ValueError):
+        export.export_all(export.chars_from_keys(keys.keys), corne, tmp_path / "corne")
+    assert not (tmp_path / "corne").exists()
 
 
 # ---------------------------------------------------------------- вбудований старт однієї руки

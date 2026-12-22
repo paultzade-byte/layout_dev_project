@@ -104,6 +104,9 @@
 - `core/export.py` — експорт розкладки в ОС: `.klc` (MSKLC), xkb, `.keylayout`
   + README; кнопка «Експорт…» (лише «Звичайна»), CLI
   `python -m core.export LAYOUT.json OUT_DIR`. Фізичні клавіші — `key` у geometry.json.
+  З шарами (однією рукою) — `core/export_layers.py`: `.kbd` (Kanata: Windows / Linux / macOS) + `.conf` (keyd) + README, CLI
+  `--hand left|right`. Файли переставляють клавіші, літери дає штатна українська ОС (`STOCK` — де в ній знаки); нема — Unicode.
+  Режими en / uk, перемикач — `TOGGLES`; тести розбирають файли назад — `tests/test_export_layers.py`.
 - `uiux/render.py` — картинка розкладки (PNG через Pillow / SVG) для будь-якої
   геометрії; `key_cells()` — сітка, спільна з GUI. Для картинок у чат —
   `python -m uiux.render LAYOUT.json OUT.png [--geometry ...]` (той самий код,
