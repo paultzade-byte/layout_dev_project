@@ -3,5 +3,6 @@
   "skins": true,
   "hand_select": true,
   "dactyl": false,
-  "calibration": false
+  "calibration": false,
+  "finger_strength": false
 }
