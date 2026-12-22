@@ -118,12 +118,13 @@ class FingersWindow:
             for level, b in row.items():
                 if level == chosen:
                     bg, fg = (TEXT_DIM if level == 0 else ACCENT), theme.ACCENT_TEXT
+                    if self._off(key):      # неактивна кнопка пише й обводить TEXT_DIM — фон блідіший, щоб «×» було видно
+                        bg = theme.blend(TEXT_DIM, BUTTON, 0.25)
                 elif 0 < level < chosen:
                     bg, fg = soft, BUTTON_TEXT
                 else:
                     bg, fg = BUTTON, BUTTON_TEXT
-                b.config(bg=bg, fg=fg, activebackground=theme.blend(TEXT, bg, 0.12), state=state,
-                         disabledforeground=fg if level == chosen else TEXT_DIM)   # «×» видно і в неактивної
+                b.config(bg=bg, fg=fg, activebackground=theme.blend(TEXT, bg, 0.12), state=state)
         default = all(v == personal.DEFAULT_STRENGTH[k.split(".")[1]] for k, v in self.levels.items()
                       if not self._off(k))
         self.button_preset.config(state="disabled" if default else "normal")
