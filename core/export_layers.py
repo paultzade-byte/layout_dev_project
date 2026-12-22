@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from core import altgr as altgr_key
 from core.export import DEFAULT_NAME, FILE_STEM, NUMBER_ROW, PUNCT_SHIFT, one_line_name
 from core.personal import HANDS, is_filler, is_letter_slot
 
@@ -94,7 +95,8 @@ class LayerMap:
     """Розкладка з шарами: layers[0] — без утримання; решта — {номер: {xkb-клавіша: символ | None}}."""
     layers: dict[int, dict[str, str | None]]
     holders: tuple[LayerHolder, ...]
-    hand: str                                   # рука, що друкує (HANDS)
+    hand: str                                   # рука, що друкує (HANDS), або "both"
+    toggle_side: str                            # під якою рукою перемикач en/uk (TOGGLES)
 
     @property
     def keys(self) -> list[str]:
@@ -139,20 +141,21 @@ def layer_map(chars: dict[int, str], geometry: dict) -> LayerMap:
     altgr = {key: geometry.get("altgr", {}).get(ch) for key, ch in layers[0].items()}
     altgr = {key: ch for key, ch in altgr.items() if ch and ch not in seen}
     hands = {p["hand"][0] for p in slots}
-    hand = "left" if hands == {"L"} else "right"
+    hand = {("L",): "left", ("R",): "right"}.get(tuple(sorted(hands)), "both")
+    toggle_side = altgr_key.side_of(geometry) if hand == "both" else hand
     if altgr:
-        side = TOGGLES[hand][0]
+        side = TOGGLES[toggle_side][0]
         if any(h.keysym == side for h in holders):
             raise ValueError("AltGr водночас тримає шар і дає символи")
         number = max(layers) + 1
         layers[number] = altgr
         holders.append(LayerHolder(side, number))
-    return LayerMap(layers, tuple(holders), hand)
+    return LayerMap(layers, tuple(holders), hand, toggle_side)
 
 
 def _toggle(lm: LayerMap) -> tuple[str, tuple[str, str], str]:
     """Перемикач en/uk; Enter сам тримає шар — замість нього Backspace."""
-    keysym, second, title = TOGGLES[lm.hand]
+    keysym, second, title = TOGGLES[lm.toggle_side]
     if second[1] == "enter" and lm.holder("Return"):
         return keysym, ("bspc", "backspace"), title.replace("Enter", "Backspace")
     return keysym, second, title
@@ -321,10 +324,12 @@ _HOLD_TITLES = {"space": "утримувати пробіл", "Tab": "утрим
                 "ISO_Level3_Shift": "утримувати правий Alt (AltGr)", "Alt_L": "утримувати лівий Alt",
                 "Shift_L": "утримувати лівий Shift", "Shift_R": "утримувати правий Shift"}
 
+_HAND_TITLES = {"left": "друкує лише ліва рука", "right": "друкує лише права рука", "both": "обома руками"}
+
 README = """{name} — як встановити
 {line}
 
-Розкладка для однієї руки (друкує {hand}). Літери стоять на {count} шарах:
+Розкладка з шарами ({hand}). Літери стоять на {count} шарах:
 {layers}
 
 Звичайний файл розкладки не вміє відрізнити дотик пробілу від утримання, тому
@@ -341,7 +346,7 @@ README = """{name} — як встановити
 
 Windows — {stem}.kbd
   1. Завантажте Kanata: https://github.com/jtroo/kanata/releases
-     (архів для Windows) і розпакуйте поруч із {stem}.kbd.
+     (windows-binaries-x64.zip) і розпакуйте поруч із {stem}.kbd.
   2. У цій теці відкрийте термінал і запустіть програму з архіву:
        НАЗВА_ПРОГРАМИ.exe --cfg {stem}.kbd
   3. Щоб працювало після входу — покладіть ярлик з цією командою в
@@ -349,7 +354,7 @@ Windows — {stem}.kbd
   У вікнах, запущених від адміністратора, розкладка діятиме, лише якщо й
   Kanata запущено від адміністратора.
 
-Linux, Kanata — {stem}.kbd
+Linux, Kanata (linux-binaries-x64.zip) — {stem}.kbd
     sudo ./НАЗВА_ПРОГРАМИ --cfg {stem}.kbd
 
 Linux, keyd — {stem}.conf
@@ -387,7 +392,7 @@ def export_layers(chars: dict[int, str], geometry: dict, out_dir, name: str = DE
     title = f"{name} — як встановити"
     missing = missing_in_keyd(lm)
     readme = README.format(
-        name=name, line="=" * len(title), hand={"left": "ліва", "right": "права"}[lm.hand], count=len(lm.layers),
+        name=name, line="=" * len(title), hand=_HAND_TITLES[lm.hand], count=len(lm.layers),
         layers=_layer_lines(lm), toggle=_toggle(lm)[2], stem=FILE_STEM, hold=HOLD_MS,
         alt_note="\n  Лівий Alt тримає шар; Alt для меню й Alt+Tab — правий." if lm.holder("Alt_L") else "",
         missing=f"\n  Не друкуються в keyd (нема у штатній українській): {' '.join(missing)}" if missing else "")

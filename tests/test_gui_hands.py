@@ -115,3 +115,23 @@ def test_iso_three_layers_save_restart_keeps_manual_layout(tmp_path, monkeypatch
         assert norm(got) == norm(saved)
     finally:
         root.destroy()
+
+
+def test_one_hand_export_button(tmp_path, monkeypatch):
+    """Однією рукою «Експорт…» увімкнено: файли Kanata / keyd у вибраній теці."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path / "user"))
+    from config import settings
+    from uiux import app as A
+    settings.save(hand_off="right")
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_alpha"),
+                                geometry_name="generic_105_alpha")
+        root.update()
+        monkeypatch.setattr(A.filedialog, "askdirectory", lambda **kw: str(tmp_path))
+        monkeypatch.setattr(A, "reveal_in_file_manager", lambda path: None)
+        ui.on_export()
+        (out,) = tmp_path.glob("ukr-layout_*")
+        assert {p.suffix for p in out.iterdir()} == {".kbd", ".conf", ".txt"}
+    finally:
+        root.destroy()

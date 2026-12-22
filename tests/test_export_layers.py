@@ -15,7 +15,9 @@ from core import export, export_layers, personal
 from core.layout_factory import build_layout
 
 ANSI, ISO = "generic_105_alpha", "generic_105_iso"
-CASES = [(geo, hand) for geo in (ANSI, ISO) for hand in personal.HANDS]
+# (геометрія, рука, вимкнений палець цієї руки)
+CASES = [(geo, hand, None) for geo in (ANSI, ISO) for hand in personal.HANDS]
+CASES += [(ANSI, "left", "pinky"), (ANSI, "right", "ring")]
 ALPHABET = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"
 
 # штатна українська: клавіша -> (без Shift, з Shift). Назви — як у keyd; Kanata — через KANATA
@@ -32,16 +34,17 @@ KANATA = {"lbrc": "leftbrace", "rbrc": "rightbrace", "scln": "semicolon", "apo":
 SHIFTED = {",": ";", ".": ":", "'": "ʼ"}
 
 
-def one_hand(geo, hand):
+def one_hand(geo, hand, no_finger=None):
     off = {"left": "right", "right": "left"}[hand]
     source = start_layout(geo)
-    derived = personal.derive_geometry(geometry_config(geo), personal.HandProfile(disabled=off), geo,
+    fingers = {(hand, no_finger): personal.FingerSpec(available=False, strength=0)} if no_finger else {}
+    derived = personal.derive_geometry(geometry_config(geo), personal.HandProfile(off, fingers), geo,
                                        len(personal.movable_chars(source)))
     layout = personal.fit_chars(build_layout(derived), source, STATISTIC["unigrams"], derived)
     return export.chars_from_keys(layout.keys), derived
 
 
-@pytest.fixture(params=CASES, ids=lambda c: f"{c[0][-3:]}-{c[1]}")
+@pytest.fixture(params=CASES, ids=lambda c: f"{c[0].split('_')[-1]}-{c[1]}-{c[2]}")
 def lm(request):
     return export_layers.layer_map(*one_hand(*request.param))
 
