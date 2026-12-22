@@ -43,7 +43,8 @@
   `режим:рука`), тренажер `hand_off` + заглушка «Учень». Сила пальця 0..5 (`hand.fingers.*.strength`, 0 — вимкнений,
   клавіші ділять сусіди): base_cost × `STRENGTH_EFFORT`, ліміт × `STRENGTH_LOAD` окремо для руки (moves
   `finger_load.hand_scale` -> скорер `_load_scale`); GUI — вікно «Пальці» `uiux/fingers_window.py` (кнопка біля «Руки ▾»,
-  прапорець `finger_strength`, settings `finger_strength`, `ModesMixin.set_finger_strengths`). `scripts/calib_patterns.py` — калібрувальний
+  прапорець `finger_strength`, settings `finger_strength`, `ModesMixin.set_finger_strengths`); сила кольором (дошка, тренажер, «Скрін») — `uiux/finger_marks.py` (без Tk) +
+  `uiux/keycap.py`: міра — від звичайної сили пальця, вимкнений — штрих і крапка пальця, що бере клавішу. `scripts/calib_patterns.py` — калібрувальний
   набір для «Учня» (`core/calibration.py`), `scripts/personal_check.py` — профіль: ваги було→стало +
   рейтинг розкладок. CLI: `main.py --hand left|right --profile P.json`.
 - `core/altgr.py` + `uiux/app_parts/altgr.py` — AltGr **обома руками** (ANSI/ISO): бік (клік по клавіші AltGr; та сама
@@ -80,7 +81,7 @@
   Пресети повзунків — всередині панелі «Детальніше» (видалення — підменю «Видалити пресет ▸»).
 - **Фічафлаги** — `config/features.json` -> `core/features.py` (`enabled(name)`): `skins`, `hand_select`, `dactyl`,
   `calibration`, `finger_strength`;
-  у main/збірці `skins` (з 2026-12-13) і `hand_select` (з 2026-12-22) — `true`, `dactyl`, `calibration` і `finger_strength` — `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
+  у main/збірці `skins` (з 2026-12-13), `hand_select` і `finger_strength` (з 2026-12-22) — `true`, `dactyl` і `calibration` — `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
   Тести: `conftest.py` ставить `UKR_FEATURES=all`, вимкнений стан — `tests/test_features.py`. Веб: прапорець `skins`
   потрапляє в `web/js/skins-data.js` (`SKINS_ENABLED`) через `scripts/build_web_skins.py`. Функцію готово — увімкнути у файлі.
 - Скіни — `config/skins.json` (8 шт., «Планета» і «Матриця» додані 2026-12-20, порядок `order`; `nostalgia` = старий дизайн 1:1) -> `uiux/theme.py`: активний —
