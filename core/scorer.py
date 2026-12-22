@@ -216,6 +216,46 @@ class _Family(NamedTuple):
     new_buf: np.ndarray        # (N,) float64 — буфер ядра для нових внесків
 
 
+# Розбір слів корпусу (~1.5 с) залежить лише від слів і нумерації літер, не від ваг: зміна сили пальця,
+# повзунків чи Start з тими самими літерами беруть готове. Ключ слів — сам словник (`is`): після
+# розбору його не змінюють. Останні кілька — бо режими перемикають туди й назад.
+_WORD_CACHE_MAX = 4
+_word_cache: List[tuple] = []
+
+
+def _word_counters(words: Dict[str, float], char_to_idx: Dict[str, int]):
+    """({inner2, first2, last2, inner3..5: {індекси літер: частота}}, сума частот слів). Лише читати."""
+    chars = tuple(char_to_idx.items())
+    for entry in list(_word_cache):
+        if entry[0] is words and entry[1] == len(words) and entry[2] == chars:
+            return entry[3]
+    counters: Dict[str, Dict[Tuple[int, ...], float]] = {
+        name: {} for name in ("inner2", "first2", "last2", "inner3", "inner4", "inner5")
+    }
+
+    def add(name, ids, freq):
+        bucket = counters[name]
+        bucket[ids] = bucket.get(ids, 0.0) + freq
+
+    total = 0.0
+    for word, freq in words.items():
+        if len(word) < 2 or not UNSCORED_CHARS.isdisjoint(word):
+            continue
+        ids = [char_to_idx.get(ch) for ch in word]
+        if None in ids:
+            continue
+        total += freq
+        add("first2", tuple(ids[:2]), freq)
+        add("last2", tuple(ids[-2:]), freq)
+        for n in (2, 3, 4, 5):
+            for i in range(len(ids) - n + 1):
+                add(f"inner{n}", tuple(ids[i:i + n]), freq)
+    result = counters, total
+    _word_cache.append((words, len(words), chars, result))
+    del _word_cache[:-_WORD_CACHE_MAX]
+    return result
+
+
 class MovementScoringEngine:
     def __init__(self, layout_keys: List[Key], moves_config: Dict[str, Any]):
         self.moves = validate_moves_config(moves_config)
@@ -225,7 +265,8 @@ class MovementScoringEngine:
         # mapping is fixed for the engine's whole lifetime.
         # Унікальні: на звичайній клавіатурі дві клавіші "Shft" (role: mod) —
         # з дублем частина char-масивів лишалась неініціалізованою.
-        self.chars = list(dict.fromkeys(key.char for key in layout_keys if key.char))
+        # За абеткою — щоб нумерація не залежала від місць літер (кеш _word_counters після перестановок).
+        self.chars = sorted({key.char for key in layout_keys if key.char})
         self.char_to_idx = {c: i for i, c in enumerate(self.chars)}
         n = len(self.chars)
 
@@ -468,27 +509,7 @@ class MovementScoringEngine:
           inner3 / inner4 / inner5 — вікна з 3 / 4 / 5 літер
         Слова з символами, яких немає на розкладці, пропускаються.
         """
-        counters: Dict[str, Dict[Tuple[int, ...], float]] = {
-            name: {} for name in ("inner2", "first2", "last2", "inner3", "inner4", "inner5")
-        }
-
-        def add(name, ids, freq):
-            bucket = counters[name]
-            bucket[ids] = bucket.get(ids, 0.0) + freq
-
-        self._word_total = 0.0
-        for word, freq in words.items():
-            if len(word) < 2 or not UNSCORED_CHARS.isdisjoint(word):
-                continue
-            ids = [self.char_to_idx.get(ch) for ch in word]
-            if None in ids:
-                continue
-            self._word_total += freq
-            add("first2", tuple(ids[:2]), freq)
-            add("last2", tuple(ids[-2:]), freq)
-            for n in (2, 3, 4, 5):
-                for i in range(len(ids) - n + 1):
-                    add(f"inner{n}", tuple(ids[i:i + n]), freq)
+        counters, self._word_total = _word_counters(words, self.char_to_idx)
 
         cfg = self.moves["hand_runs"]
         balanced = cfg["balanced"]
