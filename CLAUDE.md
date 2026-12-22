@@ -198,7 +198,9 @@
   у корені; у zip exe — поруч з програмою).
   Тексти ліцензій сторонніх пакетів — у zip теці `licenses\` (`scripts/collect_licenses.py`, крок CI; нова
   бібліотека в збірці — додати в `PACKAGES` і в таблицю THIRD_PARTY_NOTICES). Тексти для людей — від імені «автор», не «я/ми».
-  Реліз: підняти `VERSION` у `core/about.py` і `web/js/about.js` → тег `v<VERSION>` → після публікації
+  Реліз: підняти `VERSION` у `core/about.py` і `web/js/about.js` + розділ `## v<VERSION>` у `CHANGELOG.md`
+  («Що нового» для тестерів; CI ставить його на початок нотаток релізу, без нього тег не пройде,
+  `scripts/changelog_section.py`) → тег `v<VERSION>` → після публікації
   релізу `python scripts/official_builds.py` (переписує `OFFICIAL_BUILDS.md`: коміт + SHA-256 з релізів) і
   закомітити; `--check` — чи актуальний. Нова програма в наборі — додати в `TERMS.md` §0, `PRIVACY.md`,
   `core/about.py` `PROGRAMS`.
