@@ -19,6 +19,8 @@ from datetime import date
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
+from core import altgr as altgr_key
+
 DEFAULT_NAME = "Ukrainian Optimized"
 
 # Цифровий ряд — як у Windows Ukrainian (Enhanced) / xkb ua: [base, shift, altgr]
@@ -344,7 +346,9 @@ def _xkb_type(levels) -> str | None:
     return "FOUR_LEVEL_SEMIALPHABETIC" if l1.isalpha() else "FOUR_LEVEL"
 
 
-def xkb_text(km: dict[str, list], name: str = DEFAULT_NAME, variant: str = "basic") -> str:
+def xkb_text(km: dict[str, list], name: str = DEFAULT_NAME, variant: str = "basic",
+             side: str = altgr_key.DEFAULT_SIDE) -> str:
+    """side — яка клавіша дає третій рівень: правий Alt чи лівий (core/altgr.py)."""
     order = (["TLDE"] + [f"AE{i:02d}" for i in range(1, 13)] + [f"AD{i:02d}" for i in range(1, 13)]
              + ["BKSL"] + [f"AC{i:02d}" for i in range(1, 12)] + ["LSGT"] + [f"AB{i:02d}" for i in range(1, 11)])
     order = [x for x in order if x in km]     # LSGT — лише з ISO-геометрії
@@ -358,15 +362,16 @@ def xkb_text(km: dict[str, list], name: str = DEFAULT_NAME, variant: str = "basi
                     f"[ {syms} ] }};  // {shown}")
     body = "\n".join(rows)
     name = _quoted_name(name)
+    switch = "lalt_switch" if side == "left" else "ralt_switch"
     return f"""// {name} — згенеровано оптимізатором розкладки (core/export.py)
-// AltGr = правий Alt (level3(ralt_switch)).
+// AltGr = {"лівий" if side == "left" else "правий"} Alt (level3({switch})).
 default partial alphanumeric_keys
 xkb_symbols "{variant}" {{
     name[Group1] = "{name}";
 
 {body}
 
-    include "level3(ralt_switch)"
+    include "level3({switch})"
 }};
 """
 
@@ -500,10 +505,10 @@ FILE_STEM = "ukr_optimized"
 README = """{name} — як встановити
 {line}
 
-Розкладка: AltGr (правий Alt; на маку — Option) + {altgr}.
+Розкладка: AltGr ({alt} Alt; на маку — Option) + {altgr}.
 Shift+AltGr над апострофом — ʼ (U+02BC). Цифровий ряд — як у звичайній
 українській (Shift+4 = ;, Shift+6 = :, Shift+7 = ?), AltGr+4 = ₴.
-
+{left_note}
 Windows — {stem}.klc
   1. Встановіть Microsoft Keyboard Layout Creator 1.4 (безкоштовно, з сайту
      Microsoft).
@@ -518,9 +523,9 @@ Linux (X11) — {stem}.xkb
   Без root, лише на поточну сесію:
     mkdir -p ~/.config/xkb/symbols
     cp {stem}.xkb ~/.config/xkb/symbols/{stem}
-    setxkbmap -I ~/.config/xkb -layout us,{stem} -option grp:alt_shift_toggle -print \\
+    setxkbmap -I ~/.config/xkb -layout us,{stem} -option {toggle} -print \\
       | xkbcomp -I$HOME/.config/xkb - $DISPLAY
-  (us,{stem} — латиниця і ця розкладка, перемикання Alt+Shift; підставте
+  (us,{stem} — латиниця і ця розкладка, перемикання {toggle_name}; підставте
   свій перемикач.) Щоб діяло після входу — додайте ці два рядки в автозапуск.
   Wayland (GNOME/KDE): libxkbcommon читає ~/.config/xkb/symbols/, але щоб
   розкладка з'явилась у налаштуваннях, її треба ще описати в
@@ -536,13 +541,28 @@ macOS — {stem}.keylayout
 """
 
 
+# AltGr зліва: чого файл розкладки сам не зробить (Windows) і що зміниться (Linux)
+LEFT_NOTE = """
+AltGr — зліва (лівий Alt):
+  Linux — уже у файлі; Alt для меню й Alt+Tab лишається на правому Alt.
+  macOS — нічого не треба: Option працює з обох боків.
+  Windows — файл .klc цього не вміє: AltGr там завжди правий Alt. Без змін
+  працює Ctrl+лівий Alt. Щоб вистачало самого лівого Alt, поміняйте клавіші
+  місцями програмою, що пише Scancode Map (напр. SharpKeys): Left Alt →
+  Right Alt і Right Alt → Left Alt, потім перезавантажте комп'ютер. Це діє
+  в усіх розкладках.
+"""
+
+
 def export_all(chars: dict[int, str], geometry: dict, out_dir, name: str = DEFAULT_NAME) -> list[Path]:
     """Записує .klc, .xkb, .keylayout і README в out_dir; повертає шляхи."""
     km = keymap(chars, geometry)
+    side = altgr_key.side_of(geometry)
+    left = side == "left"
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths = [write_klc(out / f"{FILE_STEM}.klc", km, name)]
-    for suffix, text in ((".xkb", xkb_text(km, name)), (".keylayout", keylayout_text(km, name))):
+    for suffix, text in ((".xkb", xkb_text(km, name, side=side)), (".keylayout", keylayout_text(km, name))):
         path = out / f"{FILE_STEM}{suffix}"
         path.write_text(text, encoding="utf-8")
         paths.append(path)
@@ -550,7 +570,11 @@ def export_all(chars: dict[int, str], geometry: dict, out_dir, name: str = DEFAU
     readme = out / "README.txt"
     name = _one_line_name(name)   # перенос у назві ламав би заголовок і підкреслення
     readme.write_text(README.format(name=name, line="=" * (len(name) + len(" — як встановити")), altgr=altgr,
-                                    stem=FILE_STEM, kbd="ukropt"), encoding="utf-8")
+                                    stem=FILE_STEM, kbd="ukropt", alt="лівий" if left else "правий",
+                                    left_note=LEFT_NOTE if left else "",
+                                    # лівий Alt зайнятий AltGr — Alt+Shift ним не перемкнути
+                                    toggle="grp:win_space_toggle" if left else "grp:alt_shift_toggle",
+                                    toggle_name="Win+пробіл" if left else "Alt+Shift"), encoding="utf-8")
     paths.append(readme)
     return paths
 
@@ -564,7 +588,8 @@ def main(argv=None):
     parser.add_argument("--name", default=DEFAULT_NAME)
     args = parser.parse_args(argv)
     try:
-        geometry = geometry_config(args.geometry)
+        geometry = altgr_key.with_side(geometry_config(args.geometry),
+                                       altgr_key.side_from_file(args.layout) or altgr_key.DEFAULT_SIDE)
         # файл іншої геометрії з тими самими id (ANSI -> ISO): клавіші, яких у ньому нема, — з `default`
         chars = {p["id"]: p.get("default") for p in geometry["positions"]} | load_chars(args.layout)
         paths = export_all(chars, geometry, args.out_dir, args.name)

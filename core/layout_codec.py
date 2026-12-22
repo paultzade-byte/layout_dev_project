@@ -53,7 +53,7 @@ class CodecError(ValueError):
     """Код не розкладка: текст помилки — для людини."""
 
 
-def _is_symbol(ch) -> bool:
+def is_symbol(ch) -> bool:
     """Рівно один видимий символ (не керівний, не bidi / zero-width, не пробіл, не комбінований)."""
     return isinstance(ch, str) and len(ch) == 1 and unicodedata.category(ch) not in _BAD_CATEGORIES
 
@@ -80,7 +80,7 @@ def validate(data) -> dict:
     base = data.get("b")
     if not isinstance(base, list) or len(base) != len(order):
         raise CodecError(f"має бути рівно {len(order)} клавіш")
-    if not all(_is_symbol(ch) for ch in base):
+    if not all(is_symbol(ch) for ch in base):
         raise CodecError("на клавіші має бути рівно один видимий символ")
     if len(set(base)) != len(base):
         raise CodecError("той самий символ на двох клавішах")
@@ -88,7 +88,7 @@ def validate(data) -> dict:
     if not isinstance(altgr, dict) or len(altgr) > MAX_ALTGR:
         raise CodecError("биті AltGr-символи")
     for key, value in altgr.items():
-        if key not in base or not _is_symbol(value):
+        if key not in base or not is_symbol(value):
             raise CodecError("биті AltGr-символи")
     return data
 

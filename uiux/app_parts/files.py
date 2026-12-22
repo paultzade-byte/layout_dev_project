@@ -2,8 +2,9 @@
 
 import copy
 from config import settings
-from config.main_config import GEOMETRY_TITLES, geometry_config
+from config.main_config import GEOMETRY_TITLES
 from config.paths import layouts_dir
+from core import altgr as core_altgr
 from core import personal
 from core.about import VERSION
 from datetime import datetime
@@ -95,9 +96,12 @@ class FilesMixin:
         frozen = {k.position_id: bool(k.is_frozen) for k in start.keys}
         if any(frozen.get(k.position_id) != bool(k.is_frozen) for k in self.layout.keys):
             return True
+        saved_side = (core_altgr.side_from_file(path) if path else None) or core_altgr.DEFAULT_SIDE
+        if not self.hand_off and core_altgr.side_of(self.geometry) != saved_side:
+            return True
         altgr = self._file_altgr(path, start)
         if altgr is None:      # файл без AltGr (чи вбудована) — стартує з типових geometry.json
-            altgr = geometry_config(self.geometry_name).get("altgr") or {}
+            altgr = self._default_altgr()
         return dict(self.geometry.get("altgr") or {}) != dict(altgr)
 
     def _before_restart(self) -> bool:
@@ -152,9 +156,12 @@ class FilesMixin:
         return bool(path) and self._save_to(path)
 
     def _save_to(self, path) -> bool:
+        symbols = self.geometry.get("altgr")
+        if self.hand_off and not symbols:
+            symbols = None       # однією рукою {} — не «усе прибрано» (символи можуть бути на шарі AltGr)
         try:
-            saved = self.processor.layout_save(self.layout, path, self.geometry.get("altgr"),
-                                               self.geometry.get("layer_keys"))
+            saved = self.processor.layout_save(self.layout, path, symbols,
+                                               self.geometry.get("layer_keys"), self._altgr_file_fields())
         except OSError as error:
             messagebox.showerror("Зберегти", f"Не вдалося зберегти:\n{error}")
             return False
@@ -176,7 +183,8 @@ class FilesMixin:
         if not path:
             return
         try:
-            data = adapt_layout_data(self.processor.layout_load(path), self.geometry)
+            raw = self.processor.layout_load(path)
+            data = adapt_layout_data(raw, self.geometry)
             self._use_file_layer_keys(data)
             problem = self.layout_file_problem(data)
         except (OSError, ValueError, KeyError, TypeError) as error:
@@ -184,8 +192,12 @@ class FilesMixin:
         if problem:
             messagebox.showerror("Відкрити", f"{Path(path).name}: {problem}")
             return
-        # старий файл без AltGr — типові з геометрії
-        self._set_altgr(altgr_from_data(data, self.layout) or geometry_config(self.geometry_name).get("altgr"))
+        side = core_altgr.side_from_data(raw)     # старий файл боку не каже — лишається поточний
+        if side:
+            self.place_altgr(side)
+        # старий файл без AltGr — типові з геометрії; {} — усі символи прибрано
+        symbols = altgr_from_data(data, self.layout)
+        self._set_altgr(self._default_altgr() if symbols is None else symbols)
         self._apply_recorded_state(data)
         self._set_current_file(path)
         self.status_var.set(f"Відкрито: {path} · {self.status_var.get()}")

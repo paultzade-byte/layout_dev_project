@@ -7,7 +7,7 @@
 
 import re
 import tkinter as tk
-from config.main_config import GEOMETRY_TITLES, start_layout
+from config.main_config import GEOMETRY_TITLES
 from uiux.app_parts.consts import HEAT_TITLES, SCORE_SCALE
 from uiux.theme import ACCENT, ACCENT_TEXT, BG, DISPLAY_FONT, FONT, MONO_FONT, PANEL, TEXT, TEXT_DIM, px
 
@@ -57,7 +57,7 @@ class ScoreMixin:
         key = (id(engine), self.geometry_name, self.hand_off)
         if key not in self._score_base:
             try:
-                engine.update_layout(self._fit_layout(start_layout(self.geometry_name)).keys)
+                engine.update_layout(self._fit_layout(self.default_layout(self.geometry_name, self.hand_off)).keys)
                 self._score_base[key] = engine.score().total_penalty / SCORE_SCALE
             except Exception:   # noqa: BLE001 — лише плашка «−N%» не з'явиться
                 self._score_base[key] = None

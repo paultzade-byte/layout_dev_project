@@ -80,3 +80,38 @@ def test_hand_mode_restored_on_start(tmp_path, monkeypatch):
         assert A.LayoutBuilderApp._session_start_layout("generic_105_alpha")[1] is None
     finally:
         root.destroy()
+
+
+def test_iso_three_layers_save_restart_keeps_manual_layout(tmp_path, monkeypatch):
+    """ISO лише лівою (3 шари): збережена розкладка — стартова після перезапуску, точно така ж;
+    ручна правка (рідка літера на основному шарі) не переставляється назад за частотою."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from uiux import app as A
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_iso"), geometry_name="generic_105_iso")
+        root.update()
+        assert ui.set_hand("right")
+        root.update()
+        assert ui.geometry["layers"] == 3
+        by_layer = {}
+        for k in ui.layout.keys:
+            if len(k.char) == 1 and not k.is_frozen and k.finger.value != 5:
+                by_layer.setdefault(k.layer, []).append(k)
+        base, layered = by_layer[0][0], next(k for k in by_layer[2] if k.char == "ґ")
+        base.char, layered.char = layered.char, base.char          # ґ — вручну на основний шар
+        saved = [(k.position_id, k.char) for k in ui.layout.keys]
+        assert ui._save_to(tmp_path / "iso_left.json")
+    finally:
+        root.destroy()
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("generic_105_iso"), geometry_name="generic_105_iso")
+        root.update()
+        assert ui.hand_off == "right" and ui.geometry["layers"] == 3
+        from core.personal import is_filler
+        got = [(k.position_id, k.char) for k in ui.layout.keys]
+        norm = lambda pairs: [(p, "" if is_filler(c) else c) for p, c in pairs]
+        assert norm(got) == norm(saved)
+    finally:
+        root.destroy()

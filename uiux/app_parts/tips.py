@@ -193,6 +193,8 @@ class TipsMixin:
             if self.hand_off and getattr(widget, "can_hold", False) and holds:
                 return (f"{name} — службова клавіша. Сюди можна перетягнути клавішу шару "
                         "(мітку «шар N»), і шар триматиме ця.")
+            if self._is_altgr_key(widget):
+                return f"{name}. Клацни — вибрати бік: правий AltGr чи лівий Alt."
             return f"{name} — службова клавіша, стоїть на своєму місці."
         holder = {layer: pid for pid, layer in holds.items()}.get(key.layer)
         layer_note = (f"\nШар {key.layer + 1}: та сама клавіша, що й на основному шарі, з утриманою клавішею "
@@ -208,9 +210,11 @@ class TipsMixin:
         text = f"«{key.char}» — {hand} {finger}."
         extra = _extra_char(widget, key)
         if extra and key.char in widget.altgr:
-            text += f" З AltGr — «{extra}» (мітку в куті можна перетягнути на іншу літеру)."
+            text += f" З AltGr — «{extra}» (мітку в куті можна перетягнути на іншу літеру, клацнути — змінити)."
         elif extra:
             text += f" Через шар символів (CYR_S, правий внутрішній тхамб) — «{extra}»."
+        elif self._altgr_editable(widget):
+            text += " Клацни в правому верхньому куті (+) — додати символ на AltGr."
         text += layer_note
         if key.position_id in widget.homing_ids:
             text += "\nРиска — як пухирець на F/J справжньої клавіатури: тут лежить вказівний."

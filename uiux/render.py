@@ -12,6 +12,7 @@ Pillow, без браузера/inkscape — щоб працювало і в з�
 
 import argparse
 import json
+import math
 import sys
 from datetime import datetime
 from html import escape
@@ -37,6 +38,10 @@ TITLE_H = 34          # смуга заголовка над клавішами
 FOOTER_H = 46         # рядок під дошкою (навантаження пальців на тепловій мапі)
 # Риска орієнтира на F і J (position "homing" у geometry.json): ширина, товщина, відступ від низу (px).
 HOMING_W, HOMING_H, HOMING_BOTTOM = 14, 3, 5
+# AltGr-символ у правому верхньому куті: відступ від правого краю клавіші (px). Було 5 — на скінах з
+# товстою рамкою / заокругленим кутом символ лягав на межу (автор, 2026-12-21: на 3–4 px лівіше)
+ALTGR_INSET = 9
+ALTGR_TOP = 4     # відступ згори на дошці (було 2: крапки ї лягали на верхню рамку в riso)
 
 # Підписи службових клавіш (role: mod). У corne_42 мітки в geometry.json
 # переплутані (WORKLOG «Наступні кроки» 4): 33 — Backspace, 36 — пробіл.
@@ -44,7 +49,8 @@ MOD_LABELS = {
     "corne_42": {"SPA": "⌫", "CE": "␣"},
     # Dactyl: службові назви довші за 1 символ — щоб не рахувались літерами
     "dactyl": {"BSPC": "⌫", "SHFT": "⇧", "SPC": "␣"},
-    "generic_105_alpha": {"Shft": "⇧ Shift", "SPA": "", "CE": "AltGr", "Enter": "Enter ⏎"},
+    # LAG — лівий Alt як AltGr (лише однією рукою, geometry.json one_hand_positions)
+    "generic_105_alpha": {"Shft": "⇧ Shift", "SPA": "", "CE": "AltGr", "LAG": "AltGr", "Enter": "Enter ⏎"},
 }
 # ISO — ті самі службові клавіші, що ANSI (same_ids_as у geometry.json)
 MOD_LABELS["generic_105_iso"] = MOD_LABELS["generic_105_alpha"]
@@ -56,6 +62,7 @@ SVG_FONT = "Ubuntu, 'DejaVu Sans', 'Segoe UI', Arial, sans-serif"
 
 
 LAYER_GAP = 60   # px між шарами на дошці / картинці (однією рукою)
+LAYERS_PER_ROW = 2   # панелей шарів у ряд, коли всі поруч не влазять в екран (layer_arrangement)
 
 
 def layer_side(geometry: dict) -> int:
@@ -64,25 +71,91 @@ def layer_side(geometry: dict) -> int:
     return -1 if hands == {"R"} else 1
 
 
-def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[str, int, int]]:
+def layer_captions(geometry: dict, geometry_name: str, scale: float = 1.0,
+                   per_row: int | None = None) -> list[tuple[str, int, int]]:
     """[(підпис, x центру, y верху шару)] — «шар N · утримуй <клавішу>» над кожним шаром однієї руки."""
     by_id = {p["id"]: p for p in geometry["positions"]}
     held = {int(layer): by_id.get(pid, {}) for layer, pid in (geometry.get("layer_keys") or {}).items()}
     groups: dict[int, list] = {}
-    for pos, x, y, width in key_cells(geometry, geometry_name, scale):
+    for pos, x, y, width in key_cells(geometry, geometry_name, scale, per_row):
         if pos.get("layer"):
             groups.setdefault(pos["layer"], []).append((x, y, width))
     out = []
     for layer, cells in sorted(groups.items()):
         holder = held.get(layer, {})
-        name = "пробіл" if holder.get("types_space") else MOD_LABELS.get(geometry_name, {}).get(
-            holder.get("default", ""), holder.get("default", "")) or "великий палець"
+        name = holder_name(holder, geometry_name)
         x0, x1 = min(x for x, _, _ in cells), max(x + w for x, _, w in cells)
         out.append((f"шар {layer + 1} · утримуй {name}", (x0 + x1) // 2, min(y for _, y, _ in cells)))
     return out
 
 
-def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tuple[dict, int, int, int]]:
+def holder_name(holder: dict, geometry_name: str) -> str:
+    """Назва клавіші, що тримає шар, для підписів: «пробіл», «AltGr зліва», «Caps»…"""
+    from core.personal import altgr_side
+    if holder.get("types_space"):
+        return "пробіл"
+    name = MOD_LABELS.get(geometry_name, {}).get(holder.get("default", ""), holder.get("default", ""))
+    side = altgr_side(holder)
+    if side:
+        return f"{name} {'зліва' if side == 'left' else 'справа'}"
+    return name or "великий палець"
+
+
+
+def layer_arrangement(geometry: dict, geometry_name: str, scale: float,
+                      room_w: float, room_h: float) -> tuple[int | None, float]:
+    """(per_row, fit) для дошки однієї руки з шарами на екрані room_w x room_h px: розстановка
+    (усі шари в ряд або по LAYERS_PER_ROW, наступні — під основним), за якої дошку треба
+    зменшувати найменше, і множник fit <= 1 до scale, щоб вона влізла (1 — влазить як є).
+    Без шарів — (None, 1.0). Автор, 2026-12-21: на 1920x1080 зі шкалою 1.35 три шари не влазили
+    ні в ряд (ширина), ні стовпчиком (висота)."""
+    if not geometry.get("layers") or geometry["layers"] < 2:
+        return None, 1.0
+    options = [None] + ([LAYERS_PER_ROW] if geometry["layers"] > LAYERS_PER_ROW else [])
+    best = (None, -1.0)
+    for per_row in options:
+        cells = key_cells(geometry, geometry_name, 1.0, per_row)
+        w = max(x + cw for _, x, _, cw in cells)
+        h = max(y + cell_height(pos, geometry) for pos, _, y, _ in cells)
+        fit = min(1.0, room_w / (w * scale), room_h / (h * scale))
+        if fit > best[1] + 1e-9:
+            best = (per_row, fit)
+    return best
+
+
+def _layer_span(raw, h: int, side: int) -> int:
+    """Крок між сусідніми шарами: найменший, за якого в кожному ряду між клавішами шарів лишається
+    LAYER_GAP. Пробіл і AltGr нижче за літери шарів, тож шари не відсувають (автор, 2026-12-22)."""
+    need = 0
+    for a, ax, ay, aw in raw:
+        for b, bx, by, bw in raw:
+            steps = b.get("layer", 0) - a.get("layer", 0)
+            if steps > 0 and abs(ay - by) < h:        # той самий ряд (Dactyl — зі зсувом колонок)
+                overlap = ax + aw - bx if side > 0 else bx + bw - ax
+                need = max(need, math.ceil((overlap + LAYER_GAP) / steps))
+    return need
+
+
+def _arrange_layers(raw, base, h: int, side: int, per_row: int):
+    """Панелі шарів: по per_row у ряд (основний — перший), ряд r — під попереднім; верх найвищої
+    клавіші ряду — на base_top + r * row_h (без порожніх рядів зверху: шар 3 без клавіші в ряду цифр)."""
+    span = _layer_span(raw, h, side) * side
+    base_top = min(y for _, y, _ in base)
+    row_h = max(y for _, y, _ in base) + h + LAYER_GAP - base_top
+    tops: dict[int, int] = {}
+    for pos, _, y, _ in raw:
+        r = pos.get("layer", 0) // per_row
+        tops[r] = min(tops.get(r, y), y)
+
+    def place(pos, x, y):
+        layer = pos.get("layer", 0)
+        r = layer // per_row
+        return x + (layer % per_row) * span, y + (base_top + r * row_h - tops[r] if r else 0)
+    return [(pos, *place(pos, x, y), width) for pos, x, y, width in raw]
+
+
+def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0,
+              per_row: int | None = None) -> list[tuple[dict, int, int, int]]:
     """[(position, x, y, width)] — верхній лівий кут і ширина клавіші в px,
     від (0, 0) дошки. Та сама сітка, що й у GUI (LayoutBuilderApp.build_grid).
     scale — множник (GUI: theme.ui_scale() на екранах з масштабом Windows).
@@ -109,12 +182,14 @@ def key_cells(geometry: dict, geometry_name: str, scale: float = 1.0) -> list[tu
             x += split_gap
         raw.append((pos, x, pos["row"] * pitch_y + pos.get("offset_y", 0), width))
     # шари (персональний профіль, core/personal.py): копія половини збоку від основної, з
-    # проміжком LAYER_GAP — лише на показ (у скорері це та сама фізична клавіша). Основний шар
+    # проміжком LAYER_GAP у кожному ряду — лише на показ (у скорері це та сама фізична клавіша). Основний шар
     # лишається на боці своєї руки: права — шари ліворуч, ліва — праворуч
-    base = [(x, width) for pos, x, _, width in raw if not pos.get("layer")]
+    # per_row — скільки панелей у ряд (None — усі в один ряд); наступні — під основним.
+    # Який вибрати під екран — layer_arrangement
+    base = [(x, y, width) for pos, x, y, width in raw if not pos.get("layer")]
     if len(base) < len(raw):
-        span = (max(x + wd for x, wd in base) - min(x for x, _ in base) + LAYER_GAP) * layer_side(geometry)
-        raw = [(pos, x + pos.get("layer", 0) * span, y, width) for pos, x, y, width in raw]
+        layers = 1 + max(pos.get("layer", 0) for pos, *_ in raw)
+        raw = _arrange_layers(raw, base, h, layer_side(geometry), per_row or layers)
     min_x = min(x for _, x, _, _ in raw)
     min_y = min(y for _, _, y, _ in raw)
     return [(pos, round((x - min_x) * scale), round((y - min_y) * scale), round(width * scale))
@@ -271,7 +346,7 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
             _png_shape(draw, x0, y0, c, s, c["color"])
             draw.text(center, c["label"], font=key_font, fill=c["ink"], anchor="mm")
             if c["altgr"]:  # AltGr-символ — дрібно в правому верхньому куті
-                draw.text((x0 + (c["w"] - 5) * s, y0 + 3 * s), c["altgr"], font=altgr_font,
+                draw.text((x0 + (c["w"] - ALTGR_INSET) * s, y0 + 3 * s), c["altgr"], font=altgr_font,
                           fill=c["ink"], anchor="ra")
             if c["note"]:  # теплова мапа: відсоток — дрібно внизу
                 draw.text((center[0], y0 + (c["h"] - 3) * s), c["note"], font=note_font,
@@ -336,7 +411,7 @@ def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtit
         parts.append(f'<text x="{cx}" y="{cy}" font-family="{SVG_FONT}" font-weight="bold" font-size="{size}" '
                      f'text-anchor="middle" dominant-baseline="central" fill="{fill}">{escape(c["label"])}</text>')
         if c["altgr"]:
-            parts.append(f'<text x="{x + c["w"] - 5}" y="{y + 3}" font-family="{SVG_FONT}" font-weight="bold" '
+            parts.append(f'<text x="{x + c["w"] - ALTGR_INSET}" y="{y + 3}" font-family="{SVG_FONT}" font-weight="bold" '
                          f'font-size="13" text-anchor="end" dominant-baseline="hanging" fill="{c["ink"]}">'
                          f'{escape(c["altgr"])}</text>')
         if c["note"]:
@@ -379,6 +454,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     geometry = geometry_config(args.geometry)
+    if args.layout != "-":
+        from core import altgr
+        geometry = altgr.with_side(geometry, altgr.side_from_file(args.layout) or altgr.DEFAULT_SIDE)
     layout = build_layout(geometry)
     if args.layout != "-":
         chars = {d["position_id"]: d["char"] for d in json.loads(Path(args.layout).read_text(encoding="utf-8"))}

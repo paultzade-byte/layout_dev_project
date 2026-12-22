@@ -5,10 +5,12 @@ import pytest
 
 from config.main_config import STATISTIC, geometry_config, load_moves, start_layout
 from core.layout_factory import build_layout
+from core import personal as personal_mod
 from core.personal import (
     LAYER_ID_STEP, derive_geometry, fit_chars, is_filler, movable_chars, personal_moves,
-    personal_setup, profile_from_dict, strip_fillers,
+    personal_setup, profile_from_dict, strip_fillers, tier_by_frequency,
 )
+from core.mutator import LayoutOptimizerSA
 from core.scorer import MovementScoringEngine
 
 GEOS = ("corne_42", "generic_105_alpha", "dactyl")
@@ -26,7 +28,8 @@ def test_one_hand_keeps_only_other_hand_and_all_chars(geo, side):
     assert {k.hand.value for k in layout.keys} == {other}
     assert derived["layers"] >= 2
     placed = sorted(k.char for k in layout.keys if k.char and not is_filler(k.char) and not k.is_frozen)
-    assert placed == sorted(movable_chars(start_layout(geo)))
+    # + символи AltGr (ї ґ '), коли AltGr тримає шар: вони — літери цього шару
+    assert placed == sorted(set(movable_chars(start_layout(geo))) | set(personal_mod.altgr_layer_pins(derived)))
     for key in layout.keys:
         if key.layer:
             assert key.position_id == key.layer * LAYER_ID_STEP + key.position_id % LAYER_ID_STEP
@@ -185,3 +188,67 @@ def test_example_profiles_are_valid_and_check_script_runs():
     assert sorted(r["personal_place"] for r in rows) == [1, 2]
     assert personal_check.file_geometry([{"position_id": 0}]) is None
     assert Path(CONFIG_DIR / "profiles").is_dir()
+
+
+def _layer_chars(layout):
+    out = {}
+    for k in layout.keys:
+        if k.char and len(k.char) == 1 and not is_filler(k.char) and not k.is_frozen and k.finger.value != 5:
+            out.setdefault(k.layer, set()).add(k.char)
+    return out
+
+
+def _tiered(by_layer, pins=None):
+    """Кожна літера нижчого шару частіша за кожну вищого (правило автора 2026-12-21); pins —
+    закріплені за шаром (ї ґ ' на шарі AltGr) — не рахуються."""
+    uni = STATISTIC["unigrams"]
+    by_layer = {layer: chars - set(pins or {}) for layer, chars in by_layer.items()}
+    layers = sorted(by_layer)
+    return all(min(uni.get(c, 0) for c in by_layer[a]) >= max(uni.get(c, 0) for c in by_layer[b])
+               for a, b in zip(layers, layers[1:]))
+
+
+@pytest.mark.parametrize("geo", ["corne_42", "generic_105_alpha", "generic_105_iso"])
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_one_hand_base_layer_holds_most_frequent(geo, side):
+    """Однією рукою: основний шар — найчастіші літери, шар 2 — менш уживані; пошук
+    переставляє лише в межах шару, тож після нього правило те саме."""
+    layout, moves, derived = personal_setup(geo, profile(disabled=side))
+    before = _layer_chars(layout)
+    pins = personal_mod.altgr_layer_pins(derived)
+    assert len(before) >= 2 and _tiered(before, pins)
+    assert all(char in before[layer] for char, layer in pins.items())
+    optimizer = LayoutOptimizerSA(layout, STATISTIC, moves, config={"seed": 1, "polish": False})
+    optimizer.run_optimization(layout, iterations=300)
+    assert _layer_chars(optimizer.best_layout) == before
+
+
+def test_tier_by_frequency_keeps_frozen_and_in_place_letters():
+    layout, _, _ = personal_setup("generic_105_alpha", profile(disabled="left"))
+    uni = STATISTIC["unigrams"]
+    base = [k for k in layout.keys if k.layer == 0 and k.char and not k.is_frozen and k.finger.value != 5]
+    layered = [k for k in layout.keys if k.layer == 1 and k.char and not is_filler(k.char)]
+    # найрідкіснішу літеру вручну на основний шар і заморозити — там і лишиться
+    rare = min(layered, key=lambda k: uni.get(k.char, 0))
+    frozen = base[0]
+    rare.char, frozen.char = frozen.char, rare.char
+    frozen.is_frozen = True
+    frozen_char = frozen.char
+    before = {k.position_id: k.char for k in layout.keys}
+    tier_by_frequency(layout, uni)
+    assert frozen.is_frozen and frozen.char == frozen_char
+    # рухається лише одна літера: частіша, витіснена на шар, повертається на основний
+    moved = [k for k in layout.keys if before[k.position_id] != k.char]
+    assert len(moved) == 0 or {k.layer for k in moved} == {0, 1} and len(moved) == 2
+    unfrozen = {}
+    for k in layout.keys:
+        if k.char and not k.is_frozen and not is_filler(k.char) and k.finger.value != 5:
+            unfrozen.setdefault(k.layer, set()).add(k.char)
+    assert _tiered(unfrozen)
+
+
+def test_optimizer_without_layers_unchanged_by_groups():
+    """Без шарів — одна група: ті самі rng-вибори, що й до групування за шаром."""
+    layout = start_layout("corne_42")
+    opt = LayoutOptimizerSA(layout, STATISTIC, load_moves("corne_42"), config={"seed": 5, "polish": False})
+    assert len(opt._groups(opt.current_layout)) == 1

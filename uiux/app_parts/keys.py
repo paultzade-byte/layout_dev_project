@@ -11,6 +11,23 @@ from uiux.theme import (
 )
 
 
+# Множник шрифтів дошки: однією рукою з шарами дошка буває зменшена, щоб влізти в екран
+# (render.layer_arrangement); шрифти — у пунктах, тож зменшуються окремо. Ставить build_grid.
+FONT_FIT = 1.0
+
+
+def set_font_fit(fit: float) -> None:
+    global FONT_FIT
+    FONT_FIT = min(1.0, max(0.5, fit))
+
+
+def fitted(font: tuple) -> tuple:
+    """(родина, розмір, ...) -> той самий шрифт, зменшений на FONT_FIT (не менше 6 пт)."""
+    if FONT_FIT >= 1.0:
+        return font
+    return (font[0], max(6, round(font[1] * FONT_FIT)), *font[2:])
+
+
 def style_key(widget, border: str | None = None, finger: Finger | None = None) -> None:
     """Єдине місце, де задається вигляд клавіші. Під час перетягування:
     border — рамка (DROP_OK / DROP_BLOCKED), finger — зона пальця, в яку
@@ -51,7 +68,8 @@ def style_key(widget, border: str | None = None, finger: Finger | None = None) -
     else:
         widget.config(bg=bg, highlightthickness=px(2), highlightbackground=border, highlightcolor=border)
     widget.itemconfig(widget.text_id, text=text, fill=fg,
-                      font=(FONT, 11, "bold") if len(text) > 2 else HEAT_KEY_FONT if cell is not None else KEY_FONT)
+                      font=fitted((FONT, 11, "bold") if len(text) > 2 else HEAT_KEY_FONT if cell is not None
+                                  else KEY_FONT))
     # AltGr-символ клавіші (geometry["altgr"]: літера -> символ) — дрібно в
     # правому верхньому куті, як на картинці; іде за літерою при перетягуванні.
     # altgr_positions (Corne: ґ на шарі CYR_S) — прив'язаний до позиції, як риска homing.
@@ -83,7 +101,7 @@ def layout_key(widget, width: int | None = None, height: int | None = None) -> N
         w, h = getattr(widget, "size", (w, h))
     widget.size = (w, h)
     edge = px(2)                                 # рамка (highlightthickness)
-    widget.coords(widget.altgr_id, w - px(5), px(2))
+    widget.coords(widget.altgr_id, w - px(render.ALTGR_INSET), px(render.ALTGR_TOP))
     widget.coords(widget.layer_mark_id, px(5), px(2))
     cap = getattr(widget, "cap", None)
     lift = px(keycap.BOTTOM.get(KEY_STYLE, 0)) if cap is not None else 0   # нижній борт / смужка ковпачка
@@ -152,10 +170,11 @@ class KeyLabel(tk.Canvas):
         self.text_id = self.create_text(0, 0, text="", justify="center")
         # підсвітка AltGr-символу під курсором (його можна тягнути на іншу літеру) — під символом
         self.altgr_bg_id = self.create_rectangle(0, 0, 0, 0, width=0, state="hidden")
-        self.altgr_id = self.create_text(0, 0, text="", anchor="ne", font=(FONT, 10, "bold"), state="hidden")
+        self.altgr_id = self.create_text(0, 0, text="", anchor="ne", font=fitted((FONT, 10, "bold")), state="hidden")
         # мітка «шар N» на службовій клавіші, що тримає шар (однією рукою; тягнеться на іншу службову)
-        self.layer_mark_id = self.create_text(0, 0, text="", anchor="nw", font=(FONT, 9, "bold"), state="hidden")
-        self.note_id = self.create_text(0, 0, text="", anchor="s", font=(FONT, 8, "bold"), state="hidden")
+        self.layer_mark_id = self.create_text(0, 0, text="", anchor="nw", font=fitted((FONT, 9, "bold")),
+                                             state="hidden")
+        self.note_id = self.create_text(0, 0, text="", anchor="s", font=fitted((FONT, 8, "bold")), state="hidden")
         self.homing_id = self.create_rectangle(0, 0, 0, 0, width=0, state="hidden")
         self.bind("<Configure>", lambda e: layout_key(self, e.width, e.height))
 

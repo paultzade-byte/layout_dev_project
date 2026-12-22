@@ -65,3 +65,61 @@ def test_key_cells_scale_for_hidpi():
     plain, big = key_cells(g, "generic_105_alpha"), key_cells(g, "generic_105_alpha", 1.5)
     for (_, x, y, w), (_, bx, by, bw) in zip(plain, big):
         assert abs(bx - 1.5 * x) <= 1 and abs(by - 1.5 * y) <= 1 and abs(bw - 1.5 * w) <= 1
+
+
+def test_one_hand_layers_are_close_but_do_not_overlap():
+    """Шари однієї руки стоять щільно: у ряду між ними щонайменше LAYER_GAP, а десь — рівно стільки
+    (пробіл під літерами шари не розсуває); жодні дві клавіші не накладаються."""
+    from config.main_config import GEOMETRIES
+    from core import personal
+    for name in GEOMETRIES:
+        for off in ("left", "right"):
+            _, _, derived = personal.personal_setup(
+                name, personal.Personal(hand=personal.HandProfile(disabled=off)))
+            h = derived["key_height"]
+            cells = render.key_cells(derived, name)
+            gaps = []
+            for i, (p, x, y, w) in enumerate(cells):
+                for q, x2, y2, w2 in cells[i + 1:]:
+                    if abs(y - y2) < h and p.get("layer", 0) != q.get("layer", 0):
+                        gaps.append(max(x2 - x - w, x - x2 - w2))
+            assert gaps and render.LAYER_GAP <= min(gaps) <= render.LAYER_GAP + 1, (name, off, min(gaps))
+
+
+def test_one_hand_three_layers_arrangement_and_fit():
+    """ANSI/ISO лише лівою — 3 шари. per_row=None — усі в ряд; 2 — третій під основним, без
+    порожнього ряду зверху. layer_arrangement: широкий екран — в ряд як є; вузький — стовпчиком;
+    екран автора (1920x1080, шкала 1.35) — в ряд без зменшення; 1500x850 — зменшується (fit < 1) і влазить."""
+    from core import personal
+    from uiux.widgets import BOARD_CHROME_H, BOARD_SIDE_ROOM, SCREEN_BOTTOM, TITLE_BAR
+    for name in ("generic_105_alpha", "generic_105_iso"):
+        _, _, derived = personal.personal_setup(
+            name, personal.Personal(hand=personal.HandProfile(disabled="right")))
+        assert derived["layers"] == 3
+
+        def by_layer(per_row):
+            out = {}
+            for p, x, y, _ in render.key_cells(derived, name, per_row=per_row):
+                out.setdefault(p.get("layer", 0), []).append((x, y))
+            return out
+
+        row = by_layer(None)
+        assert {y for _, y in row[2]} <= {y for _, y in row[1]}
+        assert min(x for x, _ in row[2]) > max(x for x, _ in row[1])
+        wrapped = by_layer(2)
+        base_bottom = max(y for _, y in wrapped[0]) + derived["key_height"]
+        assert min(y for _, y in wrapped[2]) == base_bottom + render.LAYER_GAP
+
+        def room(w, h, scale):
+            return w - BOARD_SIDE_ROOM * scale, h - (SCREEN_BOTTOM + TITLE_BAR + BOARD_CHROME_H) * scale
+
+        assert render.layer_arrangement(derived, name, 1.0, *room(2560, 1440, 1.0)) == (None, 1.0)
+        assert render.layer_arrangement(derived, name, 1.0, *room(1100, 1200, 1.0)) == (2, 1.0)
+        assert render.layer_arrangement(derived, name, 1.35, *room(1920, 1080, 1.35)) == (None, 1.0)
+        per_row, fit = render.layer_arrangement(derived, name, 1.35, *room(1500, 850, 1.35))
+        assert 0.6 < fit < 1
+        cells = render.key_cells(derived, name, 1.35 * fit, per_row)
+        rw, rh = room(1500, 850, 1.35)
+        assert max(x + w for _, x, _, w in cells) <= rw
+        assert max(y + render.cell_height(p, derived, 1.35 * fit) for p, _, y, _ in cells) <= rh + 1
+    assert render.layer_arrangement({"layers": None}, "x", 1.0, 100, 100) == (None, 1.0)

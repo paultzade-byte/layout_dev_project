@@ -207,15 +207,24 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
     blocked = set(hand.blocked_positions.get(geometry_name, ()))
     active = _active_hand(hand)
     positions = []
-    for source in geometry["positions"]:
+    sources = list(geometry["positions"])
+    if hand.disabled:
+        # однією рукою: лівий Alt як AltGr (на звичайній клавіатурі; обома руками його нема на дошці)
+        sources += geometry.get("one_hand_positions", [])
+    for source in sources:
         position = dict(source)
         hand_name = _hand_of(position)
         if position["id"] in blocked:
             continue
+        if hand.disabled and position.get("one_hand") is False:
+            continue                              # TLDE: однією рукою задалеко для літери
+        if hand.disabled and altgr_side(position) not in (None, active):
+            continue                              # однією рукою — лише AltGr з боку руки, що друкує
         if hand_name == hand.disabled:
-            if not (position.get("shared") and _finger_of(position) == "thumb"):
+            if not (_either_thumb(position) and _finger_of(position) == "thumb"):
                 continue
-            # пробіл звичайної клавіатури — під обома великими: лишається руці, що друкує
+            # пробіл звичайної клавіатури — під обома великими, AltGr — під будь-яким: лишається руці,
+            # що друкує
             position["hand"] = _HAND_PREFIX[active]
             position["finger"] = f"{_HAND_PREFIX[active]}_thumb"
         finger = _finger_of(position)
@@ -267,7 +276,21 @@ def derive_geometry(geometry: Dict[str, Any], hand: HandProfile, geometry_name: 
     derived["positions"] = positions
     derived["layers"] = layers
     derived["layer_keys"] = {layer: holder["id"] for layer, holder in chosen.items()}
+    altgr_layer = next((layer for layer, holder in chosen.items() if altgr_side(holder)), None)
+    if altgr_layer is not None and derived.get("altgr"):
+        # AltGr тримає шар: AltGr+літера більше не дає символ — ї ґ ' стають літерами цього шару
+        derived["altgr_layer"] = altgr_layer
+        derived["altgr_layer_chars"] = sorted(set(derived["altgr"].values()))
+        derived["altgr"] = {}
     return derived
+
+
+def altgr_layer_pins(geometry: Dict[str, Any]) -> Dict[str, int]:
+    """{символ: шар} — символи, що були на AltGr (ї ґ '), однією рукою живуть на шарі AltGr."""
+    layer = geometry.get("altgr_layer")
+    if layer is None:
+        return {}
+    return {char: int(layer) for char in geometry.get("altgr_layer_chars", [])}
 
 
 def _active_hand(hand: HandProfile) -> str:
@@ -284,9 +307,23 @@ def _busy(slot: Dict[str, Any], holder: Dict[str, Any]) -> bool:
             and slot["finger"] == holder["finger"])
 
 
+def _either_thumb(position: Dict[str, Any]) -> bool:
+    """Клавіша під великим, якою однією рукою користується рука, що друкує, хоч би з якого боку
+    вона була: пробіл (shared — під обома великими) і AltGr (either_thumb — правий чи лівий Alt)."""
+    return bool(position.get("shared") or position.get("either_thumb"))
+
+
+def altgr_side(position: Dict[str, Any]) -> Optional[str]:
+    """"left" / "right" — AltGr однієї руки (лівий Alt як AltGr / правий Alt), None — не AltGr."""
+    side = position.get("altgr_side")
+    return side if side in HANDS else None
+
+
 def can_hold_layer(position: Dict[str, Any]) -> bool:
-    """Чи може клавіша тримати шар: службова (role mod) фізична клавіша, не копія шару."""
-    return position.get("role") == "mod" and not position.get("layer")
+    """Чи може клавіша тримати шар: службова (role mod) фізична клавіша, не копія шару. Caps — ні
+    (holds_layer: false): ОС без прошивки не розрізняє тап і утримання, Caps Lock вмикався б."""
+    return (position.get("role") == "mod" and not position.get("layer")
+            and position.get("holds_layer", True) is not False)
 
 
 def _layer_holders(geometry, positions, wanted: Dict[int, int], active: str):
@@ -345,10 +382,15 @@ def movable_chars(layout: Layout) -> List[str]:
     return [k.char for k in layout.keys if k.char and len(k.char) == 1 and not k.is_frozen]
 
 
-def fit_chars(layout: Layout, source: Layout) -> Layout:
+def fit_chars(layout: Layout, source: Layout, unigrams: Optional[Dict[str, float]] = None,
+              geometry: Optional[Dict[str, Any]] = None) -> Layout:
     """Розставляє символи source на похідну розкладку: що має свою позицію — там
     і лишається; решта — у вільні клавіші від найдешевших (шар, base_cost); порожні
-    літерні клавіші — заповнювачі. Мод-клавіші (SPA, CE) лишаються, де є."""
+    літерні клавіші — заповнювачі. Мод-клавіші (SPA, CE) лишаються, де є.
+    unigrams (частоти корпусу) — потім tier_by_frequency: найчастіші на основному шарі.
+    geometry (похідна) — якщо шар тримає AltGr: символи, що були на AltGr (ї ґ '), стають
+    літерами цього шару (яких у source нема — додаються)."""
+    pins = altgr_layer_pins(geometry or {})
     by_id = {k.position_id: k for k in layout.keys}
     for key in layout.keys:
         if not key.is_frozen or key.layer > 0:
@@ -364,6 +406,8 @@ def fit_chars(layout: Layout, source: Layout) -> Layout:
                 target.char, target.is_frozen = key.char, key.is_frozen
             else:
                 homeless.append(key.char)
+    present = {k.char for k in source.keys if k.char}
+    homeless += [char for char in pins if char not in present]
     free = sorted((k for k in layout.keys if not k.char and _slot_key(k)),
                   key=lambda k: (k.layer, k.base_cost, k.row != k.home_row, k.position_id))
     if len(homeless) > len(free):
@@ -382,6 +426,50 @@ def fit_chars(layout: Layout, source: Layout) -> Layout:
     for key in layout.keys:
         if not key.char:
             key.is_frozen = True
+    if unigrams:
+        tier_by_frequency(layout, unigrams, pins)
+    return layout
+
+
+def tier_by_frequency(layout: Layout, unigrams: Dict[str, float],
+                      pins: Optional[Dict[str, int]] = None) -> Layout:
+    """Шари за частотою (правило автора 2026-12-21): на основному шарі — найчастіші рухомі
+    літери, на шарі 1 — наступні, і т.д.; заповнювачі — в кінці. Літера, що вже у своєму
+    шарі, лишається на місці; решта займає звільнені клавіші свого шару — частіша на
+    дешевшу. Заморожені не рухаються (займають місце свого шару). Далі оптимізатор
+    переставляє літери лише в межах шару (LayoutOptimizerSA, _groups). pins — {символ: шар}:
+    ці символи йдуть на свій шар першими (ї ґ ' — на шар AltGr), решта — за частотою."""
+    slots = [k for k in layout.keys if not k.is_frozen and k.char and len(k.char) == 1 and _slot_key(k)]
+    if len({k.layer for k in slots}) < 2:
+        return layout
+
+    def freq(char: str) -> float:
+        return -1.0 if is_filler(char) else float(unigrams.get(char, 0.0))
+    chars = sorted((k.char for k in slots), key=lambda c: (-freq(c), c))
+    capacity: Dict[int, int] = {}
+    for key in slots:
+        capacity[key.layer] = capacity.get(key.layer, 0) + 1
+    target: Dict[str, int] = {}
+    room = dict(capacity)
+    for char in chars:
+        layer = (pins or {}).get(char)
+        if layer is not None and room.get(layer, 0) > 0:
+            target[char] = layer
+            room[layer] -= 1
+    rest = iter(c for c in chars if c not in target)
+    for layer in sorted(room):
+        for _ in range(room[layer]):
+            target[next(rest)] = layer
+    moving, vacated = [], {layer: [] for layer in capacity}
+    for key in slots:
+        if target[key.char] != key.layer:
+            moving.append(key.char)
+            vacated[key.layer].append(key)
+    moving.sort(key=lambda c: (-freq(c), c))
+    for layer, keys in vacated.items():
+        keys.sort(key=lambda k: (k.base_cost, k.row != k.home_row, k.position_id))
+    for char in moving:
+        vacated[target[char]].pop(0).char = char
     return layout
 
 
@@ -404,10 +492,10 @@ def strip_fillers(layout: Layout) -> Layout:
 def personal_setup(geometry_name: str, personal: Personal):
     """(layout, moves, derived_geometry) для оптимізатора: стартова розкладка
     режиму, перенесена на геометрію під руку, і персональні ваги."""
-    from config.main_config import geometry_config, load_moves, start_layout
+    from config.main_config import STATISTIC, geometry_config, load_moves, start_layout
     source = start_layout(geometry_name)
     derived = derive_geometry(geometry_config(geometry_name), personal.hand, geometry_name,
                               len(movable_chars(source)))
-    layout = fit_chars(build_layout(derived), source)
+    layout = fit_chars(build_layout(derived), source, STATISTIC["unigrams"], derived)
     moves = layer_moves(personal_moves(load_moves(geometry_name), personal, geometry_name), derived)
     return layout, moves, derived

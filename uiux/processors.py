@@ -87,10 +87,12 @@ class OptimizationProcessor:
     # scripts/ (multistart --from, layout_report, uiux.render)
     @staticmethod
     def layout_save(layout: Layout, path, altgr: dict | None = None,
-                    layer_keys: dict | None = None) -> Path:
+                    layer_keys: dict | None = None, extra: dict | None = None) -> Path:
         """altgr — {літера: AltGr-символ} (звичайна клавіатура, мітку можна перетягувати):
         пишеться полем "altgr" у записі клавіші з цією літерою. layer_keys — {шар: id службової
-        клавіші} (однією рукою): поле "layer_key" у її записі. Старі версії поля ігнорують."""
+        клавіші} (однією рукою): поле "layer_key" у її записі. extra — {id клавіші:
+        {поле: значення}} (бік AltGr, core/altgr.py). altgr = {} (усі символи прибрано) — порожнє поле
+        в першій літері, щоб файл не читався як старий. Старі версії поля ігнорують."""
         holders = {pid: layer for layer, pid in (layer_keys or {}).items()}
         data = []
         for key in layout.keys:
@@ -103,7 +105,12 @@ class OptimizationProcessor:
                 entry["altgr"] = altgr[key.char]
             if key.position_id in holders:
                 entry["layer_key"] = holders[key.position_id]
+            entry.update((extra or {}).get(key.position_id, {}))
             data.append(entry)
+        if altgr is not None and not any("altgr" in entry for entry in data):
+            letter = next((entry for entry in data if len(entry["char"]) == 1), None)
+            if letter is not None:
+                letter["altgr"] = ""
         path = Path(path)
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)

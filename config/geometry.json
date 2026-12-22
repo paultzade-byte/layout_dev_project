@@ -8,9 +8,14 @@
       "tolerance_x": 25,
       "stages": 2,
       "start_layout": "layout_standard_A.json",
+      "one_hand_start": { "left": "layout_standard_one_hand_left.json", "right": "layout_standard_one_hand_right.json" },
+      "_comment_one_hand_start": "Однією рукою — з чого стартує режим (і «↺ За замовчуванням»): файл у config/ за рукою, що друкує (left — «Лише ліва», right — «Лише права»). Збережено автором 2026-12-22 після оптимізації. Нема файлу — стартова розкладка вище, розкладена на шари (personal.fit_chars).",
       "altgr": { "о": "'", "і": "ї", "г": "ґ" },
-      "layer_key_defaults": { "left": [36, 40], "right": [36, 41], "both": [36, 37] },
-      "_comment_layer_keys": "Однією рукою (core/personal.py): клавіші, що тримають шар 1, 2… — перші вільні зі списку активної руки (left = працює ліва). Пробіл (36, shared — обома великими) як Half-QWERTY: тап — пробіл, утримання — шар. keysym — назва клавіші для тренажера (Tk).",
+      "layer_key_defaults": { "left": [36, 43], "right": [36, 37], "both": [36, 37] },
+      "one_hand_positions": [
+        { "id": 43, "row": 3, "home_row": 0, "col": 1, "x": 1.0, "w": 1.25, "home_col": 3, "hand": "L", "finger": "L_thumb", "default": "LAG", "role": "mod", "keysym": "Alt_L", "either_thumb": true, "altgr_side": "left" }
+      ],
+      "_comment_layer_keys": "Однією рукою (core/personal.py): клавіші, що тримають шар 1, 2… — перші вільні зі списку активної руки (left = працює ліва). Пробіл (36, shared — обома великими) як Half-QWERTY: тап — пробіл, утримання — шар Шар 3 тримає AltGr: правий Alt (37) або лівий Alt як AltGr (43, one_hand_positions — лише однією рукою); either_thumb — клавішу бере великий палець руки, що друкує, тож AltGr можна взяти з будь-якого боку («Руки ▾»). Caps шар не тримає (holds_layer: false): без прошивки ОС не розрізняє тап і утримання — Caps Lock вмикався б. TLDE (38, one_hand: false) однією рукою без літери — задалеко. keysym — назва клавіші для тренажера (Tk).",
       "_comment_altgr": "start_layout — з чого стартує режим у GUI (кандидат A, 2026-11-14); default у positions лишається ЙЦУКЕН (база для порівнянь). altgr — другий символ на клавіші з цією літерою (AltGr+літера): дублі ї/ґ і апостроф (scripts/apostrophe_altgr.py, логи logs/standard_2026-11-14/apostrophe_A.log). Не оцінюються, малюються на картинці й ідуть в експорт (фаза 5).",
       "_comment": "ANSI, одиниці u: x — лівий край клавіші від лівого краю Й (Q), w — ширина (типово 1). Зсуви рядів 0 / 0.25 / 0.75 u, як на справжній ANSI. col — номер у ряду (для сумісності). role: mod — службова (не переставляється, не оцінюється). ` (id 38) — 35-й слот для символів. key — xkb-назва фізичної клавіші (для експорту в ОС, core/export.py). homing — риска на клавіші (F і J, під вказівними): малюється в GUI, тренажері й на картинці.",
       "positions": [
@@ -51,10 +56,10 @@
         { "id": 34, "row": 0, "home_row": 0, "col": 11, "x": 11.0, "home_col": 0, "hand": "R", "finger": "R_pinky", "key": "AD12", "default": "ї" },
         { "id": 35, "row": 0, "home_row": 0, "col": 12, "x": 12.0, "home_col": 0, "hand": "R", "finger": "R_pinky", "key": "BKSL", "default": "ґ", "w": 1.5 },
         { "id": 36, "row": 3, "home_row": 0, "col": 2, "x": 2.25, "home_col": 3, "hand": "L", "finger": "L_thumb", "default": "SPA", "w": 6.25, "role": "mod", "keysym": "space", "types_space": true, "shared": true },
-        { "id": 37, "row": 3, "home_row": 0, "col": 8, "x": 8.5, "home_col": 3, "hand": "R", "finger": "R_thumb", "default": "CE", "w": 1.25, "role": "mod", "keysym": "ISO_Level3_Shift" },
-        { "id": 38, "row": -1, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "key": "TLDE", "default": "," },
+        { "id": 37, "row": 3, "home_row": 0, "col": 8, "x": 8.5, "home_col": 3, "hand": "R", "finger": "R_thumb", "default": "CE", "w": 1.25, "role": "mod", "keysym": "ISO_Level3_Shift", "either_thumb": true, "altgr_side": "right" },
+        { "id": 38, "row": -1, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "key": "TLDE", "default": ",", "one_hand": false },
         { "id": 39, "row": 0, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Tab", "w": 1.5, "role": "mod", "keysym": "Tab" },
-        { "id": 40, "row": 1, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Caps", "w": 1.75, "role": "mod", "keysym": "Caps_Lock" },
+        { "id": 40, "row": 1, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Caps", "w": 1.75, "role": "mod", "keysym": "Caps_Lock", "holds_layer": false },
         { "id": 41, "row": 1, "home_row": 0, "col": 11, "x": 11.25, "home_col": 0, "hand": "R", "finger": "R_pinky", "default": "Enter", "w": 2.25, "role": "mod", "keysym": "Return" }
       ]
     },
@@ -67,7 +72,10 @@
       "start_layout": "layout_standard_A.json",
       "same_ids_as": "generic_105_alpha",
       "altgr": {"і": "ї", "г": "ґ"},
-      "layer_key_defaults": {"left": [36, 40], "right": [36, 41], "both": [36, 37]},
+      "layer_key_defaults": {"left": [36, 43], "right": [36, 37], "both": [36, 37]},
+      "one_hand_positions": [
+        {"id": 43, "row": 3, "home_row": 0, "col": 1, "x": 1.0, "w": 1.25, "home_col": 3, "hand": "L", "finger": "L_thumb", "default": "LAG", "role": "mod", "keysym": "Alt_L", "either_thumb": true, "altgr_side": "left"}
+      ],
       "_comment": "ISO (європейська звичайна): та сама сітка й id, що generic_105_alpha (файли ANSI відкриваються тут, same_ids_as), відмінності: 102-га клавіша LSGT (id 42) між коротким лівим Shift (1.25 u) і Я — 36-й слот, типово апостроф (тож AltGr+о не треба); \\ (BKSL, id 35) — у домашньому ряду праворуч від Є; Enter буквою «Г» на два ряди (h, shape: iso_enter — лише малюнок). base_cost — множник зусилля клавіші поверх рядів/колонок/пальців moves_standard.yaml: BKSL 1.5 — дві колонки від домашньої мізинця (є — одна), LSGT 1.15 — мізинець підгинається вниз-ліворуч за край сітки. Стартові здогадки (2026-12-18), уточнити калібруванням.",
       "positions": [
         { "id": 0, "row": 0, "home_row": 0, "col": 0, "x": 0.0, "home_col": 1, "hand": "L", "finger": "L_pinky", "key": "AD01", "default": "й" },
@@ -107,10 +115,10 @@
         { "id": 34, "row": 0, "home_row": 0, "col": 11, "x": 11.0, "home_col": 0, "hand": "R", "finger": "R_pinky", "key": "AD12", "default": "ї" },
         { "id": 35, "row": 1, "home_row": 0, "col": 11, "x": 11.25, "w": 1, "home_col": 0, "hand": "R", "finger": "R_pinky", "key": "BKSL", "default": "ґ", "base_cost": 1.5 },
         { "id": 36, "row": 3, "home_row": 0, "col": 2, "x": 2.25, "w": 6.25, "home_col": 3, "hand": "L", "finger": "L_thumb", "default": "SPA", "role": "mod", "keysym": "space", "types_space": true, "shared": true },
-        { "id": 37, "row": 3, "home_row": 0, "col": 8, "x": 8.5, "w": 1.25, "home_col": 3, "hand": "R", "finger": "R_thumb", "default": "CE", "role": "mod", "keysym": "ISO_Level3_Shift" },
-        { "id": 38, "row": -1, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "key": "TLDE", "default": "," },
+        { "id": 37, "row": 3, "home_row": 0, "col": 8, "x": 8.5, "w": 1.25, "home_col": 3, "hand": "R", "finger": "R_thumb", "default": "CE", "role": "mod", "keysym": "ISO_Level3_Shift", "either_thumb": true, "altgr_side": "right" },
+        { "id": 38, "row": -1, "home_row": 0, "col": -1, "x": -1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "key": "TLDE", "default": ",", "one_hand": false },
         { "id": 39, "row": 0, "home_row": 0, "col": -1, "x": -1.5, "w": 1.5, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Tab", "role": "mod", "keysym": "Tab" },
-        { "id": 40, "row": 1, "home_row": 0, "col": -1, "x": -1.5, "w": 1.75, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Caps", "role": "mod", "keysym": "Caps_Lock" },
+        { "id": 40, "row": 1, "home_row": 0, "col": -1, "x": -1.5, "w": 1.75, "home_col": 0, "hand": "L", "finger": "L_pinky", "default": "Caps", "role": "mod", "keysym": "Caps_Lock", "holds_layer": false },
         { "id": 41, "row": 0, "home_row": 0, "col": 13, "x": 12.0, "w": 1.5, "h": 2, "shape": "iso_enter", "home_col": 0, "hand": "R", "finger": "R_pinky", "default": "Enter", "role": "mod", "keysym": "Return" },
         { "id": 42, "row": 2, "home_row": 0, "col": -1, "x": -0.25, "home_col": 0, "hand": "L", "finger": "L_pinky", "key": "LSGT", "default": "'", "base_cost": 1.15 }
       ]

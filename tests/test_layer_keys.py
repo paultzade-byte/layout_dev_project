@@ -40,20 +40,32 @@ def test_ansi_space_holds_layer_for_either_hand():
         assert by_id[36]["layer_key"] == 1
 
 
-def test_pinky_holding_layer_has_no_keys_on_it():
+def test_left_hand_third_layer_on_altgr_not_caps():
+    """Лише лівою: шар 3 тримає AltGr (лівий Alt як AltGr, великий), не Caps — Caps без прошивки
+    вмикав би Caps Lock. Великий тримає — мізинець на шарі 3 теж друкує."""
     d = derive(ANSI, "right")                                  # друкує ліва: 3 шари
-    assert d["layers"] == 3 and d["layer_keys"] == {1: 36, 2: 40}      # шар 3 — Caps (мізинець)
+    assert d["layers"] == 3 and d["layer_keys"] == {1: 36, 2: 43}
+    by_id = {p["id"]: p for p in d["positions"]}
+    assert by_id[43]["finger"] == "L_thumb" and by_id[43]["keysym"] == "Alt_L"
+    assert 37 not in by_id                                     # правий AltGr лише лівою не малюється
+    right = {p["id"]: p for p in derive(ANSI, "left")["positions"]}
+    assert 37 in right and 43 not in right                     # лише правою — правий AltGr, лівого нема
     on2 = [p for p in d["positions"] if p.get("layer") == 2]
-    assert on2 and all(p["finger"] != "L_pinky" for p in on2)
+    assert any(p["finger"] == "L_pinky" for p in on2)
     on1 = [p for p in d["positions"] if p.get("layer") == 1]
-    assert any(p["finger"] == "L_pinky" for p in on1)          # великий тримає — мізинець вільний
+    assert any(p["finger"] == "L_pinky" for p in on1)
     assert all(p["base"] == p["id"] % personal.LAYER_ID_STEP for p in on1 + on2)
 
 
 def test_wanted_layer_key_and_fallbacks():
-    d = derive(ANSI, "right", {1: 40})                         # Caps тримає шар 2, пробіл — шар 3
-    assert d["layer_keys"] == {1: 40, 2: 36}
-    assert derive(ANSI, "left", {1: 40})["layer_keys"] == {1: 36}   # Caps — лівої руки, її нема
+    d = derive(ANSI, "right", {1: 39})                         # Tab тримає шар 2, пробіл — шар 3
+    assert d["layer_keys"] == {1: 39, 2: 36}
+    assert derive(ANSI, "left", {1: 39})["layer_keys"] == {1: 36}   # Tab — лівої руки, її нема
+    # Caps шар не тримає ніколи: старий файл з Caps — типові клавіші
+    assert derive(ANSI, "right", {2: 40})["layer_keys"] == {1: 36, 2: 43}
+    # старий файл з AltGr не з того боку — типовий AltGr руки, що друкує
+    assert derive(ANSI, "right", {2: 37})["layer_keys"] == {1: 36, 2: 43}
+    assert derive(ANSI, "left", {1: 43})["layer_keys"] == {1: 36}
     assert derive(CORNE, "right", {"1": 34})["layer_keys"] == {1: 34}
     assert derive(CORNE, "right")["layer_keys"] == {1: 33}     # ⌫ / Alt під лівим великим
     assert derive(CORNE, "left")["layer_keys"] == {1: 37}
@@ -69,7 +81,7 @@ def test_layer_keys_from_file_data():
 
 def test_layer_moves_marks_space_layer_only():
     assert setup(ANSI, "left")[2]["layers"]["space_hold_layer"] == 1
-    assert setup(ANSI, "right", {1: 40})[2]["layers"]["space_hold_layer"] == 2
+    assert setup(ANSI, "right", {1: 39})[2]["layers"]["space_hold_layer"] == 2
     assert setup(CORNE, "right")[2]["layers"]["space_hold_layer"] == 0
     moves = load_moves(CORNE)
     assert personal.layer_moves(moves, geometry_config(CORNE)) is moves   # без шарів — без змін
@@ -154,7 +166,9 @@ def test_hold_without_tap_is_layer_at_once():
 
 
 def test_hold_keysyms_from_geometry():
-    assert layer_hold.hold_keysyms(derive(ANSI, "right")) == {"space": 1, "Caps_Lock": 2}
+    assert layer_hold.hold_keysyms(derive(ANSI, "right")) == {"space": 1, "Alt_L": 2, "Meta_L": 2}
+    # лише лівою правого AltGr нема: старий файл з ним — шар на лівому Alt
+    assert layer_hold.hold_keysyms(derive(ANSI, "right", {2: 37})) == {"space": 1, "Alt_L": 2, "Meta_L": 2}
     # Alt з Shift X11 називає Meta_L — та сама клавіша; 33 (⌫) шле лише Alt
     assert layer_hold.hold_keysyms(derive(CORNE, "right")) == {"Alt_L": 1, "Meta_L": 1}
     assert layer_hold.shift_layers(derive(CORNE, "right")) == set()
@@ -208,7 +222,7 @@ def test_gui_drag_layer_key_save_and_reopen(tmp_path, monkeypatch):
         root.update()
         assert ui.set_hand("right")                             # друкує ліва
         root.update()
-        assert ui.geometry["layer_keys"] == {1: 36, 2: 40}
+        assert ui.geometry["layer_keys"] == {1: 36, 2: 43}
         letters = sorted(k.char for k in ui.layout.keys if len(k.char) == 1 and not personal.is_filler(k.char))
         space = next(s.current_key for s in ui.slots if s.id == 36)
         assert space.shown(space.layer_mark_id) == "шар 2"
@@ -216,35 +230,38 @@ def test_gui_drag_layer_key_save_and_reopen(tmp_path, monkeypatch):
         # мітку шару 2 (пробіл) — на Tab: Tab тримає шар 2, мізинець — без клавіш на шарі 2
         assert ui.set_layer_key(1, 39)
         root.update()
-        assert ui.geometry["layer_keys"] == {1: 39, 2: 40}
+        assert ui.geometry["layer_keys"] == {1: 39, 2: 43}
         assert ui.moves["layers"]["space_hold_layer"] == 0
         assert not any(k.layer == 1 and k.finger.value == 1 for k in ui.layout.keys)
         assert sorted(k.char for k in ui.layout.keys
                       if len(k.char) == 1 and not personal.is_filler(k.char)) == letters
         tab = next(s.current_key for s in ui.slots if s.id == 39)
         assert tab.shown(tab.layer_mark_id) == "шар 2"
+        assert not ui.set_layer_key(1, 40)                     # Caps шар не тримає
+        assert ui.geometry["layer_keys"] == {1: 39, 2: 43}
         # поміняти місцями з шаром 3
-        assert ui.set_layer_key(1, 40)
+        assert ui.set_layer_key(1, 43)
         root.update()
-        assert ui.geometry["layer_keys"] == {1: 40, 2: 39}
+        assert ui.geometry["layer_keys"] == {1: 43, 2: 39}
         # файл пам'ятає клавіші шару; відкривається з ними після повернення до типових
         assert ui._save_to(tmp_path / "keys.json")
         data = ui.processor.layout_load(tmp_path / "keys.json")
-        assert personal.layer_keys_from_data(data) == {1: 40, 2: 39}
+        assert personal.layer_keys_from_data(data) == {1: 43, 2: 39}
         assert ui.set_layer_key(1, 36)
         root.update()
         ui._use_file_layer_keys(data)
         root.update()
-        assert ui.geometry["layer_keys"] == {1: 40, 2: 39}
+        assert ui.geometry["layer_keys"] == {1: 43, 2: 39}
         assert ui.layout_file_problem(data) is None
+        ui._apply_recorded_state(data)                          # далі «Відкрити» ставить літери з файлу
         layout, path = A.LayoutBuilderApp._session_start_layout(ANSI, "right")
-        assert path is not None and layout.layer_keys == {1: 40, 2: 39}
+        assert path is not None and layout.layer_keys == {1: 43, 2: 39}
         assert not ui._unsaved_changes()
-        # тренажер: тримає шар Caps (без тапу) — літера шару одразу
+        # тренажер: тримає шар лівий Alt (без тапу) — літера шару одразу
         tw = ui.on_train()
         root.update()
         try:
-            assert tw.layer_hold.holds == {"Caps_Lock": 1, "Tab": 2}
+            assert tw.layer_hold.holds == {"Alt_L": 1, "Meta_L": 1, "Tab": 2}
             tw.translate = True
             typed = []
             monkeypatch.setattr(tw, "_type_char", lambda ch: typed.append(ch) or "break")
@@ -255,14 +272,20 @@ def test_gui_drag_layer_key_save_and_reopen(tmp_path, monkeypatch):
                        if k.layer == 1 and len(k.char) == 1 and not personal.is_filler(k.char))
             phys = by_id[by_id[pid]["base"]]
             # X11 — keycode, Windows — VK (тренажер читає код за tk windowingsystem)
-            code = _ROWS[phys["key"]][1 if root.tk.call("tk", "windowingsystem") == "win32" else 0]
-            letter = E(keysym="x", keycode=code, char="x", state=0)
-            tw._on_key(E(keysym="Caps_Lock", keycode=66, char="", state=0))
+            win = root.tk.call("tk", "windowingsystem") == "win32"
+            code = _ROWS[phys["key"]][1 if win else 0]
+            # поки тримають Alt, ОС ставить у state біт Alt (X11 Mod1 0x08, Windows 0x20000)
+            letter = E(keysym="x", keycode=code, char="x", state=0x20000 if win else 0x08)
+            tw._on_key(E(keysym="Alt_L", keycode=64, char="", state=0))
+            # поки тримають Alt, клавіатура лише тренажеру: Alt+A / Alt+X не забирає віконний менеджер (XFCE)
+            x11 = root.tk.call("tk", "windowingsystem") == "x11"
+            assert tw.win.grab_status() == ("global" if x11 else "local")
             tw._on_key(letter)
             tw._on_key_release(letter)
             # відпускання — з іншою назвою, та сама клавіша (Corne: Alt_L натиснули, Meta_L відпустили)
-            tw._on_key_release(E(keysym="Meta_L", keycode=66, char="", state=0x02))
+            tw._on_key_release(E(keysym="Meta_L", keycode=64, char="", state=0x02))
             tw._on_key(letter)                                  # шар відпущено (після паузи)
+            assert tw.win.grab_status() == "local"              # Alt відпущено — скорочення системи діють
             root.after(60)
             root.update()
             base = ui.keys_by_position[phys["id"]].char
@@ -324,5 +347,44 @@ def test_gui_corne_hold_shift_key_and_user_shift(tmp_path, monkeypatch):
                         + [(0.05, "U", "Shift_L", 50, "")]) == [layer_ch.upper()]
         finally:
             tw.close()
+    finally:
+        root.destroy()
+
+
+@needs_display
+def test_gui_one_hand_shows_only_own_altgr(tmp_path, monkeypatch):
+    """Однією рукою на дошці лише AltGr руки, що друкує (лише лівою — лівий Alt як AltGr, лише
+    правою — правий AltGr); вибору сторони в «Руки ▾» нема. Caps мітку шару не приймає."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from uiux import app as A
+    from uiux import render
+    popups = []
+    monkeypatch.setattr(A.tk.Menu, "tk_popup", lambda self, *a, **k: popups.append(self))
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves(ANSI), geometry_name=ANSI,
+                                on_layout_changed=A.make_score_display(A.STATISTIC, A.MOVES_CONFIG))
+        root.update()
+        ids = lambda: {s.id for s in ui.slots}
+        assert 37 in ids() and 43 not in ids()                  # обома руками — звичайна дошка
+        assert ui.set_hand("right")                             # друкує ліва
+        root.update()
+        assert ui.geometry["layer_keys"] == {1: 36, 2: 43}
+        assert 43 in ids() and 37 not in ids()
+        assert ui.geometry["altgr"] == {}                       # AltGr тримає шар: позначок AltGr нема
+        on3 = {k.char for k in ui.layout.keys if k.layer == 2}
+        assert {"'", "ї", "ґ"} <= on3                           # що було на AltGr — на шарі AltGr
+        assert not ui._unsaved_changes()                         # щойно увімкнений режим — без «збережи?»
+        caps = next(s.current_key for s in ui.slots if s.id == 40)
+        assert not caps.can_hold                                # тягнути мітку шару на Caps не можна
+        captions = [t for t, _, _ in render.layer_captions(ui.geometry, ANSI)]
+        assert captions == ["шар 2 · утримуй пробіл", "шар 3 · утримуй AltGr зліва"]
+        ui.show_hands_menu()
+        menu = popups[-1]
+        assert not any("AltGr" in str(menu.entrycget(i, "label"))
+                       for i in range(menu.index("end") + 1) if menu.type(i) == "radiobutton")
+        assert ui.set_hand("left")                              # друкує права
+        root.update()
+        assert 37 in ids() and 43 not in ids()
     finally:
         root.destroy()

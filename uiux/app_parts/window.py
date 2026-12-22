@@ -3,7 +3,7 @@
 import re
 from uiux import layer_view, render
 from uiux.app_parts.consts import TITLE_ALLOWANCE
-from uiux.theme import px, ui_scale
+from uiux.theme import px
 
 
 class WindowMixin:
@@ -16,9 +16,9 @@ class WindowMixin:
         шириною (інакше праві кнопки обрізаються), і за висотою (інакше
         обрізається нижній ряд, напр. пробіл ANSI після «Детальніше» на Corne).
         Клавіші стоять через place(), тож розмір дошки задаємо явно."""
-        cells = render.key_cells(self.geometry, self.geometry_name, ui_scale())
+        cells = render.key_cells(self.geometry, self.geometry_name, self.board_scale, self.layer_per_row)
         board_w = max(x + width for _, x, _, width in cells) + 2 * px(layer_view.BASE_X)
-        board_h = (max(y + render.cell_height(pos, self.geometry, ui_scale()) for pos, _, y, _ in cells)
+        board_h = (max(y + render.cell_height(pos, self.geometry, self.board_scale) for pos, _, y, _ in cells)
                    + 2 * px(layer_view.BASE_Y))
         if self._zmk_mode():
             # вкладки шарів — на місці дошки, але вищі: під клавішами ще підпис
