@@ -253,6 +253,7 @@ def test_gui_drag_layer_key_save_and_reopen(tmp_path, monkeypatch):
         root.update()
         assert ui.geometry["layer_keys"] == {1: 43, 2: 39}
         assert ui.layout_file_problem(data) is None
+        ui._apply_recorded_state(data)                          # далі «Відкрити» ставить літери з файлу
         layout, path = A.LayoutBuilderApp._session_start_layout(ANSI, "right")
         assert path is not None and layout.layer_keys == {1: 43, 2: 39}
         assert not ui._unsaved_changes()

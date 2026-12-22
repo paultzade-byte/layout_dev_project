@@ -178,13 +178,16 @@ class ModesMixin:
         if hand_off == self.hand_off:
             return True
         self._mode_layouts[self._mode_key()] = (self.layout, self.current_file, self.geometry.get("altgr"))
-        # нова розкладка: збережена для цієї руки в сесії, інакше — поточна, перенесена на шари
+        # нова розкладка: та, що була для цієї руки в сесії; інакше — з чого режим стартує (свій файл /
+        # вбудована однієї руки); нема ні того, ні того — поточна, перенесена на шари
         cached = self._mode_layouts.get(self._mode_key(hand_off=hand_off))
-        source = cached[0] if cached else personal.strip_fillers(copy.deepcopy(self.layout))
-        if not cached and self.hand_off:   # з однієї руки на іншу/обидві — від стартової режиму
+        if cached:
+            source = cached[0]
+        else:
             source = self._session_start_layout(self.geometry_name, hand_off)[0]
-        elif not cached:
-            source.layer_keys = {}          # клавіші шару іншої руки сюди не переносяться
+            if not self.hand_off and not getattr(source, "layer_keys", None):   # старту однієї руки нема
+                source = personal.strip_fillers(copy.deepcopy(self.layout))
+                source.layer_keys = {}
         self.hand_off = hand_off
         settings.save(hand_off=hand_off)
         self.button_hands.config(text=self._hands_title())
