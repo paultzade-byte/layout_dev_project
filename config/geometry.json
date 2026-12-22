@@ -8,8 +8,8 @@
       "tolerance_x": 25,
       "stages": 2,
       "start_layout": "layout_standard_A.json",
-      "one_hand_start": { "right": "layout_standard_one_hand_right.json" },
-      "_comment_one_hand_start": "Однією рукою — з чого стартує режим (і «↺ За замовчуванням»): файл у config/ за рукою, що друкує (right — «Лише права»). Збережено автором 2026-12-22 після оптимізації. Нема файлу — стартова розкладка вище, розкладена на шари (personal.fit_chars).",
+      "one_hand_start": { "left": "layout_standard_one_hand_left.json", "right": "layout_standard_one_hand_right.json" },
+      "_comment_one_hand_start": "Однією рукою — з чого стартує режим (і «↺ За замовчуванням»): файл у config/ за рукою, що друкує (left — «Лише ліва», right — «Лише права»). Збережено автором 2026-12-22 після оптимізації. Нема файлу — стартова розкладка вище, розкладена на шари (personal.fit_chars).",
       "altgr": { "о": "'", "і": "ї", "г": "ґ" },
       "layer_key_defaults": { "left": [36, 43], "right": [36, 37], "both": [36, 37] },
       "one_hand_positions": [

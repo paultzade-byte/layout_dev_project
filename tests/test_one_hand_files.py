@@ -345,19 +345,20 @@ def test_one_hand_os_export_refuses_without_partial_files(tmp_path, geo, off):
 
 # ---------------------------------------------------------------- вбудований старт однієї руки
 
-def test_one_hand_builtin_start_file(tmp_path, monkeypatch):
-    """«Лише права» на ANSI стартує з вбудованого файлу (one_hand_start, збережений автором), без
-    свого збереженого — і «↺ За замовчуванням» дає його ж; без файлу для руки — розкладка режиму на шарах."""
+@pytest.mark.parametrize("off,typing", [("left", "right"), ("right", "left")])
+def test_one_hand_builtin_start_file(tmp_path, monkeypatch, off, typing):
+    """Однією рукою на ANSI режим стартує з вбудованого файлу (one_hand_start, збережені автором
+    2026-12-22), якщо свого збереженого нема; «↺ За замовчуванням» дає його ж; ISO файлу не має."""
     monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
-    name = geometry_config(ANSI)["one_hand_start"]["right"]
+    name = geometry_config(ANSI)["one_hand_start"][typing]
     data = json.loads((CONFIG_DIR / name).read_text(encoding="utf-8"))
     want = {d["position_id"]: d["char"] for d in data if d["char"]}
-    layout, path = ModesMixin._session_start_layout(ANSI, "left")      # вимкнена ліва — друкує права
+    layout, path = ModesMixin._session_start_layout(ANSI, off)
     assert path is None
     got = {k.position_id: k.char for k in layout.keys if k.char and not personal.is_filler(k.char)}
     assert got == want
-    derived, _ = one_hand(ANSI, "left")
+    derived, _ = one_hand(ANSI, off)
     assert layout_data_problem(data, layout) is None and layout.layer_keys == derived["layer_keys"]
-    assert {k.char for k in ModesMixin.default_layout(ANSI, "left").keys} == {k.char for k in layout.keys}
-    # для лівої руки (поки) файлу нема — стартова розкладка режиму
-    assert ModesMixin.default_layout(ANSI, "right").keys[0].char == start_layout(ANSI).keys[0].char
+    assert [k.char for k in ModesMixin.default_layout(ANSI, off).keys] == [k.char for k in layout.keys]
+    check_one_hand_file(data, derived, ANSI, off)
+    assert "one_hand_start" not in geometry_config(ISO)
