@@ -341,3 +341,23 @@ def test_one_hand_os_export_refuses_without_partial_files(tmp_path, geo, off):
     ui = SimpleNamespace(hand_off=off, geometry=derived)
     assert not ModesMixin._export_mode(ui)
     assert ModesMixin._export_mode(SimpleNamespace(hand_off=None, geometry=geometry_config(geo)))
+
+
+# ---------------------------------------------------------------- вбудований старт однієї руки
+
+def test_one_hand_builtin_start_file(tmp_path, monkeypatch):
+    """«Лише права» на ANSI стартує з вбудованого файлу (one_hand_start, збережений автором), без
+    свого збереженого — і «↺ За замовчуванням» дає його ж; без файлу для руки — розкладка режиму на шарах."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    name = geometry_config(ANSI)["one_hand_start"]["right"]
+    data = json.loads((CONFIG_DIR / name).read_text(encoding="utf-8"))
+    want = {d["position_id"]: d["char"] for d in data if d["char"]}
+    layout, path = ModesMixin._session_start_layout(ANSI, "left")      # вимкнена ліва — друкує права
+    assert path is None
+    got = {k.position_id: k.char for k in layout.keys if k.char and not personal.is_filler(k.char)}
+    assert got == want
+    derived, _ = one_hand(ANSI, "left")
+    assert layout_data_problem(data, layout) is None and layout.layer_keys == derived["layer_keys"]
+    assert {k.char for k in ModesMixin.default_layout(ANSI, "left").keys} == {k.char for k in layout.keys}
+    # для лівої руки (поки) файлу нема — стартова розкладка режиму
+    assert ModesMixin.default_layout(ANSI, "right").keys[0].char == start_layout(ANSI).keys[0].char

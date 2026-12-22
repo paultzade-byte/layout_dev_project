@@ -1,0 +1,235 @@
+[
+  {
+    "position_id": 16,
+    "char": "к",
+    "is_frozen": false
+  },
+  {
+    "position_id": 17,
+    "char": "с",
+    "is_frozen": false
+  },
+  {
+    "position_id": 18,
+    "char": "и",
+    "is_frozen": false
+  },
+  {
+    "position_id": 19,
+    "char": "і",
+    "is_frozen": false,
+    "altgr": "ї"
+  },
+  {
+    "position_id": 20,
+    "char": "м",
+    "is_frozen": false
+  },
+  {
+    "position_id": 21,
+    "char": "т",
+    "is_frozen": false
+  },
+  {
+    "position_id": 22,
+    "char": "н",
+    "is_frozen": false
+  },
+  {
+    "position_id": 23,
+    "char": "о",
+    "is_frozen": false,
+    "altgr": "'"
+  },
+  {
+    "position_id": 24,
+    "char": "а",
+    "is_frozen": false
+  },
+  {
+    "position_id": 25,
+    "char": "в",
+    "is_frozen": false
+  },
+  {
+    "position_id": 26,
+    "char": "у",
+    "is_frozen": false
+  },
+  {
+    "position_id": 27,
+    "char": "д",
+    "is_frozen": false
+  },
+  {
+    "position_id": 28,
+    "char": "е",
+    "is_frozen": false
+  },
+  {
+    "position_id": 29,
+    "char": "р",
+    "is_frozen": false
+  },
+  {
+    "position_id": 30,
+    "char": "п",
+    "is_frozen": false
+  },
+  {
+    "position_id": 31,
+    "char": "Shft",
+    "is_frozen": true
+  },
+  {
+    "position_id": 32,
+    "char": "з",
+    "is_frozen": false
+  },
+  {
+    "position_id": 33,
+    "char": "л",
+    "is_frozen": false
+  },
+  {
+    "position_id": 34,
+    "char": "я",
+    "is_frozen": false
+  },
+  {
+    "position_id": 35,
+    "char": "г",
+    "is_frozen": false,
+    "altgr": "ґ"
+  },
+  {
+    "position_id": 36,
+    "char": "SPA",
+    "is_frozen": true,
+    "layer_key": 1
+  },
+  {
+    "position_id": 37,
+    "char": "CE",
+    "is_frozen": true
+  },
+  {
+    "position_id": 41,
+    "char": "Enter",
+    "is_frozen": true
+  },
+  {
+    "position_id": 1016,
+    "char": "ф",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1017,
+    "char": "ш",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1018,
+    "char": "ч",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1019,
+    "char": "й",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1020,
+    "char": "є",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1021,
+    "char": "ь",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1022,
+    "char": "ц",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1023,
+    "char": "б",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1024,
+    "char": ",",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1025,
+    "char": "ї",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1026,
+    "char": "щ",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1027,
+    "char": "ж",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1028,
+    "char": ".",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1029,
+    "char": "х",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1030,
+    "char": "ґ",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1032,
+    "char": "",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1033,
+    "char": "ю",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1034,
+    "char": "",
+    "is_frozen": false,
+    "layer": 1
+  },
+  {
+    "position_id": 1035,
+    "char": "",
+    "is_frozen": false,
+    "layer": 1
+  }
+]

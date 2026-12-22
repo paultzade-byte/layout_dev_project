@@ -3,7 +3,7 @@
 import copy
 import tkinter as tk
 from config import settings
-from config.main_config import GEOMETRY_TITLES, geometry_config, load_moves, start_layout
+from config.main_config import CONFIG_DIR, GEOMETRY_TITLES, geometry_config, load_moves, start_layout
 from core import altgr, features, personal
 from core.layout_factory import build_layout
 from core.models import Layout
@@ -354,10 +354,14 @@ class ModesMixin:
         вбудована за замовчуванням (сам її файл не чіпаємо)."""
         layout = start_layout(name)
         path = (settings.load().get("start_files") or {}).get(ModesMixin._start_files_key(name, hand_off))
+        if hand_off:   # файл однієї руки — з позиціями шарів: читає _fit_start_file
+            if path:
+                layout, used = ModesMixin._fit_start_file(name, hand_off, path, layout)
+                if used is not None:
+                    return layout, used
+            return ModesMixin.default_layout(name, hand_off), None
         if not path:
             return layout, None
-        if hand_off:   # файл однієї руки — з позиціями шарів: читає _fit_start_file
-            return ModesMixin._fit_start_file(name, hand_off, path, layout)
         try:
             data = OptimizationProcessor.layout_load(path)
             if layout_data_problem(data, layout) is None:
@@ -397,9 +401,22 @@ class ModesMixin:
             pass
         return fallback, None
 
+    @staticmethod
+    def default_layout(name: str, hand_off=None) -> Layout:
+        """Вбудована розкладка за замовчуванням: обома руками — start_layout; однією рукою —
+        файл one_hand_start геометрії для руки, що друкує (нема — start_layout, розкладена
+        на шари вже на дошці, _fit_layout)."""
+        fallback = start_layout(name)
+        typing = {"left": "right", "right": "left"}.get(hand_off)
+        file_name = (geometry_config(name).get("one_hand_start") or {}).get(typing) if typing else None
+        if not file_name:
+            return fallback
+        layout, used = ModesMixin._fit_start_file(name, hand_off, CONFIG_DIR / file_name, fallback)
+        return layout if used is not None else fallback
+
     def on_default_layout(self):
         """Дошка -> розкладка за замовчуванням (з неї режим стартує)."""
-        self._reset_board(start_layout(self.geometry_name), "↺ За замовчуванням",
+        self._reset_board(self.default_layout(self.geometry_name, self.hand_off), "↺ За замовчуванням",
                           "розкладка за замовчуванням", "розкладку за замовчуванням")
 
     def _export_mode(self) -> bool:
