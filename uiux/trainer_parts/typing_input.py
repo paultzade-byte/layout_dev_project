@@ -24,6 +24,7 @@ class _Press:
         self.keycode, self.char, self.state, self.keysym = event.keycode, event.char, event.state, event.keysym
 
 
+ALT_KEYSYMS = ("Alt_L", "Meta_L", "Alt_R", "Meta_R")
 SAME_REPORT = 0.05   # с: клавіша шару і її Shift приходять разом (Corne шле їх одним HID-звітом)
 
 
@@ -152,8 +153,28 @@ class InputMixin:
         """Шари діють лише з перекладачем: у системі шарів нема, їх «робить» тренажер."""
         return bool(self.layer_hold.holds) and self.translate
 
+    def _grab_keyboard(self):
+        """Поки шар тримає Alt — клавіатура лише тренажеру (X11): інакше Alt+літера забирає віконний
+        менеджер (XFCE: Alt+A — розгорнути вікно, Alt+X — сховати під інші) і літера не друкується."""
+        if self._keyboard_grabbed or self.translator.windowing != "x11":
+            return
+        try:
+            self.win.grab_set_global()
+            self._keyboard_grabbed = True
+        except tk.TclError:                  # клавіатуру вже захопив хтось інший — друкуємо без захоплення
+            self.win.grab_set()
+
+    def _ungrab_keyboard(self):
+        """Alt відпустили: знову звичайне модальне вікно (Alt+Tab і решта скорочень діють)."""
+        if not self._keyboard_grabbed:
+            return
+        self._keyboard_grabbed = False
+        if self.win.grab_status() == "global":   # інакше grab уже в діалогу — не забирати
+            self.win.grab_set()
+
     def _on_key_release(self, event):
         if not self._holding_layers():
+            self._ungrab_keyboard()          # «як є» увімкнули, поки тримали Alt
             return None
         # клавіша шару могла прийти з іншою назвою при відпусканні (Corne: Alt+Shift — Alt_L
         # натиснули, Meta_L відпустили) — шукаємо за кодом клавіші, інакше шар «залипає»
@@ -176,6 +197,8 @@ class InputMixin:
     def _finish_hold_release(self, keysym):
         """Клавішу шару справді відпустили: тап (пробіл) і літери, що чекали рішення."""
         if self._hold_release_pending.pop(keysym, None) is not None and self.win.winfo_exists():
+            if keysym in ALT_KEYSYMS:
+                self._ungrab_keyboard()
             self._emit(self.layer_hold.release(keysym, None))
 
     def _flush_hold_releases(self):
@@ -251,6 +274,8 @@ class InputMixin:
             self._flush_hold_releases()      # клавішу шару вже відпустили — спершу її тап
             if self.layer_hold.is_hold(event.keysym):
                 self._hold_codes[event.keycode] = event.keysym
+                if event.keysym in ALT_KEYSYMS:
+                    self._grab_keyboard()
             self._note_shift(event)
             self._emit(self.layer_hold.press(event.keysym, event.keycode, _Press(event)))
             return "break"

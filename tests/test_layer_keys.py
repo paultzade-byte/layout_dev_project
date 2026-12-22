@@ -276,11 +276,15 @@ def test_gui_drag_layer_key_save_and_reopen(tmp_path, monkeypatch):
             # поки тримають Alt, ОС ставить у state біт Alt (X11 Mod1 0x08, Windows 0x20000)
             letter = E(keysym="x", keycode=code, char="x", state=0x20000 if win else 0x08)
             tw._on_key(E(keysym="Alt_L", keycode=64, char="", state=0))
+            # поки тримають Alt, клавіатура лише тренажеру: Alt+A / Alt+X не забирає віконний менеджер (XFCE)
+            x11 = root.tk.call("tk", "windowingsystem") == "x11"
+            assert tw.win.grab_status() == ("global" if x11 else "local")
             tw._on_key(letter)
             tw._on_key_release(letter)
             # відпускання — з іншою назвою, та сама клавіша (Corne: Alt_L натиснули, Meta_L відпустили)
             tw._on_key_release(E(keysym="Meta_L", keycode=64, char="", state=0x02))
             tw._on_key(letter)                                  # шар відпущено (після паузи)
+            assert tw.win.grab_status() == "local"              # Alt відпущено — скорочення системи діють
             root.after(60)
             root.update()
             base = ui.keys_by_position[phys["id"]].char

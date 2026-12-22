@@ -139,6 +139,7 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         self._shifts = {}                  # keycode Shift -> [час натискання, чи це Shift клавіші шару]
         self._hold_codes = {}              # keycode -> keysym натиснутої клавіші шару
         self._hold_release_pending = {}    # keysym -> after id: відпускання, що може бути автоповтором
+        self._keyboard_grabbed = False     # Alt тримає шар: клавіатура лише тренажеру (_grab_keyboard)
         self.char_layer = layer_hold.char_layers(self.chars, geometry)   # літера -> шар (підсвітка)
         self.layer_holder = {int(l): pid for l, pid in (geometry.get("layer_keys") or {}).items()}
         self.win.bind("<KeyRelease>", self._on_key_release)
