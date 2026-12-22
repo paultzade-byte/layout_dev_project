@@ -95,7 +95,8 @@ class ModesMixin:
 
     def show_fingers(self):
         from uiux.fingers_window import FingersWindow
-        return FingersWindow.show(self.root, self._saved_strengths(), self.set_finger_strengths)
+        return FingersWindow.show(self.root, self._saved_strengths(), self.set_finger_strengths,
+                                  hand_off=self.hand_off)
 
     def set_finger_strengths(self, strengths: dict) -> bool:
         """Нові сили пальців ({"left.ring": 5, ...}, лише нетипові): зберегти й перебудувати геометрію
@@ -250,6 +251,9 @@ class ModesMixin:
         self.hand_off = hand_off
         settings.save(hand_off=hand_off)
         self.button_hands.config(text=self._hands_title())
+        fingers = getattr(self.root.winfo_toplevel(), "_fingers_window", None)
+        if fingers is not None and fingers.exists():    # відкрите «Пальці»: вимкнена рука — нулі
+            fingers.set_hand_off(hand_off)
         self._rebuild_mode(self.geometry_name, source, cached[1] if cached else None,
                            cached[2] if cached else None)
         what = {None: "обидві руки", "left": "лише права рука", "right": "лише ліва рука"}[hand_off]

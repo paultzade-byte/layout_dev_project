@@ -114,3 +114,35 @@ def test_saved_strengths_apply_on_start_and_flag_off_ignores_them(tmp_path, monk
         assert not ui.set_finger_strengths({"left.ring": 5})
     finally:
         root.destroy()
+
+
+def test_hand_switched_off_is_zero_and_locked(tmp_path, monkeypatch):
+    """«Руки: лише ліва» -> у «Пальцях» права — нулі й не редагується (і навпаки); її сили не губляться."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from config import settings
+    saved = {"left.ring": 5, "right.pinky": 1}
+    settings.save(finger_strength=saved)
+    root = tk.Tk()
+    try:
+        ui = _app(root)
+        root.update()
+        win = ui.show_fingers()                              # відкрите, поки перемикаємо руки
+        for off, on in (("right", "left"), ("left", "right")):
+            assert ui.set_hand(off)
+            root.update()
+            for key, row in win.buttons.items():
+                locked = key.startswith(off)
+                assert {str(b.cget("state")) for b in row.values()} == {"disabled" if locked else "normal"}
+                assert win.shown_level(key) == (0 if locked else win.levels[key])
+            assert not win.pick(f"{off}.middle", 5)
+            assert settings.load()["finger_strength"] == saved
+        assert win.on_preset()                               # друкує права: скидається лише вона
+        assert settings.load()["finger_strength"] == {"left.ring": 5}
+        win.close()
+        win = ui.show_fingers()                              # відкрите вже в режимі однієї руки
+        assert win.shown_level("left.ring") == 0
+        assert ui.set_hand(None)
+        assert win.shown_level("left.ring") == 5 and win.pick("left.ring", 4)
+        win.close()
+    finally:
+        root.destroy()
