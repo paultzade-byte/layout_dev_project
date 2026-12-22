@@ -199,7 +199,9 @@ class InputMixin:
                 mask |= trainer.SHIFT_MASK
             elif keysym == "Caps_Lock":
                 mask |= trainer.LOCK_MASK
-            elif keysym in ("ISO_Level3_Shift", "Alt_R"):
+            elif keysym in ("ISO_Level3_Shift", "Alt_R", "Alt_L", "Meta_L", "Meta_R"):
+                # AltGr / лівий Alt як AltGr (однією рукою): тримає шар — біт Alt (X11 Mod1,
+                # Windows Alt) у state не AltGr-рівень, інакше літера шару не друкується
                 mask |= trainer.ALTGR_MASK.get(self.translator.windowing, 0)
         return mask
 

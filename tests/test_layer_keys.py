@@ -271,8 +271,10 @@ def test_gui_drag_layer_key_save_and_reopen(tmp_path, monkeypatch):
                        if k.layer == 1 and len(k.char) == 1 and not personal.is_filler(k.char))
             phys = by_id[by_id[pid]["base"]]
             # X11 — keycode, Windows — VK (тренажер читає код за tk windowingsystem)
-            code = _ROWS[phys["key"]][1 if root.tk.call("tk", "windowingsystem") == "win32" else 0]
-            letter = E(keysym="x", keycode=code, char="x", state=0)
+            win = root.tk.call("tk", "windowingsystem") == "win32"
+            code = _ROWS[phys["key"]][1 if win else 0]
+            # поки тримають Alt, ОС ставить у state біт Alt (X11 Mod1 0x08, Windows 0x20000)
+            letter = E(keysym="x", keycode=code, char="x", state=0x20000 if win else 0x08)
             tw._on_key(E(keysym="Alt_L", keycode=64, char="", state=0))
             tw._on_key(letter)
             tw._on_key_release(letter)
