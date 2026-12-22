@@ -510,6 +510,6 @@ class ModesMixin:
                           "розкладка за замовчуванням", "розкладку за замовчуванням")
 
     def _export_mode(self) -> bool:
-        """Експорт в ОС — для геометрій, де клавіші мають фізичні назви (`key`)."""
-        # однією рукою — шари ще не експортуються в ОС
-        return not self.hand_off and any(p.get("key") for p in self.geometry["positions"])
+        """Експорт в ОС — для геометрій, де клавіші мають фізичні назви (`key`).
+        З шарами (однією рукою) — файли Kanata / keyd (core/export_layers.py)."""
+        return any(p.get("key") for p in self.geometry["positions"])

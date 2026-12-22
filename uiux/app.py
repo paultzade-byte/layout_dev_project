@@ -337,8 +337,10 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
             return
         self._last_dir = Path(base)
         self.status_var.set(f"Експорт: {out}")
+        files = ("Windows, Linux, macOS — .kbd (програма Kanata), Linux — ще й .conf (keyd)" if self.geometry.get("layer_keys")
+                 else "Windows — .klc (MSKLC), Linux — .xkb, macOS — .keylayout")
         self.toasts.show(f"Розкладку експортовано: {out}\n"
-                         "Windows — .klc (MSKLC), Linux — .xkb, macOS — .keylayout;\n"
+                         f"{files};\n"
                          "як встановити — README.txt там же.", ms=12000)
         reveal_in_file_manager(out)
 

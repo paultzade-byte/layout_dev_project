@@ -11,10 +11,10 @@ from core.live_stats import LiveStats
 # --- core/export ---------------------------------------------------------------
 
 def test_one_line_name():
-    assert E._one_line_name("моя\nрозкладка\t1") == "моя розкладка 1"
-    assert E._one_line_name("a b") == "a b"
-    assert E._one_line_name("   ") == E.DEFAULT_NAME
-    assert E._one_line_name("") == E.DEFAULT_NAME
+    assert E.one_line_name("моя\nрозкладка\t1") == "моя розкладка 1"
+    assert E.one_line_name("a b") == "a b"
+    assert E.one_line_name("   ") == E.DEFAULT_NAME
+    assert E.one_line_name("") == E.DEFAULT_NAME
 
 
 def test_quoted_name_has_no_quotes_or_backslash():

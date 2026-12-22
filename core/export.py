@@ -6,7 +6,7 @@
 (ї на і, ґ на г, апостроф); цифровий ряд — як у ЙЦУКЕН (Ukrainian Enhanced).
 Модуль без залежностей від GUI і libxkbcommon — працює і в exe під Windows.
 
-    python -m core.export LAYOUT.json OUT_DIR [--geometry generic_105_alpha] [--name ...]
+    python -m core.export LAYOUT.json OUT_DIR [--geometry generic_105_alpha] [--name ...] [--hand left|right]
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ ALTGR_SHIFT = {"'": "ʼ"}
 _BREAKING = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
 
 
-def _one_line_name(name: str) -> str:
+def one_line_name(name: str) -> str:
     """Назва розкладки (CLI --name) одним рядком: керівні символи (переноси,
     таби…, U+2028/2029) -> пробіл. Порожня -> DEFAULT_NAME."""
     name = "".join(" " if unicodedata.category(c) in _BREAKING else c for c in str(name)).strip()
@@ -52,7 +52,7 @@ def _one_line_name(name: str) -> str:
 def _quoted_name(name: str) -> str:
     """Назва для рядка в лапках .klc / xkb: екранування там нема (klc) або
     воно своє (xkb, \\), тож лапки -> ', зворотна похила -> /."""
-    return _one_line_name(name).replace('"', "'").replace("\\", "/")
+    return one_line_name(name).replace('"', "'").replace("\\", "/")
 
 
 def _upper(ch: str) -> str:
@@ -459,7 +459,7 @@ def mac_keylayout_xml(name, group, kid, maps):
     km = "\n".join(mac_keymap_xml(i, m) for i, m in enumerate(maps))
     return f"""<?xml version="1.1" encoding="UTF-8"?>
 <!DOCTYPE keyboard SYSTEM "file://localhost/System/Library/DTDs/KeyboardLayout.dtd">
-<keyboard group="{group}" id="{kid}" name={quoteattr(_one_line_name(name))} maxout="1">
+<keyboard group="{group}" id="{kid}" name={quoteattr(one_line_name(name))} maxout="1">
   <layouts>
     <layout first="0" last="255" modifiers="mods" mapSet="maps"/>
   </layouts>
@@ -555,7 +555,11 @@ AltGr — зліва (лівий Alt):
 
 
 def export_all(chars: dict[int, str], geometry: dict, out_dir, name: str = DEFAULT_NAME) -> list[Path]:
-    """Записує .klc, .xkb, .keylayout і README в out_dir; повертає шляхи."""
+    """Записує .klc, .xkb, .keylayout і README в out_dir; повертає шляхи.
+    Однією рукою (геометрія з шарами) — файли Kanata і keyd (core/export_layers.py)."""
+    from core import export_layers          # він сам бере звідси таблиці
+    if export_layers.has_layers(geometry):
+        return export_layers.export_layers(chars, geometry, out_dir, name)
     km = keymap(chars, geometry)
     side = altgr_key.side_of(geometry)
     left = side == "left"
@@ -568,7 +572,7 @@ def export_all(chars: dict[int, str], geometry: dict, out_dir, name: str = DEFAU
         paths.append(path)
     altgr = ", ".join(f"{k} → {v}" for k, v in geometry.get("altgr", {}).items()) or "—"
     readme = out / "README.txt"
-    name = _one_line_name(name)   # перенос у назві ламав би заголовок і підкреслення
+    name = one_line_name(name)   # перенос у назві ламав би заголовок і підкреслення
     readme.write_text(README.format(name=name, line="=" * (len(name) + len(" — як встановити")), altgr=altgr,
                                     stem=FILE_STEM, kbd="ukropt", alt="лівий" if left else "правий",
                                     left_note=LEFT_NOTE if left else "",
@@ -586,12 +590,19 @@ def main(argv=None):
     parser.add_argument("out_dir")
     parser.add_argument("--geometry", default="generic_105_alpha")
     parser.add_argument("--name", default=DEFAULT_NAME)
+    parser.add_argument("--hand", choices=("left", "right"),
+                        help="файл однієї руки: яка рука друкує -> Kanata (.kbd) і keyd (.conf)")
     args = parser.parse_args(argv)
     try:
         geometry = altgr_key.with_side(geometry_config(args.geometry),
                                        altgr_key.side_from_file(args.layout) or altgr_key.DEFAULT_SIDE)
         # файл іншої геометрії з тими самими id (ANSI -> ISO): клавіші, яких у ньому нема, — з `default`
         chars = {p["id"]: p.get("default") for p in geometry["positions"]} | load_chars(args.layout)
+        if args.hand:
+            from core.export_layers import geometry_for_file
+            chars = load_chars(args.layout)
+            data = json.loads(Path(args.layout).read_text(encoding="utf-8"))
+            geometry = geometry_for_file(data, geometry_config(args.geometry), args.geometry, args.hand)
         paths = export_all(chars, geometry, args.out_dir, args.name)
     except (OSError, ValueError, KeyError) as error:
         # поганий ввід — зрозуміле повідомлення і код 1, а не traceback
