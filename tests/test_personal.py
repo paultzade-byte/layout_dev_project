@@ -63,7 +63,7 @@ def test_missing_finger_is_shared_by_both_neighbours(spec):
     got = {p["id"]: p for p in derived["positions"] if p["id"] in ring.values()}
     assert {row: got[pid]["finger"] for row, pid in ring.items()} == {
         1: "L_middle", 0: "L_pinky", 2: "L_middle"}
-    assert all(p["home_col"] == 0 for p in got.values())
+    assert all(p["covers"] == "ring" for p in got.values())
     pinky_factor = FingerSpec().effort_factor("pinky")
     assert got[ring[1]]["base_cost"] == 2.0 and got[ring[0]]["base_cost"] == pytest.approx(2.0 * pinky_factor)
     assert not any(p["finger"] == "L_ring" for p in derived["positions"])

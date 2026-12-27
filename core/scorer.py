@@ -285,6 +285,8 @@ class MovementScoringEngine:
             finger=np.array([key.finger.value for key in layout_keys], dtype=np.int64),
             base_cost=np.array([key.base_cost for key in layout_keys], dtype=np.float64),
             layer=np.array([key.layer for key in layout_keys], dtype=np.int64),
+            # чия клавіша, якщо її палець вимкнено (Finger.value); 0 — рідна
+            covers=np.array([key.covers.value if key.covers else 0 for key in layout_keys], dtype=np.int64),
         )
         # Шари (однією рукою / без пальця — core/hand_profile.py): та сама фізична клавіша
         # з утриманою клавішею шару. Без шарів — жодних нових полів і внесків.
@@ -888,10 +890,13 @@ class MovementScoringEngine:
 
     def _position_effort(self, g) -> np.ndarray:
         """base_effort за одиницю частоти для кожної позиції."""
+        # чужа клавіша (палець вимкнено, бере сусід): колонка — як для її пальця, сила — слабшого з двох,
+        # тож разом з reassign_cost у base_cost вона не дешевша, ніж була для свого пальця
+        owner = np.where(g.covers > 0, g.covers, g.finger)
         # home_col: 0 = дотична колонка, 1 = домашня, інше (напр. 3 у thumb) -> "other"
         column_weight = self._column_mult_by_flag[np.minimum(g.home_col, 2)]
         column_weight = np.where(
-            (g.home_col == 0) & (g.finger == Finger.PINKY.value), self._column_mult_pinky, column_weight
+            (g.home_col == 0) & (owner == Finger.PINKY.value), self._column_mult_pinky, column_weight
         )
         hand_weight = np.where(g.hand == 0, self.moves["hand"]["left_mult"], self.moves["hand"]["right_mult"])
         row_cfg = self.moves["base_effort"]["row_multiplier"]
@@ -904,7 +909,7 @@ class MovementScoringEngine:
             [row_cfg["top"], row_cfg["home_row"], bottom, row_cfg.get("number", row_cfg["other"])],
             default=row_cfg["other"],
         )
-        finger_weight = self._finger_mult_by_value[g.finger]
+        finger_weight = np.maximum(self._finger_mult_by_value[g.finger], self._finger_mult_by_value[owner])
         effort = g.base_cost * row_weight * column_weight * finger_weight * hand_weight
         if self._layered:   # клавіша на шарі: великий палець тримає шар — множник, як решта
             effort = effort * np.where(g.layer > 0, self.moves["layers"]["press_mult"], 1.0)
@@ -962,7 +967,9 @@ class MovementScoringEngine:
         #   lateral_pinky — горизонталь мізинцем (у дотичну колонку): розтяг,
         #   а не легкий зсув, як у вказівного.
         lateral_mask = same_finger & (row_diff == 0) & ~same_col
-        lateral_pinky_mask = lateral_mask & (finger1 == Finger.PINKY.value)
+        #   Те саме — будь-яким пальцем на клавішу вимкненого сусіда (covers).
+        lateral_pinky_mask = lateral_mask & (
+            (finger1 == Finger.PINKY.value) | (g.covers[idx1] > 0) | (g.covers[idx2] > 0))
         lateral_mask = lateral_mask & ~lateral_pinky_mask
         vertical_mask = same_finger & (row_diff == 1) & same_col
         diagonal_down_mask = same_finger & (row_diff == 1) & ~same_col & (row2 > row1)
@@ -1082,6 +1089,8 @@ class MovementScoringEngine:
         effort == self._pos_effort[p] (тест). Добуток — тож у лог-просторі адитивний."""
         g = self._pos
         row, hand, finger, home_col = int(g.row[p]), int(g.hand[p]), int(g.finger[p]), int(g.home_col[p])
+        owner = int(g.covers[p]) or finger     # чужа клавіша — як у _position_effort
+        weaker = max((finger, owner), key=lambda f: self._finger_mult_by_value[f])
         row_cfg = self.moves["base_effort"]["row_multiplier"]
         if row == 0:
             row_leaf = "top"
@@ -1096,13 +1105,13 @@ class MovementScoringEngine:
         if home_col >= 2:
             col_leaf = "other"
         elif home_col == 0:
-            col_leaf = "col_pinky" if finger == Finger.PINKY.value else "col_index"
+            col_leaf = "col_pinky" if owner == Finger.PINKY.value else "col_index"
         else:
             col_leaf = "home_col"
         paths = (
             f"base_effort.row_multiplier.{row_leaf}",
             f"base_effort.column_multiplier.{col_leaf}",
-            f"base_effort.finger_multiplier.{self._get_finger_name(finger)}",
+            f"base_effort.finger_multiplier.{self._get_finger_name(weaker)}",
             "hand.left_mult" if hand == 0 else "hand.right_mult",
         )
         if g.layer[p] > 0:
@@ -1160,7 +1169,8 @@ class MovementScoringEngine:
             dist_factors = {"same_finger.distance_mult": distance_factor} if distance_k else {}
             if row_diff <= 1:
                 if row_diff == 0:
-                    leaf = "lateral_pinky" if f1 == Finger.PINKY.value else "lateral"
+                    stretched = f1 == Finger.PINKY.value or g.covers[p1] > 0 or g.covers[p2] > 0
+                    leaf = "lateral_pinky" if stretched else "lateral"
                 elif same_col:
                     leaf = "vertical"
                 else:
