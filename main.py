@@ -22,7 +22,7 @@ import time
 
 from config.main_config import DEFAULT_GEOMETRY, GEOMETRIES, MUTATOR_CONFIG, STATISTIC, geometry_config, load_moves
 from core.layout_factory import build_layout
-from core.mutator import LayoutOptimizerSA
+from core.mutator import MISSING_FINGER_STARTS, LayoutOptimizerSA
 from core import personal
 from core.scorer import MovementScoringEngine
 
@@ -68,10 +68,12 @@ def main(argv=None):
             profile = personal.load_profile(args.profile) if args.profile else personal.Personal()
             if args.hand:
                 profile.hand.disabled = args.hand
-            layout, moves, _ = personal.personal_setup(args.geometry, profile)
+            layout, moves, derived = personal.personal_setup(args.geometry, profile)
         except (OSError, ValueError) as error:
             sys.exit(f"помилка профілю: {error}")
+        starts = MISSING_FINGER_STARTS if personal.has_missing_finger(derived) else 1
     else:
+        starts = 1
         moves = load_moves(args.geometry)
         layout = build_layout(geometry_config(args.geometry))
     config = dict(MUTATOR_CONFIG, seed=args.seed if args.seed is not None else int(time.time() * 1000) % 2**32)
@@ -80,7 +82,7 @@ def main(argv=None):
     start = engine.score().total_penalty / SCORE_SCALE
 
     optimizer = LayoutOptimizerSA(layout, STATISTIC, moves, config=config)
-    best = optimizer.run_optimization(layout, iterations=args.iterations)
+    best = optimizer.run_multistart(layout, args.iterations, starts)
     score = engine.update_layout(best.keys).score().total_penalty / SCORE_SCALE
 
     print(f"{args.geometry}: штраф {start:.2f} -> {score:.2f} ({args.iterations} ітерацій, seed {config['seed']})")

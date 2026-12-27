@@ -20,6 +20,9 @@ from core.throttle import Throttle
 from config.main_config import MUTATOR_CONFIG as mutator_config
 
 
+# Стартів на один пошук, коли палець вимкнено (run_multistart)
+MISSING_FINGER_STARTS = 4
+
 
 class LayoutOptimizerSA:
     """Simulated-annealing optimizer for a validated keyboard ``Layout``."""
@@ -431,6 +434,52 @@ class LayoutOptimizerSA:
         self.engine.update_layout(self.best_layout.keys)
         self.best_layout.score = self.engine.score()
         return copy.deepcopy(self.best_layout)
+
+    def run_multistart(
+        self,
+        layout: Layout,
+        iterations: int,
+        starts: int,
+        ui_callback: Optional[Callable[..., None]] = None,
+    ) -> Layout:
+        """Кілька стартів за ті самі iterations разом: перший — від layout, решта — з випадково
+        перемішаних рухомих літер (кожна у своєму шарі). Результат — найкращий з усіх, тож не гірший
+        за layout. Stop віддає найкраще знайдене. Для вимкненого пальця: один старт часто лишається
+        в посередньому локальному оптимумі (WORKLOG 2026-12-27)."""
+        if starts < 1:
+            raise ValueError("starts must be at least 1")
+        per_start = max(1, iterations // starts)
+        found = None                          # (score, layout, id) — найкраще з завершених стартів
+        for n in range(starts):
+            if n:
+                if self.stop_event is not None and self.stop_event.is_set():
+                    break
+                self.temp, self.stall_counter = self.start_temp, 0
+                layout = self._shuffled(layout)
+
+            def progress(run_layout, run_score, current_iteration, offset=n * per_start):
+                if found is not None and found[0] <= run_score:
+                    run_layout, run_score = found[1], found[0]
+                ui_callback(run_layout, run_score, current_iteration=offset + current_iteration)
+
+            result = self.run_optimization(layout, per_start, progress if ui_callback else None)
+            if found is None or self.best_score < found[0]:
+                found = (self.best_score, result, self.best_id)
+        self.best_score, best, self.best_id = found
+        self.best_layout = copy.deepcopy(best)
+        self.current_layout = copy.deepcopy(best)
+        self.current_score = self._load(self.current_layout)
+        return best
+
+    def _shuffled(self, layout: Layout) -> Layout:
+        """Копія layout з перемішаними рухомими літерами (в межах шару)."""
+        out = copy.deepcopy(layout)
+        for group in self._groups(out):
+            chars = [key.char for key in group]
+            self.rng.shuffle(chars)
+            for key, char in zip(group, chars):
+                key.char = char
+        return out
 
     def _polish(self, layout: Layout, iteration: int = 0,
                 ui_callback: Optional[Callable[..., None]] = None) -> None:

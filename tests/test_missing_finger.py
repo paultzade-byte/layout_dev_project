@@ -1,9 +1,13 @@
-"""Вимкнений палець: чужа клавіша дорожча за рідну, розтяг убік."""
+"""Вимкнений палець: чужа клавіша дорожча за рідну, розтяг убік, кілька стартів пошуку."""
+import threading
+
+import numpy as np
 import pytest
 
-from config.main_config import geometry_config, load_moves
+from config.main_config import STATISTIC, geometry_config, load_moves
 from core import knobs, personal
 from core.layout_factory import build_layout
+from core.mutator import LayoutOptimizerSA
 from core.scorer import MovementScoringEngine
 
 GEOS = ("corne_42", "generic_105_alpha", "generic_105_iso", "dactyl")
@@ -74,3 +78,45 @@ def test_events_match_model_with_missing_finger():
                 got[e["field"]] += engine.moves_value(e["leaf"]) * e["coeff"]
             for field, values in table.items():
                 assert got[field] == pytest.approx(values[a * p + b], abs=1e-9)
+
+
+def optimizer(stop=None):
+    layout, moves, _ = setup("generic_105_alpha", {"left.pinky": 0})
+    movable = [k for k in layout.keys if not k.is_frozen]
+    for key in movable[10:]:
+        key.is_frozen = True          # менше літер — тест іде секунди
+    return LayoutOptimizerSA(layout, STATISTIC, moves, config={"seed": 3, "calibration_samples": 20},
+                             stop_event=stop), layout
+
+
+def test_multistart_returns_best_and_keeps_frozen():
+    opt, layout = optimizer()
+    start, seen, results = opt.best_score, [], []
+    run = opt.run_optimization
+
+    def spy(*args, **kw):
+        out = run(*args, **kw)
+        results.append(opt.best_score)
+        return out
+    opt.run_optimization = spy
+    best = opt.run_multistart(layout, 400, 4, lambda _l, s, current_iteration: seen.append((current_iteration, s)))
+    assert len(results) == 4 and opt.best_score == min(results) <= start
+    assert opt.engine.update_layout(best.keys).score().total_penalty == pytest.approx(opt.best_score)
+    assert sorted(k.char for k in best.keys) == sorted(k.char for k in layout.keys)
+    assert all(a.char == b.char for a, b in zip(best.keys, layout.keys) if b.is_frozen)
+    # на екрані — завжди найкраще знайдене, лічильник ітерацій не стрибає назад
+    assert all(np.diff([s for _, s in seen]) <= 1e-6) and all(np.diff([i for i, _ in seen]) >= 0)
+
+
+def test_multistart_stop_returns_best_so_far():
+    stop = threading.Event()
+    opt, layout = optimizer(stop)
+    start = opt.best_score
+    best = opt.run_multistart(layout, 4000, 4, lambda *_a, **_k: stop.set())
+    assert opt.best_score <= start and len(best.keys) == len(layout.keys)
+
+
+def test_multistart_rejects_zero_starts():
+    opt, layout = optimizer()
+    with pytest.raises(ValueError):
+        opt.run_multistart(layout, 100, 0)
