@@ -5,6 +5,8 @@
 штатна українська ОС: щоб надрукувати «к», програма натискає клавішу, на якій у ЙЦУКЕН стоїть «к».
 Так Shift, Caps Lock і автоповтор працюють самі, а Unicode-ввід (Kanata: без автоповтору, на Linux — лише
 через Ctrl+Shift+U; keyd: лише з латиницею в ОС) потрібен тільки для знаків, яких штатна розкладка не має.
+Для keyd такий знак — послідовність Cancel Cancel + 5 цифр коду (цифри в «ua» ті самі), а в знак її перетворює
+файл .XCompose, що лежить поруч (compose_text).
 
 Режимів два: «en» (клавіатура як завжди, з нього все стартує) і «uk» (наша розкладка). Перемикає
 комбінація під рукою, що друкує (TOGGLES); мову ОС людина перемикає сама. З Ctrl / Win у режимі «uk»
@@ -138,8 +140,8 @@ def layer_map(chars: dict[int, str], geometry: dict) -> LayerMap:
             raise ValueError(f"клавішу, що тримає шар {layer} (позиція {pid}), не можна описати в Kanata / keyd")
         holders.append(LayerHolder(keysym, int(layer)))
     # AltGr не зайнятий шаром — його символи (і -> ї, г -> ґ…) теж шар, лише на кількох клавішах
-    altgr = {key: geometry.get("altgr", {}).get(ch) for key, ch in layers[0].items()}
-    altgr = {key: ch for key, ch in altgr.items() if ch and ch not in seen}
+    # (навіть якщо символ є ще й на шарі: що видно на дошці, те й у файлі)
+    altgr = altgr_key.symbols_by_key(chars, geometry)
     hands = {p["hand"][0] for p in slots}
     hand = {("L",): "left", ("R",): "right"}.get(tuple(sorted(hands)), "both")
     toggle_side = altgr_key.side_of(geometry) if hand == "both" else hand
@@ -252,16 +254,41 @@ def kanata_text(lm: LayerMap, name: str = DEFAULT_NAME) -> str:
 
 # ---------------------------------------------------------------- keyd
 
-def _keyd_output(ch: str | None) -> str | None:
-    """Права частина прив'язки keyd; None — штатна українська Linux символу не має."""
+def _keyd_output(ch: str | None) -> str:
+    """Права частина прив'язки keyd; нема у штатній українській Linux — послідовність для .XCompose."""
     if ch is None:
         return "noop"
     key = stock_key(ch, LINUX)
-    return None if key is None else "".join(f"{m}-" for m in key[0]) + KEY_NAMES[key[1]][1]
+    if key is None:
+        return f"macro(cancel cancel {' '.join(_compose_digits(ch))})"
+    return "".join(f"{m}-" for m in key[0]) + KEY_NAMES[key[1]][1]
 
 
-def missing_in_keyd(lm: LayerMap) -> list[str]:
-    return sorted({ch for keys in lm.layers.values() for ch in keys.values() if _keyd_output(ch) is None})
+def _compose_digits(ch: str) -> str:
+    return f"{ord(ch):05d}"          # однакова довжина: жодна послідовність не є початком іншої
+
+
+def composed_in_keyd(lm: LayerMap) -> list[str]:
+    """Символи, які keyd друкує лише разом із файлом .XCompose."""
+    return sorted({ch for keys in lm.layers.values() for ch in keys.values() if ch and stock_key(ch, LINUX) is None})
+
+
+# цифри з Shift у штатній українській: keyd надсилає послідовність з утриманим людиною Shift
+_SHIFTED_DIGITS = ("parenright", "exclam", "quotedbl", "numerosign", "semicolon", "percent", "colon", "question",
+                   "asterisk", "parenleft")
+
+
+def compose_text(chars: list[str]) -> str:
+    """Файл .XCompose: послідовності keyd -> символи (Cancel двічі — щоб не збігтись із keyd.compose)."""
+    lines = []
+    for ch in chars:
+        digits = _compose_digits(ch)
+        upper = ch.upper() if len(ch.upper()) == 1 else ch
+        for names, out in ((digits, ch), ([_SHIFTED_DIGITS[int(d)] for d in digits], upper)):
+            text = out.replace("\\", "\\\\").replace('"', '\\"')
+            lines.append(" ".join(f"<{n}>" for n in ("Cancel", "Cancel", *names)) + f' : "{text}"')
+    return ('# Символи, яких нема у штатній українській, для keyd (core/export_layers.py)\n'
+            'include "%L"\n' + "\n".join(lines) + "\n")
 
 
 def keyd_text(lm: LayerMap, name: str = DEFAULT_NAME) -> str:
@@ -273,15 +300,16 @@ def keyd_text(lm: LayerMap, name: str = DEFAULT_NAME) -> str:
         for key, ch in keys.items():
             value = _keyd_output(ch)
             # коментар у keyd — лише окремим рядком
-            out += [f"# {_title(ch)}" + ("" if value else " — нема у штатній українській"),
-                    f"{KEY_NAMES[key][1]} = {value or 'noop'}"]
+            out += [f"# {_title(ch)}" + (" — через .XCompose" if value.startswith("macro") else ""),
+                    f"{KEY_NAMES[key][1]} = {value}"]
         return out
 
     def shifted(keys):
         """Знаки, чия пара з Shift у штатній розкладці інша."""
         out = []
         for key, ch in keys.items():
-            pair = PUNCT_SHIFT.get(ch) if ch else None
+            # без своєї пари знак лишається собою (як у Kanata), а не «—» -> «–»
+            pair = PUNCT_SHIFT.get(ch, None if ch.isalpha() else ch) if ch else None
             plain, want = stock_key(ch, LINUX) if ch else None, stock_key(pair, LINUX) if pair else None
             if want and want != ("S", plain[1] if plain else None):
                 out += [f"# Shift: {ch} -> {pair}", f"{KEY_NAMES[key][1]} = {_keyd_output(pair)}"]
@@ -362,7 +390,7 @@ Linux, keyd — {stem}.conf
     sudo keyd check
     sudo keyd reload
   Якщо в /etc/keyd/ вже є файл із «*» у розділі [ids], двом файлам одну
-  клавіатуру не поділити: впишіть у [ids] код своєї (sudo keyd monitor).{missing}
+  клавіатуру не поділити: впишіть у [ids] код своєї (sudo keyd monitor).{compose}
 
 macOS — {stem}.kbd (не перевірено)
   Kanata потребує драйвера Karabiner-VirtualHIDDevice і дозволу «Моніторинг
@@ -375,6 +403,12 @@ macOS — {stem}.kbd (не перевірено)
   Пробіл не встигає або, навпаки, вмикає шар випадково — змініть число
   {hold} (мілісекунди) у файлі: більше — пробіл можна тримати довше.
 """
+
+
+COMPOSE_NOTE = """
+  Символів {chars} у штатній українській нема. Щоб keyd їх друкував, один раз
+  додайте файл {stem}.XCompose до свого і перезапустіть програми:
+    cat {stem}.XCompose >> ~/.XCompose"""
 
 
 def _layer_lines(lm: LayerMap) -> str:
@@ -390,14 +424,16 @@ def export_layers(chars: dict[int, str], geometry: dict, out_dir, name: str = DE
     lm = layer_map(chars, geometry)
     name = one_line_name(name)
     title = f"{name} — як встановити"
-    missing = missing_in_keyd(lm)
+    composed = composed_in_keyd(lm)
     readme = README.format(
         name=name, line="=" * len(title), hand=_HAND_TITLES[lm.hand], count=len(lm.layers),
         layers=_layer_lines(lm), toggle=_toggle(lm)[2], stem=FILE_STEM, hold=HOLD_MS,
         alt_note="\n  Лівий Alt тримає шар; Alt для меню й Alt+Tab — правий." if lm.holder("Alt_L") else "",
-        missing=f"\n  Не друкуються в keyd (нема у штатній українській): {' '.join(missing)}" if missing else "")
+        compose=COMPOSE_NOTE.format(chars=" ".join(composed), stem=FILE_STEM) if composed else "")
     texts = {f"{FILE_STEM}.kbd": kanata_text(lm, name), f"{FILE_STEM}.conf": keyd_text(lm, name),
              "README.txt": readme}
+    if composed:
+        texts[f"{FILE_STEM}.XCompose"] = compose_text(composed)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for file_name, text in texts.items():
