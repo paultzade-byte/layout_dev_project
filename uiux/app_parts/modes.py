@@ -62,7 +62,7 @@ class ModesMixin:
         if self.hand_off or not hand.fingers_default:
             # лише її половина + шари (та сама клавіша з утриманим шаром);
             # клавіші шару — перетягнуті / з файлу (_layer_keys), решта типові
-            geometry = personal.derive_geometry(geometry, hand, name, self._n_chars(name),
+            geometry = personal.derive_geometry(geometry, hand, name, max(self._n_chars(name), self._board_chars),
                                                 self._layer_keys.get(self._mode_key(name)))
         return geometry
 
@@ -117,6 +117,8 @@ class ModesMixin:
         source = personal.strip_fillers(copy.deepcopy(self.layout))
         self._rebuild_mode(self.geometry_name, source, self.current_file, self.geometry.get("altgr"))
         return True
+
+    _board_chars = 0     # скільки символів має вмістити геометрія (_rebuild_mode): з доданими на шар AltGr
 
     @staticmethod
     def _n_chars(name: str) -> int:
@@ -285,6 +287,7 @@ class ModesMixin:
         """Геометрія name (з урахуванням рук) + layout на дошці, свіжі ваги, engine, сітка."""
         if self.hand_off and getattr(layout, "layer_keys", None):   # клавіші шару — з розкладки (файлу)
             self._layer_keys[(name, self.hand_off)] = dict(layout.layer_keys)
+        self._board_chars = sum(len(k.char) == 1 and not personal.is_filler(k.char) for k in layout.keys)
         self._load_geometry(name)
         if altgr is not None and "altgr" in self.geometry:
             self.geometry["altgr"] = dict(altgr)
@@ -486,7 +489,7 @@ class ModesMixin:
                     if entry is not None and not (not entry["char"] and personal.is_filler(key.char)):
                         key.char = entry["char"]
                         key.is_frozen = bool(entry.get("is_frozen"))
-                return layout
+                return personal.fill_empty(layout)
         except (ValueError, KeyError, TypeError):
             pass
         return None

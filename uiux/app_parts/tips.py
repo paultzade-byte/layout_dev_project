@@ -201,7 +201,8 @@ class TipsMixin:
                       f"шару ({self._mod_title(self.positions_by_id[holder]) if holder in self.positions_by_id else 'великий палець'})."
                       if key.layer else "")
         if personal.is_filler(key.char):
-            return "Вільне місце на шарі: сюди можна перетягнути літеру." + layer_note
+            return ("Вільне місце на шарі: сюди можна перетягнути літеру"
+                    + (" або клацнути (+) і вписати символ." if self._altgr_layer_spot(widget) else ".") + layer_note)
         if not key.char.strip():
             return "Порожня клавіша — літер тут нема."
         finger = {Finger.PINKY: "мізинець", Finger.RING: "безіменний", Finger.MIDDLE: "середній",
@@ -215,6 +216,8 @@ class TipsMixin:
             text += f" Через шар символів (CYR_S, правий внутрішній тхамб) — «{extra}»."
         elif self._altgr_editable(widget):
             text += " Клацни в правому верхньому куті (+) — додати символ на AltGr."
+        elif self._altgr_layer_spot(widget):
+            text += " Доданий символ: клацни — змінити або прибрати."
         text += layer_note
         if key.position_id in widget.homing_ids:
             text += "\nРиска — як пухирець на F/J справжньої клавіатури: тут лежить вказівний."

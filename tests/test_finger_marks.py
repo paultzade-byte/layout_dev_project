@@ -171,7 +171,9 @@ def test_one_hand_with_disabled_finger_restarts_clean(start, geo, off):
     assert not ui._unsaved_changes()                     # літер не чіпали — «збережи?» нема чого питати
     before = board(ui)
     ui = start(geo)
-    assert board(ui) == before and not ui._unsaved_changes()
+    # котрий саме заповнювач на порожньому місці — байдуже
+    plain = lambda b: [(pid, "" if personal.is_filler(c) else c, f) for pid, c, f in b]    # noqa: E731
+    assert plain(board(ui)) == plain(before) and not ui._unsaved_changes()
 
 
 @needs_display

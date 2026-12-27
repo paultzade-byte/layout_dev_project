@@ -158,8 +158,8 @@ class FilesMixin:
 
     def _save_to(self, path) -> bool:
         symbols = self.geometry.get("altgr")
-        if self.hand_off and not symbols:
-            symbols = None       # однією рукою {} — не «усе прибрано» (символи можуть бути на шарі AltGr)
+        if self.geometry.get("altgr_layer") is not None:
+            symbols = None       # AltGr тримає шар: {} — не «усе прибрано», символи — літери цього шару
         try:
             saved = self.processor.layout_save(self.layout, path, symbols,
                                                self.geometry.get("layer_keys"), self._altgr_file_fields())
@@ -208,8 +208,7 @@ class FilesMixin:
     def _refit_one_hand(self, data, problem: str):
         """Файл однієї руки, збережений з іншими вимкненими пальцями (на шарах інші клавіші), ->
         (записи під поточну дошку, None); не підходить — (data, problem) як було."""
-        chars = [k.char for k in self.layout.keys if len(k.char) == 1 and not personal.is_filler(k.char)]
-        source = personal.layout_from_data(data, geometry_config(self.geometry_name), chars)
+        source = personal.layout_from_data(data, geometry_config(self.geometry_name), self._required_chars())
         if source is None:
             return data, problem
         fitted = self._fit_layout(source)
@@ -229,7 +228,7 @@ class FilesMixin:
 
     def layout_file_problem(self, data) -> str | None:
         """Чи підходить файл до поточного режиму (див. layout_data_problem)."""
-        problem = layout_data_problem(data, self.layout)
+        problem = layout_data_problem(data, self.layout, self._required_chars() if self.hand_off else None)
         if problem == OTHER_KEYBOARD:
             return (f"це розкладка для іншої клавіатури (режим зараз — "
                     f"{GEOMETRY_TITLES.get(self.geometry_name, self.geometry_name)})")
@@ -239,6 +238,7 @@ class FilesMixin:
         state_by_position = {
             p["position_id"]: (p["char"], bool(p.get("is_frozen", False))) for p in data
         }
+        before = {k.char for k in self.layout.keys}
         # rewrite the layout
         for key in self.layout.keys:
             if key.position_id in state_by_position:
@@ -247,6 +247,10 @@ class FilesMixin:
                     continue     # порожнє місце шару у файлі — лишається заповнювачем
                 key.char = char
                 key.is_frozen = is_frozen
+        if self.hand_off:
+            personal.fill_empty(self.layout)
+            if {k.char for k in self.layout.keys} != before:     # у файлі інші додані символи
+                return self._rebuild_same_board()
         # rebuild the layout UI matrix
         for slot in self.slots:
             widget = slot.current_key

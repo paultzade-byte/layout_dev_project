@@ -239,7 +239,8 @@ def test_corner_not_offered_where_it_makes_no_sense(app):
     assert ui.set_geometry("corne_42")
     assert not any(ui._altgr_editable(s.current_key) or ui._is_altgr_key(s.current_key) for s in ui.slots)
     assert ui.set_geometry(ANSI) and ui.set_hand("left")
-    assert not any(ui._altgr_editable(s.current_key) for s in ui.slots)
+    editable = [s.current_key.key for s in ui.slots if ui._altgr_editable(s.current_key)]
+    assert editable and not any(k.layer for k in editable)   # однією рукою — лише основний шар
 
 
 def test_removing_all_symbols_survives_restart(app, tmp_path):

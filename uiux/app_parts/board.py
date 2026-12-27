@@ -251,7 +251,8 @@ class BoardMixin:
             return None, False
         char = target.key.char
         letter = len(char) == 1 and bool(char.strip()) and char not in target.labels
-        return target, letter and not target.is_frozen
+        above = bool(self.hand_off and target.key.layer)     # AltGr разом з клавішею шару не натиснути
+        return target, letter and not above and not target.is_frozen
 
     def _altgr_motion(self, event):
         drag = self._altgr_drag

@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from core.layout_codec import is_symbol
 from core.layout_factory import build_layout
 from core.models import Layout
 
@@ -484,6 +485,22 @@ def layer_keys_from_data(data: Any) -> Dict[int, int]:
     return out
 
 
+def extra_symbols(entries: List[Tuple[str, int]], required: List[str]) -> Optional[List[str]]:
+    """entries — [(символ, шар)] розкладки -> символи понад required (додані на вільні місця шарів,
+    core/altgr.py). None — бракує літери, щось двічі, або зайве — на основному шарі / не символ."""
+    placed = [(char, layer) for char, layer in entries if len(char) == 1 and not is_filler(char)]
+    left = sorted(char for char, _ in placed)
+    for char in required:
+        if char not in left:
+            return None
+        left.remove(char)
+    if len(set(left)) != len(left) or set(left) & set(required):
+        return None
+    if any(char in left and (not layer or not is_symbol(char)) for char, layer in placed):
+        return None
+    return left
+
+
 def layout_from_data(data: Any, geometry: Dict[str, Any], chars: List[str]) -> Optional[Layout]:
     """Файл однієї руки, позиції якого не збігаються з поточними (збережено з іншими вимкненими
     пальцями, тож шари мають інші клавіші) -> Layout з його літерами там, де вони у файлі; на
@@ -500,8 +517,7 @@ def layout_from_data(data: Any, geometry: Dict[str, Any], chars: List[str]) -> O
             return None
         by_id[pid] = entry
         positions.append(dict(known[pid % LAYER_ID_STEP], id=pid, layer=pid // LAYER_ID_STEP))
-    letters = sorted(e["char"] for e in data if len(e["char"]) == 1 and not is_filler(e["char"]))
-    if letters != sorted(chars):
+    if extra_symbols([(e["char"], e["position_id"] // LAYER_ID_STEP) for e in data], chars) is None:
         return None
     layout = build_layout({**geometry, "positions": positions})
     for key in layout.keys:
@@ -628,6 +644,18 @@ def _slot_key(key) -> bool:
 
 def is_filler(char: str) -> bool:
     return len(char) == 1 and FILLER_BASE <= ord(char) < FILLER_BASE + MAX_ENGINE_CHARS
+
+
+def fill_empty(layout: Layout) -> Layout:
+    """Порожні місця шарів (у файлі — без символу) -> заповнювачі: туди знову можна класти літеру."""
+    used = {k.char for k in layout.keys if k.char}
+    free = (chr(FILLER_BASE + i) for i in range(MAX_ENGINE_CHARS) if chr(FILLER_BASE + i) not in used)
+    budget = MAX_ENGINE_CHARS - len(used)
+    for key in layout.keys:
+        if key.layer and not key.char and _slot_key(key) and budget > 0:
+            key.char, key.is_frozen = next(free), False
+            budget -= 1
+    return layout
 
 
 def strip_fillers(layout: Layout) -> Layout:
