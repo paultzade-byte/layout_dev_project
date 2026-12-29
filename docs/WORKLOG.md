@@ -616,6 +616,14 @@
 
 ---
 
+## Сесія 2026-12-29 — оціночник з полярним графіком (гілка feat/polar-evaluator, worktree ../layout_dev_polar)
+
+- `core/evaluator.py`: 10 вимірюваних осей без ваг moves (інакше A вигравала б за побудовою); 0 — середня випадкова
+  розкладка, 100 — найкраще лише за цією віссю; шкала в `config/evaluator_scale.json` (ANSI, Corne; `--rescale` ~4-8 хв).
+- `scripts/layout_polar.py` (таблиця, `--json`, `--html`), сторінка `scripts/layout_polar.html`.
+- Ціни утримання AltGr осі не бачать (`altgr_share` окремо); однорукі розкладки з шарами відхиляються.
+- Знахідка: «злами» (триграми однією рукою зі зміною напрямку) у A 6,2%, у розкладки Corne 6,5% — гірше за випадкову (5,7% на ANSI).
+
 ## Сесія 2026-12-22 — експорт однорукої розкладки (гілка feat/one-hand-export, worktree ../layout_dev_kanata)
 
 - `core/export_layers.py`: «Експорт…» в однорукому режимі пише `ukr_optimized.kbd` (Kanata), `ukr_optimized.conf` (keyd), README.
