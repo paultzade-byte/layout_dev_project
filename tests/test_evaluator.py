@@ -130,7 +130,7 @@ def test_make_scale_finds_better_than_random(monkeypatch):
 def test_cli_json_and_html(tmp_path):
     evil = tmp_path / "x.json"
     chars = kl.default_chars(geometry_config(GEO))
-    evil.write_text(json.dumps({str(i): c for i, c in chars.items() if len(c) == 1}, ensure_ascii=False))
+    evil.write_text(json.dumps({str(i): c for i, c in chars.items() if len(c) == 1}, ensure_ascii=False), encoding="utf-8")
     out, page = tmp_path / "o.json", tmp_path / "o.html"
     name = "</script><b>"
     assert layout_polar.main(["-", f"{name}={evil}", "--json", str(out), "--html", str(page)]) == 0
