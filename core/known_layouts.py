@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+from config.main_config import GEOMETRIES as KEYBOARDS
 from config.paths import CONFIG_DIR
 from core.layout_factory import build_layout
 from core.models import Layout
@@ -22,7 +23,7 @@ ROW_IDS = ((0, 1, 2, 3, 4, 16, 17, 18, 19, 20, 32, 34, 35), (5, 6, 7, 8, 9, 21, 
            (11, 12, 13, 14, 15, 26, 27, 28, 29, 30), (38,))
 EMPTY = "_"
 ALTGR_ID = 1000      # {id: літера} у файлі: id клавіші + 1000 — та сама клавіша з AltGr
-APOSTROPHE = "'"
+OTHER_KEYBOARD = "це розкладка для іншої клавіатури"
 # рядки Monkeytype ansi -> наші ряди; з цифрового ряду — лише перша клавіша `
 MONKEYTYPE_ROWS = ("row2", "row3", "row4", "row1")
 
@@ -105,6 +106,14 @@ def _monkeytype_chars(data: dict, geometry_name: str) -> tuple[dict, dict]:
     return chars, altgr
 
 
+def _other_keyboard(ids: set[int], geometry: dict, geometry_name: str) -> bool:
+    """id клавіш частково збігаються (Corne — підмножина ANSI), тому дивимось, чи це рівно набір іншої клавіатури.
+    same_ids_as — чиї файли підходять і сюди (ISO <- ANSI, Dactyl <- Corne)."""
+    allowed = {geometry_name, geometry.get("same_ids_as")}
+    return any(ids == {p["id"] for p in keyboard.get("positions", [])}
+               for name, keyboard in KEYBOARDS.items() if name not in allowed)
+
+
 def read_layout(path, geometry: dict, geometry_name: str) -> tuple[dict[int, str], dict[int, str]]:
     """Файл програми, {id: літера} (id + 1000 — на AltGr) або Monkeytype. LayoutFileError — не підходить."""
     try:
@@ -119,6 +128,8 @@ def read_layout(path, geometry: dict, geometry_name: str) -> tuple[dict[int, str
             if any(d.get("layer") for d in data):
                 raise LayoutFileError("розкладка для однієї руки (з шарами) не порівнюється")
             chars = {d["position_id"]: d["char"] for d in data}
+            if _other_keyboard(set(chars), geometry, geometry_name):
+                raise LayoutFileError(OTHER_KEYBOARD)
             altgr = {d["position_id"]: d["altgr"] for d in data if isinstance(d.get("altgr"), str)}
         else:
             raise LayoutFileError("невідомий формат файлу")
@@ -127,5 +138,5 @@ def read_layout(path, geometry: dict, geometry_name: str) -> tuple[dict[int, str
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
         raise LayoutFileError(f"файл не читається як розкладка: {error}") from error
     if set(chars) - {p["id"] for p in geometry["positions"]}:
-        raise LayoutFileError("це розкладка для іншої клавіатури")
+        raise LayoutFileError(OTHER_KEYBOARD)
     return chars, altgr

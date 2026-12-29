@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from config.main_config import geometry_config
+from config.main_config import geometry_config, start_layout
 from core import comparison, known_layouts as kl
 from core.layout_factory import build_layout
 
@@ -89,6 +89,22 @@ def test_add_file(tmp_path):
     with pytest.raises(ValueError, match="однієї руки"):
         data.add_file(ROOT / "config/layout_standard_one_hand_left.json", "ліва")
     assert list(data.sources) == before
+
+
+@pytest.mark.parametrize("target, accepted", [
+    ("generic_105_alpha", {"generic_105_alpha"}), ("generic_105_iso", {"generic_105_alpha", "generic_105_iso"}),
+    ("corne_42", {"corne_42"}), ("dactyl", {"corne_42", "dactyl"})])
+def test_files_of_other_keyboards_are_refused(tmp_path, target, accepted):
+    """id клавіш Corne — підмножина ANSI: без перевірки файл відкрився б, а бали були б безглузді."""
+    for source in ("generic_105_alpha", "generic_105_iso", "corne_42", "dactyl"):
+        path = tmp_path / f"{source}.json"
+        path.write_text(json.dumps([{"position_id": k.position_id, "char": k.char}
+                                    for k in start_layout(source).keys]), encoding="utf-8")
+        if source in accepted:
+            kl.read_layout(path, geometry_config(target), target)
+        else:
+            with pytest.raises(kl.LayoutFileError, match="іншої клавіатури"):
+                kl.read_layout(path, geometry_config(target), target)
 
 
 def test_build_ships_the_data():
