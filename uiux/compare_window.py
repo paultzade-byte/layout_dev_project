@@ -22,6 +22,8 @@ MAX_PICKED = 3
 BOARD = "На дошці"
 CHART_W, CHART_H, CHART_R = 500, 430, 150
 PREVIEW_W, PREVIEW_GAP = 330, 16          # мініатюри завжди однакові: до трьох — в ряд, чотири — 2×2
+# ширина вікна стала, скільки б розкладок не вибрали: вільне місце — між графіком і списком
+INNER_W, RIGHT_W = 1110, 540
 HOW = ("Далі від центра — краще. 0 — як середня випадкова розкладка, 100 — найкраще, що можна знайти "
        "лише за цією віссю. Усі 100 разом недосяжні. Площа фігури нічого не означає.")
 
@@ -54,6 +56,7 @@ class CompareWindow:
         # мініатюри показаних розкладок — на всю ширину вікна
         self.previews = tk.Frame(self.scroll.body, bg=BG)
         self.previews.pack(fill="x", padx=px(18), pady=(px(12), px(14)))
+        tk.Frame(body, bg=BG, width=px(INNER_W), height=0).pack(side="top")
         left = tk.Frame(body, bg=BG)
         left.pack(side="left", anchor="n", padx=(0, px(18)))
         self.canvas = tk.Canvas(left, width=px(CHART_W), height=px(CHART_H), bg=PANEL, highlightthickness=0)
@@ -64,7 +67,8 @@ class CompareWindow:
                              wraplength=px(CHART_W))
         self.note.pack(fill="x", pady=(px(4), 0))
         right = tk.Frame(body, bg=BG)
-        right.pack(side="left", anchor="n")
+        right.pack(side="right", anchor="n")
+        tk.Frame(right, bg=BG, width=px(RIGHT_W), height=0).pack(side="top")
         self.list_title = section(right, f"Розкладки (до {MAX_PICKED})")
         self.list_frame = tk.Frame(right, bg=BG)
         self.list_frame.pack(fill="x")
@@ -188,7 +192,7 @@ class CompareWindow:
             mark.pack(anchor="e")
             polar.swatch(mark, slot, px(30), px(14))
             tk.Label(head, text=r["name"], bg=BG, fg=TEXT, font=(FONT, 9, "bold"), justify="right", anchor="e",
-                     wraplength=px(92)).pack(anchor="e")
+                     wraplength=px(108)).pack(anchor="e")
         for row, axis in enumerate(AXES, start=1):
             title = tk.Label(self.table, text=axis.title, bg=BG, fg=TEXT, font=(FONT, 10), anchor="w")
             title.grid(row=row, column=0, sticky="w")

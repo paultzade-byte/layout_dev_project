@@ -159,10 +159,19 @@ def test_previews_keep_their_size(ui, monkeypatch):
     assert len(size) == 1
     window.toggle("КПІ")
     assert look() == (size, [(0, 0), (0, 1), (0, 2)])
-    three = window.win.winfo_reqheight()
+    three, width = window.win.winfo_reqheight(), window.win.winfo_reqwidth()
     window.toggle("Манжара")
     assert look() == (size, [(0, 0), (0, 1), (1, 0), (1, 1)])
     assert window.win.winfo_reqheight() > three
+    # ширина вікна не залежить від того, скільки розкладок вибрано
+    for name in ("Манжара", "КПІ", kl.YCUKEN, comparison.DEFAULT, "ergoLAY 1ґ4", "ergoLAY 2а18"):
+        window.toggle(name)
+        ui.root.update()
+        assert window.win.winfo_reqwidth() == width, list(window.slots)
+    for name in list(window.slots):
+        window.toggle(name)
+    for name in (kl.YCUKEN, "КПІ", "Манжара"):
+        window.toggle(name)
     monkeypatch.setattr(widgets, "screen_room", lambda win: 600)
     window.refresh()
     assert window.scroll.scrolls and window.win.winfo_reqheight() <= 600 and window.scroll.bar.winfo_manager()
