@@ -155,6 +155,7 @@ def test_window_follows_board_and_picks(ui, monkeypatch):
 def test_previews_keep_their_size(ui, monkeypatch):
     """Мініатюри однакові при 1–4 розкладках; чотири — у два ряди; малий екран — прокрутка."""
     from uiux import widgets
+    monkeypatch.setattr(widgets, "screen_room", lambda win: 2000)      # у CI екран 1024x768 — там прокрутка одразу
     window = ui.show_comparison()
 
     def look():
@@ -182,7 +183,7 @@ def test_previews_keep_their_size(ui, monkeypatch):
     monkeypatch.setattr(widgets, "screen_room", lambda win: 600)
     window.refresh()
     assert window.scroll.scrolls and window.win.winfo_reqheight() <= 600 and window.scroll.bar.winfo_manager()
-    monkeypatch.undo()
+    monkeypatch.setattr(widgets, "screen_room", lambda win: 2000)
     window.toggle("Манжара")
     assert not window.scroll.scrolls and not window.scroll.bar.winfo_manager()
     assert look()[0] == size and window.win.winfo_reqheight() == three
@@ -209,9 +210,11 @@ def test_board_survives_save_and_search_symbols(ui, monkeypatch, tmp_path):
 
 
 @needs_display
-def test_menu_and_one_hand(ui):
+def test_menu_and_one_hand(ui, monkeypatch):
+    popups = []      # tk_popup на Windows — модальний цикл меню: у CI ніхто його не закриє
+    monkeypatch.setattr(tk.Menu, "tk_popup", lambda self, *a, **k: popups.append(self))
     menu = ui.show_ukrainian_menu()
-    menu.unpost()
+    assert popups == [menu]
     assert [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)] == [
         kl.YCUKEN, *(k.name for k in kl.known_layouts())]
     window = ui.show_comparison()
