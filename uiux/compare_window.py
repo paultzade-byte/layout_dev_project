@@ -16,12 +16,12 @@ from core.evaluator import AXES, EvaluatorError
 from uiux import mini_board, polar, theme, tooltip
 from uiux.settings_window import section
 from uiux.theme import ACCENT, ACCENT_TEXT, BG, BUTTON, BUTTON_HOVER, BUTTON_TEXT, FONT, PANEL, TEXT, TEXT_DIM, px
-from uiux.widgets import RoundButton, place_over
+from uiux.widgets import RoundButton, ScrollBody, keep_on_screen, place_over
 
 MAX_PICKED = 3
 BOARD = "На дошці"
 CHART_W, CHART_H, CHART_R = 500, 430, 150
-PREVIEWS_W, PREVIEW_MAX, PREVIEW_GAP = 1030, 330, 16      # ряд мініатюр; одна — не ширша за PREVIEW_MAX
+PREVIEW_W, PREVIEW_GAP = 330, 16          # мініатюри завжди однакові: до трьох — в ряд, чотири — 2×2
 HOW = ("Далі від центра — краще. 0 — як середня випадкова розкладка, 100 — найкраще, що можна знайти "
        "лише за цією віссю. Усі 100 разом недосяжні. Площа фігури нічого не означає.")
 
@@ -47,10 +47,12 @@ class CompareWindow:
         win.protocol("WM_DELETE_WINDOW", self.close)
         theme.set_window_icon(win, "ukr-layout")
 
-        body = tk.Frame(win, bg=BG)
+        self.scroll = ScrollBody(win, BG)      # чотири мініатюри на малому екрані не влазять — прокрутка
+        self.scroll.pack(fill="both", expand=True)
+        body = tk.Frame(self.scroll.body, bg=BG)
         body.pack(fill="both", expand=True, padx=px(18), pady=(px(12), 0))
-        # мініатюри показаних розкладок — ряд на всю ширину вікна
-        self.previews = tk.Frame(win, bg=BG)
+        # мініатюри показаних розкладок — на всю ширину вікна
+        self.previews = tk.Frame(self.scroll.body, bg=BG)
         self.previews.pack(fill="x", padx=px(18), pady=(px(12), px(14)))
         left = tk.Frame(body, bg=BG)
         left.pack(side="left", anchor="n", padx=(0, px(18)))
@@ -171,6 +173,9 @@ class CompareWindow:
         self._fill_table(shown)
         self._fill_previews(shown)
         self.note.config(text=self._note_text(shown))
+        self.scroll.fit(self.win)
+        if self.win.winfo_viewable():
+            keep_on_screen(self.win)           # вікно виросло — щоб низ не зайшов за край екрана
 
     def _fill_table(self, shown) -> None:
         for child in self.table.winfo_children():
@@ -204,12 +209,14 @@ class CompareWindow:
             child.destroy()
         self.minis: dict[str, tk.Canvas] = {}
         board = {k.position_id: k.char for k in self.app.layout.keys}
-        width = min(PREVIEW_MAX, (PREVIEWS_W - PREVIEW_GAP * (len(shown) - 1)) // max(1, len(shown)))
+        per_row = 2 if len(shown) == 4 else 3
         for i, (slot, r) in enumerate(shown):
             chars, altgr = self.data.sources[r["name"]] if slot else (
                 board, self.data.altgr_by_id(board, self.app.geometry))
             box = tk.Frame(self.previews, bg=BG)
-            box.pack(side="left", anchor="n", padx=(px(PREVIEW_GAP) if i else 0, 0))
+            row, col = divmod(i, per_row)
+            box.grid(row=row, column=col, sticky="nw", padx=(px(PREVIEW_GAP) if col else 0, 0),
+                     pady=(px(10) if row else 0, 0))
             head = tk.Frame(box, bg=BG)
             head.pack(anchor="w", pady=(0, px(4)))
             mark = tk.Canvas(head, width=px(30), height=px(14), bg=BG, highlightthickness=0)
@@ -219,7 +226,7 @@ class CompareWindow:
             mini = tk.Canvas(box, bg=BG, highlightthickness=0)
             mini.pack()
             only = {pid: ch for pid, ch in altgr.items() if ch in r["altgr"]}     # дублі базових літер не показуємо
-            mini_board.draw(mini, self.data.geometry, self.data.geometry_name, chars, only, px(width))
+            mini_board.draw(mini, self.data.geometry, self.data.geometry_name, chars, only, px(PREVIEW_W))
             self.minis[r["name"]] = mini
 
     def _note_text(self, shown) -> str:

@@ -106,8 +106,9 @@ STYLE_EXTRA = {"bar": (2, 0), "relief": (3, 0), "ink": (3, 3)}
 
 class ScrollBody(tk.Frame):
     """Вміст вікна, що прокручується, лише якщо не влазить в екран за висотою (довгий текст
-    на ноутбуці з масштабом Windows 200%). Вміст — у self.body; коли все вже збудовано —
-    fit(win): висота = вміст або залишок екрана, смуга прокрутки й коліщатко — лише тоді."""
+    на ноутбуці з масштабом Windows 200%). Вміст — у self.body; коли все вже збудовано
+    (і після кожної зміни вмісту) — fit(win): висота = вміст або залишок екрана, смуга прокрутки й
+    коліщатко — лише тоді."""
 
     def __init__(self, parent, bg):
         super().__init__(parent, bg=bg)
@@ -131,6 +132,13 @@ class ScrollBody(tk.Frame):
             # коліщатко — поки миша над вікном (bind_all: і над мітками всередині)
             self.canvas.bind("<Enter>", lambda e: self._wheel(True))
             self.canvas.bind("<Leave>", lambda e: self._wheel(False))
+            self.canvas.bind("<Destroy>", lambda e: self._wheel(False))
+        elif self.bar.winfo_manager():                             # вміст поменшав — прокрутка вже не потрібна
+            self.bar.pack_forget()
+            for event in ("<Enter>", "<Leave>", "<Destroy>"):
+                self.canvas.unbind(event)
+            self._wheel(False)
+            self.canvas.yview_moveto(0)
 
     def _wheel(self, on: bool) -> None:
         events = ("<MouseWheel>", "<Button-4>", "<Button-5>")

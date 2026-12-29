@@ -145,6 +145,34 @@ def test_window_follows_board_and_picks(ui, monkeypatch):
 
 
 @needs_display
+def test_previews_keep_their_size(ui, monkeypatch):
+    """Мініатюри однакові при 1–4 розкладках; чотири — у два ряди; малий екран — прокрутка."""
+    from uiux import widgets
+    window = ui.show_comparison()
+
+    def look():
+        ui.root.update()
+        cells = [m.master.grid_info() for m in window.minis.values()]
+        return {(m.winfo_reqwidth(), m.winfo_reqheight()) for m in window.minis.values()}, [
+            (c["row"], c["column"]) for c in cells]
+    size, _ = look()
+    assert len(size) == 1
+    window.toggle("КПІ")
+    assert look() == (size, [(0, 0), (0, 1), (0, 2)])
+    three = window.win.winfo_reqheight()
+    window.toggle("Манжара")
+    assert look() == (size, [(0, 0), (0, 1), (1, 0), (1, 1)])
+    assert window.win.winfo_reqheight() > three
+    monkeypatch.setattr(widgets, "screen_room", lambda win: 600)
+    window.refresh()
+    assert window.scroll.scrolls and window.win.winfo_reqheight() <= 600 and window.scroll.bar.winfo_manager()
+    monkeypatch.undo()
+    window.toggle("Манжара")
+    assert not window.scroll.scrolls and not window.scroll.bar.winfo_manager()
+    assert look()[0] == size and window.win.winfo_reqheight() == three
+
+
+@needs_display
 def test_board_survives_save_and_search_symbols(ui, monkeypatch, tmp_path):
     """Готова розкладка -> «Зберегти» -> «Відкрити»: літери й AltGr ті самі."""
     from uiux import app as A
