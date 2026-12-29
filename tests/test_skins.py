@@ -368,7 +368,7 @@ for skin in sys.argv[1:]:
     menu = None
     if ui.button_files is not None:
         menu = ui.show_file_menu(); menu.unpost()
-        labels = [menu.entrycget(i, "label") for i in range(menu.index("end") + 1) if menu.type(i) == "command"]
+        labels = [menu.entrycget(i, "label") for i in range(menu.index("end") + 1) if menu.type(i) in ("command", "cascade")]
     else:
         labels = []
     # FEATURES.md §4: Reheat лише під час пошуку, «Шари ▾», ⟳/↺ лише на шарі, CPU/«Статистика» — у «Налаштуваннях»
@@ -397,7 +397,7 @@ for skin in sys.argv[1:]:
     extra.update(ycuken_top=bool(ui.button_ycuken.winfo_ismapped()), top_w=ui.mode_bar.winfo_reqwidth())
     if ui.button_files is not None:
         m2 = ui.show_file_menu(); m2.unpost()
-        labels2 = [m2.entrycget(i, "label") for i in range(m2.index("end") + 1) if m2.type(i) == "command"]
+        labels2 = [m2.entrycget(i, "label") for i in range(m2.index("end") + 1) if m2.type(i) in ("command", "cascade")]
     else:
         labels2 = []
     w = p.button_frame.winfo_width()
@@ -431,7 +431,7 @@ def test_main_window_builds_under_every_skin():
             assert not r["new"] and not r["files"] and r["open_mapped"] and r["caps"] == 0
         else:
             assert r["new"] and r["files"] and not r["open_mapped"], skin
-            menu = ["Відкрити…", "Зберегти", "Зберегти як…", "ПОЧАТИ З…", "    ↺ ЙЦУКЕН",
+            menu = ["Відкрити…", "Зберегти", "Зберегти як…", "ПОЧАТИ З…", "    ↺ ЙЦУКЕН", "    Інші українські",
                     "    ↺ За замовчуванням", "Скрін", "Експорт…"]
             assert r["labels"] == menu and r["labels2"] == menu, skin   # «Почати з…» замість ↺-кнопок
             assert not r["ycuken_top"] and r["top_w"] < 1000, (skin, r["top_w"])

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сильні та слабкі сторони розкладок</title>
+<style>
+:root { color-scheme: light; --surface:#fff; --page:#f6f6f5; --ink:#191919; --muted:#666; --grid:#dcdcda;
+  --base:#7a7a78; --s1:#257de0; --s2:#f47230; --s3:#00b894; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --surface:#191919;
+  --page:#111; --ink:#efefef; --muted:#a3a3a3; --grid:#3a3a3a; --base:#9a9a98; --s1:#338ced; --s2:#e76624; --s3:#00a888; } }
+:root[data-theme="dark"] { color-scheme: dark; --surface:#191919; --page:#111; --ink:#efefef; --muted:#a3a3a3;
+  --grid:#3a3a3a; --base:#9a9a98; --s1:#338ced; --s2:#e76624; --s3:#00a888; }
+* { box-sizing: border-box; }
+body { margin:0; padding:24px 16px; background:var(--page); color:var(--ink); font:16px/1.45 system-ui, sans-serif; }
+main { max-width:1080px; margin:0 auto; }
+h1 { font-size:26px; margin:0 0 6px; } h2 { font-size:19px; margin:32px 0 10px; } h3 { font-size:16px; margin:0; }
+p { margin:0 0 12px; max-width:70ch; } .muted { color:var(--muted); font-size:14px; }
+.panel { background:var(--surface); border:1px solid var(--grid); border-radius:10px; padding:16px; }
+.picks { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
+.picks button { display:flex; align-items:center; gap:8px; min-height:36px; padding:4px 12px; font:inherit; font-size:14px;
+  color:var(--ink); background:var(--surface); border:1px solid var(--grid); border-radius:18px; cursor:pointer; }
+.picks button[aria-pressed="true"] { border-color:var(--ink); }
+.picks button:disabled { opacity:.45; cursor:default; }
+.picks button:focus-visible { outline:2px solid var(--s1); outline-offset:2px; }
+.key { width:22px; height:12px; flex:none; }
+.big { max-width:720px; margin:0 auto; }
+svg.polar { display:block; width:100%; height:auto; overflow:visible; }
+svg.polar text { fill:var(--ink); font-size:13px; } svg.polar text.ring { fill:var(--muted); font-size:11px; }
+.ringline { fill:none; stroke:var(--grid); } .spoke { stroke:var(--grid); }
+.shape { fill-opacity:.07; stroke-width:2; stroke-linejoin:round; }
+.hit { fill:transparent; } .hit:focus { outline:none; stroke:var(--ink); }
+.cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap:14px; }
+.card dl { margin:8px 0 0; font-size:14px; } .card dt { color:var(--muted); } .card dd { margin:0 0 6px; }
+.board { margin:8px 0; font:13px/1.5 ui-monospace, monospace; white-space:pre; overflow-x:auto; }
+.scroll { overflow-x:auto; } table { border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+th, td { padding:6px 12px; border-bottom:1px solid var(--grid); text-align:right; white-space:nowrap; }
+th:first-child, td:first-child { text-align:left; } #axes td:nth-child(2), #axes th:nth-child(2) { text-align:left; } td small { color:var(--muted); }
+#tip { position:fixed; z-index:9; max-width:280px; padding:8px 10px; font-size:13px; background:var(--surface); color:var(--ink);
+  border:1px solid var(--grid); border-radius:6px; box-shadow:0 2px 10px #0003; pointer-events:none; }
+#tip[hidden] { display:none; }
+</style>
+</head>
+<body>
+<main>
+<h1>Сильні та слабкі сторони розкладок</h1>
+<p id="lead"></p>
+<div class="picks" id="picks" role="group" aria-label="Розкладки на графіку"></div>
+<div class="panel"><div class="big" id="big"></div></div>
+<p class="muted" id="how" style="margin-top:12px"></p>
+<h2>Кожна окремо</h2>
+<div class="cards" id="cards"></div>
+<h2>Усі числа</h2>
+<div class="panel scroll"><table id="table"></table></div>
+<h2>Що означають осі</h2>
+<div class="panel scroll"><table id="axes"></table></div>
+</main>
+<div id="tip" hidden></div>
+<script>
+"use strict";
+/* Полярний графік. polar(el, axes, series, {size, labels}):
+   axes — [{id, title}], series — [{name, color, dash, scores: {id: 0..100}, note: id => текст}].
+   Радіус = бал. Площа фігури нічого не означає: вона залежить від порядку осей. */
+const NS = "http://www.w3.org/2000/svg";
+function node(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.append(e);
+  return e;
+}
+function split(title) {                       // підпис осі — не довше двох рядків
+  const words = title.split(" ");
+  if (title.length < 13 || words.length < 2) return [title];
+  let cut = 1, best = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const d = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
+    if (d < best) { best = d; cut = i; }
+  }
+  return [words.slice(0, cut).join(" "), words.slice(cut).join(" ")];
+}
+function polar(el, axes, series, { labels = true, name = "" } = {}) {
+  const narrow = labels && el.clientWidth < 520;       // телефон: менше коло, щоб підписи лишились читабельні
+  const R = narrow ? 90 : 180, padX = labels ? (narrow ? 95 : 125) : 12, padY = labels ? 48 : 12;
+  const svg = node("svg", { class: "polar", role: "img", viewBox: `${-R - padX} ${-R - padY} ${2 * (R + padX)} ${2 * (R + padY)}`,
+    "aria-label": name || "Полярний графік: " + series.map(s => s.name).join(", ") });
+  const angle = i => -Math.PI / 2 + 2 * Math.PI * i / axes.length;
+  const at = (i, r) => [r * Math.cos(angle(i)), r * Math.sin(angle(i))];
+  for (const v of [25, 50, 75, 100]) node("circle", { class: "ringline", r: R * v / 100 }, svg);
+  axes.forEach((a, i) => {
+    const [x, y] = at(i, R);
+    node("line", { class: "spoke", x2: x, y2: y }, svg);
+    if (!labels) return;
+    const [lx, ly] = at(i, R + 14), lines = split(a.title), c = Math.cos(angle(i)), s = Math.sin(angle(i));
+    const anchor = Math.abs(c) < .15 ? "middle" : c > 0 ? "start" : "end";
+    const top = ly + 4 - (lines.length - 1) * (s < -.8 ? 16 : s > .8 ? -4 : 8) + (s > .8 ? 6 : 0);
+    const t = node("text", { "text-anchor": anchor }, svg);
+    lines.forEach((l, k) => node("tspan", { x: lx, y: top + k * 16 }, t, l));
+  });
+  for (const s of series) node("path", { class: "shape", fill: s.color, stroke: s.color, "stroke-dasharray": s.dash || "none",
+    d: "M" + axes.map((a, i) => at(i, R * s.scores[a.id] / 100).map(v => v.toFixed(1)).join(" ")).join("L") + "Z" }, svg);
+  for (const s of series) axes.forEach((a, i) => {
+    const [cx, cy] = at(i, R * s.scores[a.id] / 100);
+    node("circle", { cx, cy, r: labels ? 4.5 : 5, fill: s.color, stroke: "var(--surface)", "stroke-width": 2 }, svg);
+  });
+  // підписи кілець — між осями, поверх фігур
+  if (labels) for (const v of [50, 100]) {
+    const a = angle(.5);
+    node("text", { class: "ring", x: R * v / 100 * Math.cos(a), y: R * v / 100 * Math.sin(a) - 3, "text-anchor": "middle" }, svg, v);
+  }
+  // уся вісь — одна зона наведення: точки різних розкладок можуть збігатися
+  axes.forEach((a, i) => {
+    const half = Math.PI / axes.length, out = R + (labels ? 40 : 8);
+    const p = d => [out * Math.cos(angle(i) + d), out * Math.sin(angle(i) + d)].map(v => v.toFixed(1)).join(" ");
+    const hit = node("path", { class: "hit", d: `M0 0L${p(-half)}A${out} ${out} 0 0 1 ${p(half)}Z` }, svg);
+    if (labels) { hit.setAttribute("tabindex", 0); hit.setAttribute("role", "img");
+      hit.setAttribute("aria-label", a.title + ": " + series.map(s => `${s.name} ${Math.round(s.scores[a.id])}`).join(", ")); }
+    const show = (x, y) => tip(x, y, a.title, series.map(s => `${s.name}: ${Math.round(s.scores[a.id])}${s.note ? " (" + s.note(a.id) + ")" : ""}`));
+    hit.addEventListener("pointermove", e => show(e.clientX, e.clientY));
+    hit.addEventListener("pointerdown", e => show(e.clientX, e.clientY));
+    hit.addEventListener("pointerleave", () => tip());
+    hit.addEventListener("focus", () => { const b = hit.getBoundingClientRect(); show(b.x + b.width / 2, b.y + b.height / 2); });
+    hit.addEventListener("blur", () => tip());
+  });
+  el.replaceChildren(svg);
+}
+const tipBox = document.getElementById("tip");
+function tip(x, y, title, lines) {
+  tipBox.hidden = x == null;
+  if (x == null) return;
+  const b = document.createElement("b"); b.textContent = title;
+  tipBox.replaceChildren(b, ...lines.map(l => { const d = document.createElement("div"); d.textContent = l; return d; }));
+  const r = tipBox.getBoundingClientRect();
+  tipBox.style.left = Math.max(8, Math.min(x + 14, innerWidth - r.width - 8)) + "px";
+  tipBox.style.top = (y + 14 + r.height > innerHeight - 8 ? Math.max(8, y - r.height - 14) : y + 14) + "px";
+}
+
+const DATA = /*DATA*/null;
+const { axes, layouts, scale } = DATA, base = layouts[0], MAX = 3;
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const axisOf = Object.fromEntries(axes.map(a => [a.id, a]));
+const num = (v, id) => v.toFixed(axisOf[id].unit === "u" ? 2 : 1).replace(".", ",") + " " + axisOf[id].unit;
+const STYLES = [["var(--s1)", ""], ["var(--s2)", "9 4"], ["var(--s3)", "3 3"]];
+const slots = new Map();                      // індекс розкладки -> слот кольору; колір не міняється, поки вона вибрана
+layouts.slice(1, 1 + MAX).forEach((_, i) => slots.set(i + 1, i));
+const line = (l, color, dash) => ({ name: l.name, color, dash, note: id => num(l.axes[id].value, id),
+  scores: Object.fromEntries(axes.map(a => [a.id, l.axes[a.id].score])) });
+const baseLine = () => line(base, "var(--base)", "");
+
+function swatch(color, dash) {
+  const s = node("svg", { class: "key", viewBox: "0 0 22 12", "aria-hidden": "true" });
+  node("line", { x1: 0, x2: 22, y1: 6, y2: 6, stroke: color, "stroke-width": 3, "stroke-dasharray": dash || "none" }, s);
+  return s;
+}
+function draw() {
+  const picks = document.getElementById("picks"), focused = document.activeElement?.dataset?.i;
+  picks.replaceChildren(...layouts.map((l, i) => {
+    const b = el("button"), slot = slots.get(i), on = i === 0 || slot != null;
+    b.type = "button"; b.dataset.i = i; b.setAttribute("aria-pressed", on);
+    if (on) b.append(i === 0 ? swatch("var(--base)") : swatch(...STYLES[slot]));
+    b.append(l.name + (i === 0 ? " (база)" : ""));
+    b.disabled = i === 0 || (!on && slots.size >= MAX);
+    b.onclick = () => {
+      if (slots.has(i)) slots.delete(i);
+      else slots.set(i, [0, 1, 2].find(s => ![...slots.values()].includes(s)));
+      draw();
+    };
+    return b;
+  }));
+  if (focused != null) picks.querySelector(`[data-i="${focused}"]`)?.focus();
+  polar(document.getElementById("big"), axes, [baseLine(), ...[...slots].map(([i, s]) => line(layouts[i], ...STYLES[s]))]);
+}
+function board(l) {                           // літери рядами, як на клавіатурі; «·» — порожньо
+  const rows = [...new Set(l.keys.map(k => k.row))].sort((a, b) => a - b);
+  return rows.map(r => ["L", "R"].map(h => l.keys.filter(k => k.row === r && k.hand === h).sort((a, b) => a.x - b.x)
+    .map(k => (k.char.trim() || "·") + (k.altgr ? `(${k.altgr})` : "")).join(" ")).join("   ")).join("\n");
+}
+const titles = ids => ids.map(i => axisOf[i].title.toLowerCase()).join(", ") || "нічого помітного";
+document.getElementById("lead").textContent = `Клавіатура: ${DATA.geometry_title}. Далі від центра — краще. Сіра фігура — ${base.name}.`
+  + (layouts.length - 1 > MAX ? ` Одночасно на графіку до ${MAX} розкладок.` : "");
+document.getElementById("how").textContent = "0 — як середня випадкова розкладка (або гірше), 100 — найкраще, що знайшов пошук лише за цією віссю. "
+  + "Усі 100 разом недосяжні: перекати й чергування рук сперечаються. Площа фігури нічого не означає. "
+  + "Осі — виміряні частки, без ваг оптимізатора; жодна вісь не важливіша за іншу.";
+document.getElementById("cards").append(...layouts.map((l, i) => {
+  const c = el("section", null, "panel card"), chart = el("div"), dl = el("dl");
+  polar(chart, axes, i ? [baseLine(), line(l, "var(--s1)", "")] : [baseLine()], { labels: false,
+    name: `${l.name}. Сильне: ${titles(l.strong)}. Слабке: ${titles(l.weak)}.` });
+  dl.append(el("dt", "Сильне"), el("dd", titles(l.strong)), el("dt", "Слабке"), el("dd", titles(l.weak)));
+  if (l.altgr.length) dl.append(el("dt", "На AltGr"), el("dd", `${l.altgr.join(" ")}: ${l.altgr_share.toFixed(1).replace(".", ",")}% натискань. Осі цієї ціни не показують.`));
+  if (l.missing.length) dl.append(el("dt", "Не враховано"), el("dd", l.missing.join(" ") + " (нема у файлі розкладки)"));
+  c.append(el("h3", l.name), el("div", board(l), "board"), chart, dl);
+  return c;
+}));
+function fill(table, head, rows) {
+  const tr = (cells, tag) => { const r = el("tr"); cells.forEach(c => { const d = el(tag); d.append(...[].concat(c)); r.append(d); }); return r; };
+  const h = el("thead"), b = el("tbody"); h.append(tr(head, "th")); b.append(...rows.map(r => tr(r, "td"))); table.append(h, b);
+}
+fill(document.getElementById("table"), ["Вісь", ...layouts.map(l => l.name)], axes.map(a => [a.title, ...layouts.map(l =>
+  [`${Math.round(l.axes[a.id].score)} `, el("small", num(l.axes[a.id].value, a.id))])]));
+fill(document.getElementById("axes"), ["Вісь", "Що виміряно", "Випадкова (0)", "Найкраща (100)"],
+  axes.map(a => [a.title, a.measure, num(scale[a.id].random, a.id), num(scale[a.id].best, a.id)]));
+draw();
+let width = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; draw(); } });
+</script>
+</body>
+</html>

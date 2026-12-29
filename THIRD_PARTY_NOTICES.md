@@ -72,5 +72,9 @@ Regular (400) і Bold (700). Це змінена версія в розумін�
   суспільне надбання. Тексти взято з
   [Вікіджерел](https://uk.wikisource.org/), посилання на сторінку джерела
   збережено при кожній цитаті.
+- **Готові українські розкладки** (`config/ukrainian_layouts.json`): розміщення літер переписано з відкритих
+  описів. [ergoLAY](https://github.com/SABERBIRD/ergoLAY) 1ґ4 і 2а18 — © 2026 SABERBIRD, ліцензія MIT;
+  КПІ — [стаття](https://jrnl.kai.edu.ua/index.php/ESU/article/download/17665/24926); Шарапівка —
+  [диплом КПІ](https://ela.kpi.ua/bitstreams/72a0272d-a41b-4dbe-a5a9-24daca3c90a6/download); Манжара — Вікіпедія.
 - **Клавіатура Corne.** Запис розкладки працює через протокол ZMK Studio
   прошивки [ZMK](https://zmk.dev/) (MIT). Код ZMK до програми не входить.

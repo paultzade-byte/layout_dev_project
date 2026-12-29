@@ -66,6 +66,8 @@ class FilesMixin:
         menu.add_command(label="ПОЧАТИ З…", state="disabled", font=(FONT, 8, "bold"))
         menu.add_command(label="    ↺ ЙЦУКЕН", command=self.on_ycuken, accelerator=only,
                          state=board_state if self._ycuken_mode() else "disabled")
+        menu.add_cascade(label="    Інші українські", menu=self._ukrainian_items(make_menu(menu), ycuken=False),
+                         state=board_state if self._ycuken_mode() else "disabled")
         menu.add_command(label="    ↺ За замовчуванням", command=self.on_default_layout, state=board_state)
         menu.add_separator()
         menu.add_command(label="Скрін", command=p.button_screenshot.cget("command"),

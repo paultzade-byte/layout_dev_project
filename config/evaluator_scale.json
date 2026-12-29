@@ -1,0 +1,143 @@
+{
+ "generic_105_alpha": {
+  "version": 1,
+  "statistic": "9bf283624e40b516",
+  "geometry": "622d9019f513cb6d",
+  "axes": {
+   "travel": {
+    "random": 0.9875,
+    "best": 0.5012
+   },
+   "pinky": {
+    "random": 31.0029,
+    "best": 5.351
+   },
+   "balance": {
+    "random": 7.3104,
+    "best": 0.0031
+   },
+   "sfb": {
+    "random": 11.4445,
+    "best": 0.4372
+   },
+   "sfs": {
+    "random": 10.9902,
+    "best": 4.1407
+   },
+   "row_jump": {
+    "random": 9.1521,
+    "best": 0.0701
+   },
+   "redirect": {
+    "random": 5.6732,
+    "best": 0.0086
+   },
+   "rolls": {
+    "random": 11.0686,
+    "best": 43.7559
+   },
+   "alternation": {
+    "random": 50.4097,
+    "best": 81.1952
+   },
+   "runs": {
+    "random": 20.0543,
+    "best": 0.4098
+   }
+  }
+ },
+ "corne_42": {
+  "version": 1,
+  "statistic": "9bf283624e40b516",
+  "geometry": "54d3382fcb8b842c",
+  "axes": {
+   "travel": {
+    "random": 0.8443,
+    "best": 0.4816
+   },
+   "pinky": {
+    "random": 29.5701,
+    "best": 5.351
+   },
+   "balance": {
+    "random": 6.0263,
+    "best": 0.0009
+   },
+   "sfb": {
+    "random": 10.9991,
+    "best": 0.4425
+   },
+   "sfs": {
+    "random": 10.3912,
+    "best": 4.0783
+   },
+   "row_jump": {
+    "random": 7.7966,
+    "best": 0.065
+   },
+   "redirect": {
+    "random": 5.7293,
+    "best": 0.0259
+   },
+   "rolls": {
+    "random": 11.7568,
+    "best": 43.5322
+   },
+   "alternation": {
+    "random": 50.8399,
+    "best": 79.9181
+   },
+   "runs": {
+    "random": 19.2613,
+    "best": 0.5879
+   }
+  }
+ },
+ "generic_105_iso": {
+  "version": 1,
+  "statistic": "9bf283624e40b516",
+  "geometry": "66c23b7b953eb06e",
+  "axes": {
+   "travel": {
+    "random": 0.9719,
+    "best": 0.4979
+   },
+   "pinky": {
+    "random": 33.8256,
+    "best": 5.351
+   },
+   "balance": {
+    "random": 6.1797,
+    "best": 0.0002
+   },
+   "sfb": {
+    "random": 11.4364,
+    "best": 0.4554
+   },
+   "sfs": {
+    "random": 10.9222,
+    "best": 4.0107
+   },
+   "row_jump": {
+    "random": 8.5883,
+    "best": 0.048
+   },
+   "redirect": {
+    "random": 5.4631,
+    "best": 0.016
+   },
+   "rolls": {
+    "random": 10.9012,
+    "best": 45.1129
+   },
+   "alternation": {
+    "random": 50.8699,
+    "best": 81.1952
+   },
+   "runs": {
+    "random": 19.1319,
+    "best": 0.4098
+   }
+  }
+ }
+}
