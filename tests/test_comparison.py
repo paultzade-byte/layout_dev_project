@@ -21,7 +21,8 @@ def fresh():
 
 
 def test_every_layout_types_the_whole_alphabet():
-    assert [k.name for k in kl.known_layouts()] == ["Манжара", "Шарапівка", "КПІ", "ergoLAY 1ґ4", "ergoLAY 2а18"]
+    assert [k.name for k in kl.known_layouts()] == ["Манжара", "Шарапівка", "КПІ", "ergoLAY 1ґ4", "ergoLAY 2а18",
+                                                  "Без зламів"]
     for known in kl.known_layouts():
         base, extra = set(known.chars.values()), set(known.altgr.values())
         assert ABC <= base | extra and not base & extra, known.name
@@ -66,6 +67,12 @@ def test_every_keyboard_can_be_compared(geometry_name):
     assert (kl.YCUKEN in data.sources) == (geometry_name in kl.GEOMETRIES)
     for name in data.sources:
         assert data.result(name)["coverage"] > 99
+
+
+def test_no_redirects_layout_has_fewer_redirects():
+    data = comparison.Comparison("generic_105_alpha")
+    ours, default = (data.result(n)["axes"]["redirect"]["value"] for n in ("Без зламів", comparison.DEFAULT))
+    assert ours < 0.65 * default
 
 
 def test_add_file(tmp_path):
