@@ -6,6 +6,7 @@
     altgr.py   бік AltGr і символи на ньому (дві руки)
     board.py   дошка, drag&drop, AltGr, замороз. menus.py   меню CPU і «Статистика»
     knobs.py   повзунки, пресети, ваги          files.py   Відкрити / Зберегти, меню «Файли»
+    compare.py вікно «Порівняння», готові українські розкладки
     zmk.py     шари Corne, «На клаву» / «З клави»
     consts.py, keys.py (KeyLabel, Slot), buttons.py (ButtonPanel), layout_data.py — без класу вікна.
 
@@ -38,6 +39,7 @@ from uiux.widgets import IconButton, emblem
 from uiux.app_parts.altgr import AltgrMixin
 from uiux.app_parts.board import BoardMixin
 from uiux.app_parts.buttons import ButtonPanel, make_button
+from uiux.app_parts.compare import CompareMixin
 from uiux.app_parts.consts import HEAT_TITLES, NEW_LOOK, geometry_enabled
 from uiux.app_parts.files import FilesMixin
 from uiux.app_parts.score import ScoreMixin
@@ -66,7 +68,7 @@ from uiux.app_parts.layout_data import (  # noqa: E402,F401
 
 
 class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMixin, AltgrMixin, MenusMixin, KnobsMixin,
-                       FilesMixin, ZmkMixin, ScoreMixin):
+                       FilesMixin, ZmkMixin, ScoreMixin, CompareMixin):
     def __init__(
         self,
         root,
@@ -151,8 +153,8 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self.button_fingers.pack(side="left", padx=(0, px(6)))
         if not features.enabled("finger_strength"):
             self.button_fingers.config(text=features.coming_soon("Пальці"), state="disabled")
-        # справа (як «⟳ з клави» на спліті): повернути дошку до ЙЦУКЕН
-        self.button_ycuken = make_button(self.mode_bar, "↺ ЙЦУКЕН", self.on_ycuken, small=True)
+        # справа (як «⟳ з клави» на спліті): поставити на дошку ЙЦУКЕН або іншу готову українську
+        self.button_ycuken = make_button(self.mode_bar, "Українські ▾", self.show_ukrainian_menu, small=True)
         # і до стартової розкладки режиму (start_layout у geometry.json, для ANSI — A)
         self.button_default = make_button(self.mode_bar, "↺ За замовчуванням", self.on_default_layout,
                                           small=True)
@@ -193,6 +195,9 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
                 b.bind(f"<ButtonPress-{n}>", lambda e, k=kind: self._heat_press(k), add="+")
                 b.bind(f"<ButtonRelease-{n}>", lambda e, k=kind: self._heat_release(k), add="+")
             self.heat_buttons[kind] = b
+        # «Порівняння»: сильні й слабкі сторони дошки поруч з іншими розкладками (app_parts/compare.py)
+        self.button_compare = make_button(self.status_row, "Порівняння", self.show_comparison, small=True)
+        self.button_compare.pack(side="right", padx=(px(6), 0))
         self.status_label = tk.Label(
             self.status_row,
             textvariable=self.status_var,

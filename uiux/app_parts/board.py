@@ -528,3 +528,4 @@ class BoardMixin:
             self._update_knob_metrics()
             if getattr(self, "heat_shown", None):
                 self._show_heat(self.heat_shown)   # розкладка змінилась — перерахувати
+            self._sync_comparison()

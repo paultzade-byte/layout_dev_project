@@ -262,21 +262,29 @@ def statistic_id(statistic: Dict) -> str:
     return digest.hexdigest()[:16]
 
 
+def letter_slots(geometry: Dict) -> List[int]:
+    """id клавіш, між якими шукається шкала: де в клавіатури типово стоять символи."""
+    return [p["id"] for p in geometry["positions"] if p.get("role") != "mod" and p.get("default")]
+
+
 def geometry_id(evaluator: LayoutEvaluator, letter_slots: List[int]) -> str:
-    rows = [(k.position_id, k.x, k.row, k.home_col, k.hand.value, k.finger.value) for k in evaluator.keys]
+    """Відбиток літерних клавіш. Решта клавіатури на шкалу не впливає: Dactyl з тим самим літерним блоком,
+    що й Corne, бере її шкалу."""
+    slots = set(letter_slots)
+    rows = [(k.position_id, k.x, k.row, k.home_col, k.hand.value, k.finger.value) for k in evaluator.keys
+            if k.position_id in slots]
     return hashlib.sha256(json.dumps([rows, sorted(letter_slots)]).encode()).hexdigest()[:16]
 
 
-def load_scale(geometry: str, statistic_hash: str, geometry_hash: str, path: Path = SCALE_PATH) -> Dict | None:
+def load_scale(statistic_hash: str, geometry_hash: str, path: Path = SCALE_PATH) -> Dict | None:
     """Збережена шкала або None, якщо її нема чи вона від іншої моделі, корпусу або клавіатури."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    entry = data.get(geometry) if isinstance(data, dict) else None
-    fresh = (isinstance(entry, dict) and entry.get("version") == SCALE_VERSION
-             and entry.get("statistic") == statistic_hash and entry.get("geometry") == geometry_hash)
-    return entry["axes"] if fresh else None
+    entries = data.values() if isinstance(data, dict) else ()
+    return next((e["axes"] for e in entries if isinstance(e, dict) and e.get("version") == SCALE_VERSION
+                 and e.get("statistic") == statistic_hash and e.get("geometry") == geometry_hash), None)
 
 
 def save_scale(geometry: str, statistic_hash: str, geometry_hash: str, axes: Dict, path: Path = SCALE_PATH) -> None:

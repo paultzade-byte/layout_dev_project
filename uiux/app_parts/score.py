@@ -98,7 +98,7 @@ class ScoreMixin:
         if not hasattr(self, "board_title"):
             return
         title = GEOMETRY_TITLES.get(self.geometry_name, self.geometry_name)
-        source = self.current_file.stem if self.current_file else "розкладка за замовчуванням"
+        source = self.current_file.stem if self.current_file else self.ready_layout_name() or "розкладка за замовчуванням"
         self.board_title.config(text=f"{title} · {source}")
         # коротко: назва мапи і так підсвічена на кнопці, а довгий підпис наїжджав на назву дошки
         legend = "рамка — заморожена (ПКМ)"

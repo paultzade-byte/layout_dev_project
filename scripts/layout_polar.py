@@ -17,56 +17,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from config.main_config import GEOMETRIES, STATISTIC, YCUKEN_GEOMETRIES, geometry_config  # noqa: E402
-from core.evaluator import (AXES, EvaluatorError, LayoutEvaluator, geometry_id, load_scale,  # noqa: E402
+from core.evaluator import (AXES, EvaluatorError, LayoutEvaluator, geometry_id, letter_slots, load_scale,  # noqa: E402
                             save_scale, statistic_id)
+from core.known_layouts import default_chars, read_layout  # noqa: E402
 from core.layout_factory import build_layout  # noqa: E402
 
 TEMPLATE = Path(__file__).with_name("layout_polar.html")
 MARKER = "/*DATA*/null"
-ALTGR_ID = 1000      # {id: літера}: id клавіші + 1000 — та сама клавіша з AltGr
-# рядки Monkeytype ansi -> ряди клавіатури; з цифрового ряду — лише клавіша `
-MONKEYTYPE_ROWS = {"row1": -1, "row2": 0, "row3": 1, "row4": 2}
-
-
-def letter_slots(geometry: dict) -> list[int]:
-    return [p["id"] for p in geometry["positions"] if p.get("role") != "mod" and p.get("default")]
-
-
-def monkeytype_chars(data: dict, geometry: dict) -> tuple[dict, dict]:
-    if data.get("type") != "ansi" or "x" not in geometry["positions"][0]:
-        raise EvaluatorError("розкладку Monkeytype можна оцінити лише як ANSI на звичайній клавіатурі")
-    slots = set(letter_slots(geometry))
-    chars, altgr = {}, {}
-    for name, row in MONKEYTYPE_ROWS.items():
-        ids = [p["id"] for p in sorted(geometry["positions"], key=lambda p: p["x"])
-               if p["row"] == row and p["id"] in slots]
-        for pid, key in zip(ids, data["keys"][name]):
-            chars[pid] = key[0]
-            if len(key) > 2:
-                altgr[pid] = key[2]
-    return chars, altgr
-
-
-def load_chars(path: str, geometry: dict) -> tuple[dict[int, str], dict[int, str]]:
-    """-> ({клавіша: літера}, {клавіша: літера на AltGr})."""
-    if path == "-":
-        return {p["id"]: p.get("default", "") for p in geometry["positions"]}, {}
-    data = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
-    if isinstance(data, dict) and "keys" in data:
-        return monkeytype_chars(data, geometry)
-    if isinstance(data, dict) and data and all(k.isdigit() and isinstance(v, str) for k, v in data.items()):
-        ids = {int(k): v for k, v in data.items()}
-        return ({i: c for i, c in ids.items() if i < ALTGR_ID},
-                {i - ALTGR_ID: c for i, c in ids.items() if i >= ALTGR_ID})
-    if not isinstance(data, list):
-        raise EvaluatorError("невідомий формат файлу")
-    if any(d.get("layer") for d in data):
-        raise EvaluatorError("розкладка з шарами (однією рукою) не оцінюється")
-    unknown = {d["position_id"] for d in data} - {p["id"] for p in geometry["positions"]}
-    if unknown:
-        raise EvaluatorError(f"файл іншої клавіатури (позиції {sorted(unknown)[:5]})")
-    return ({d["position_id"]: d["char"] for d in data},
-            {d["position_id"]: d["altgr"] for d in data if isinstance(d.get("altgr"), str)})
 
 
 def split_name(arg: str, geometry_name: str) -> tuple[str, str]:
@@ -83,7 +40,7 @@ def evaluate_files(args_layouts: list[str], geometry_name: str, rescale: bool = 
     evaluator = LayoutEvaluator(build_layout(geometry).keys, STATISTIC)
     slots = letter_slots(geometry)
     stat, geo = statistic_id(STATISTIC), geometry_id(evaluator, slots)
-    scale = None if rescale else load_scale(geometry_name, stat, geo)
+    scale = None if rescale else load_scale(stat, geo)
     if scale is None:
         print("рахую шкалу…", file=sys.stderr)
         scale = evaluator.make_scale(slots)
@@ -93,9 +50,9 @@ def evaluate_files(args_layouts: list[str], geometry_name: str, rescale: bool = 
     for arg in args_layouts:
         name, path = split_name(arg, geometry_name)
         try:
-            chars, altgr = load_chars(path, geometry)
+            chars, altgr = (default_chars(geometry), {}) if path == "-" else read_layout(path, geometry, geometry_name)
             result = evaluator.evaluate(chars, scale, name, altgr)
-        except EvaluatorError as error:
+        except ValueError as error:
             raise EvaluatorError(f"{name}: {error}") from error
         result["keys"] = [{"char": ch, "row": positions[i]["row"], "x": positions[i].get("x", positions[i]["col"]),
                            "hand": positions[i]["hand"], "finger": positions[i]["finger"],
