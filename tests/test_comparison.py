@@ -78,7 +78,10 @@ def test_no_redirects_layout_has_fewer_redirects():
 def test_add_file(tmp_path):
     data = comparison.Comparison("generic_105_alpha")
     good = ROOT / "config/layout_standard_B.json"
-    assert data.add_file(good, "B") == "B" and data.add_file(good, "B") == "B (2)"
+    assert data.add_file(good, "B") == "B" and data.add_file(good, "B") == "B"      # той самий файл — без копії
+    twin = tmp_path / "B.json"
+    twin.write_bytes(good.read_bytes())
+    assert data.add_file(twin, "B") == "B (2)"
     before = list(data.sources)
     bad = tmp_path / "bad.json"
     for text in ("не json", "[1, 2]", '{"a": 1}', "null", '[{"position_id": 999, "char": "а"}]',
@@ -283,9 +286,45 @@ def test_bad_file_is_refused_in_window(ui, monkeypatch, tmp_path):
     assert not mini.find_withtag("altgr")
     # вибрано вже три — файл стає замість останньої
     window.toggle("КПІ")
-    window.on_add_file()
-    assert window.slots == {kl.YCUKEN: 1, "layout_standard_B": 2, "layout_standard_B (2)": 3}
+    window.on_add_file()                                       # той самий файл уже на графіку
+    assert window.slots == {kl.YCUKEN: 1, "layout_standard_B": 2, "КПІ": 3}
+    window.add_path(ROOT / "config/layout_standard_A.json")
+    assert window.slots == {kl.YCUKEN: 1, "layout_standard_B": 2, "layout_standard_A": 3}
     window.toggle("layout_standard_B")
     window.toggle("ergoLAY 1ґ4")
     mini = window.minis["ergoLAY 1ґ4"]
     assert {mini.itemcget(i, "text") for i in mini.find_withtag("altgr")} == set("фжїйґщ")
+
+
+@needs_display
+def test_my_layouts_menu(ui, monkeypatch, tmp_path):
+    """Меню «Мої розкладки»: підтеки — підменю, лише файли цієї клавіатури; клік — на графік."""
+    from uiux import compare_window as W
+    popups = []
+    monkeypatch.setattr(tk.Menu, "tk_popup", lambda self, *a, **k: popups.append(self))
+    monkeypatch.setattr(W, "layouts_dir", lambda: tmp_path)
+    window = ui.show_comparison()
+    menu = window.show_my_layouts()
+    assert popups == [menu] and menu.index("end") == 0 and menu.entrycget(0, "state") == "disabled"
+
+    good = (ROOT / "config/layout_standard_B.json").read_bytes()
+    corne = json.dumps([{"position_id": k.position_id, "char": k.char} for k in start_layout("corne_42").keys])
+    folder = tmp_path / "Менше зламів"
+    folder.mkdir()
+    for name in ("літер 21", "літер 9"):
+        (folder / f"{name}.json").write_bytes(good)
+    (tmp_path / "моя.json").write_bytes(good)
+    (tmp_path / "corne.json").write_text(corne, encoding="utf-8")
+    menu = window.show_my_layouts()
+    assert [menu.type(i) for i in range(menu.index("end") + 1)] == ["cascade", "separator", "command"]
+    assert menu.entrycget(0, "label") == "Менше зламів" and menu.entrycget(2, "label") == "моя"
+    inner = menu.nametowidget(menu.entrycget(0, "menu"))
+    assert [inner.entrycget(i, "label") for i in (0, 1)] == ["літер 9", "літер 21"]
+    inner.invoke(0)
+    assert window.slots == {kl.YCUKEN: 1, "літер 9": 2} and "літер 9" in window.minis
+    window.show_my_layouts().invoke(2)
+    assert window.slots["моя"] == 3
+    window.toggle("моя")                                       # зняли — зі списку зник, з меню повертається
+    assert "моя" not in window.picks and "літер 9" in window.picks
+    window.show_my_layouts().invoke(2)
+    assert window.slots["моя"] == 3 and "моя" in window.picks

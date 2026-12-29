@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from config.main_config import STATISTIC, YCUKEN_GEOMETRIES, geometry_config, start_layout
 from core import evaluator, known_layouts
@@ -43,6 +44,7 @@ class Comparison:
         for known in known_layouts.for_geometry(geometry_name):
             self.sources[known.name] = (known.chars, known.altgr_by_id)
         self._results = {}
+        self._files = {}        # {(шлях, час зміни): назва}
 
     @staticmethod
     def altgr_by_id(chars: dict[int, str], geometry: dict) -> dict[int, str]:
@@ -52,7 +54,14 @@ class Comparison:
         return {**{pid: symbols[ch] for pid, ch in chars.items() if ch in symbols}, **fixed}
 
     def add_file(self, path, name: str) -> str:
-        """Розкладка з файлу -> її назва у списку. EvaluatorError / LayoutFileError — не підходить."""
+        """Розкладка з файлу -> її назва у списку (той самий незмінений файл — та сама назва, без копії).
+        EvaluatorError / LayoutFileError — не підходить."""
+        try:
+            key = (Path(path).resolve(), Path(path).stat().st_mtime_ns)
+        except OSError as error:
+            raise known_layouts.LayoutFileError(f"файл не читається: {error}") from error
+        if key in self._files:
+            return self._files[key]
         source = known_layouts.read_layout(path, self.geometry, self.geometry_name)
         result = self.evaluator.evaluate(source[0], self.scale, name, source[1])   # спершу чи оцінюється
         unique, n = name, 2
@@ -60,7 +69,19 @@ class Comparison:
             unique, n = f"{name} ({n})", n + 1
         self.sources[unique] = source
         self._results[unique] = {**result, "name": unique}
+        self._files[key] = unique
         return unique
+
+    def from_file(self, name: str) -> bool:
+        return name in self._files.values()
+
+    def fits(self, path) -> bool:
+        """Чи це файл розкладки для цієї клавіатури (без оцінки — швидко)."""
+        try:
+            known_layouts.read_layout(path, self.geometry, self.geometry_name)
+        except known_layouts.LayoutFileError:
+            return False
+        return True
 
     def result(self, name: str) -> dict:
         if name not in self._results:
