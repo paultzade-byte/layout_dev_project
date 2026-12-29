@@ -13,7 +13,9 @@ from core import evaluator, known_layouts
 from core.evaluator import EvaluatorError, LayoutEvaluator
 from core.layout_factory import build_layout
 
-DEFAULT = "За замовчуванням"
+# назви стартових розкладок (автор, 2026-12-29); на Dactyl — та сама, що й на Corne
+DEFAULT_NAMES = {"generic_105_alpha": "Мастіка", "generic_105_iso": "Мастіка",
+                 "corne_42": "Мастіка-Корне", "dactyl": "Мастіка-Корне"}
 
 
 @lru_cache(maxsize=1)
@@ -26,6 +28,7 @@ class Comparison:
 
     def __init__(self, geometry_name: str):
         self.geometry_name = geometry_name
+        self.default = DEFAULT_NAMES[geometry_name]
         self.geometry = geometry_config(geometry_name)
         self.evaluator = LayoutEvaluator(build_layout(self.geometry).keys, STATISTIC)
         geometry_hash = evaluator.geometry_id(self.evaluator, evaluator.letter_slots(self.geometry))
@@ -36,7 +39,7 @@ class Comparison:
         if geometry_name in YCUKEN_GEOMETRIES:
             self.sources[known_layouts.YCUKEN] = (known_layouts.default_chars(self.geometry), {})
         start = {k.position_id: k.char for k in start_layout(geometry_name).keys}
-        self.sources[DEFAULT] = (start, self.altgr_by_id(start, self.geometry))
+        self.sources[self.default] = (start, self.altgr_by_id(start, self.geometry))
         for known in known_layouts.for_geometry(geometry_name):
             self.sources[known.name] = (known.chars, known.altgr_by_id)
         self._results = {}

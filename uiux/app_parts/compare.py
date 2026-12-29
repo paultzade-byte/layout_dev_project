@@ -55,10 +55,10 @@ class CompareMixin:
         return popup_below(self._ukrainian_items(make_menu(self.root)), self.button_ycuken)
 
     def on_known_layout(self, name: str) -> None:
-        """Готова розкладка (ЙЦУКЕН, Манжара… або «За замовчуванням») -> дошка, з питанням про збереження."""
+        """Готова розкладка (ЙЦУКЕН, Манжара… або стартова) -> дошка, з питанням про збереження."""
         if name == known_layouts.YCUKEN:
             return self.on_ycuken()
-        if name == comparison.DEFAULT:
+        if name == comparison.DEFAULT_NAMES[self.geometry_name]:
             return self.on_default_layout()
         known = next(k for k in known_layouts.for_geometry(self.geometry_name) if k.name == name)
         note = ""

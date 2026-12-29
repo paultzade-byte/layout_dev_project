@@ -21,8 +21,8 @@ def fresh():
 
 
 def test_every_layout_types_the_whole_alphabet():
-    assert [k.name for k in kl.known_layouts()] == ["Манжара", "Шарапівка", "КПІ", "ergoLAY 1ґ4", "ergoLAY 2а18",
-                                                  "Без зламів"]
+    assert [k.name for k in kl.known_layouts()] == ["Мастіка 2", "Манжара", "Шарапівка", "КПІ",
+                                                  "ergoLAY 1ґ4", "ergoLAY 2а18"]
     for known in kl.known_layouts():
         base, extra = set(known.chars.values()), set(known.altgr.values())
         assert ABC <= base | extra and not base & extra, known.name
@@ -49,7 +49,7 @@ def test_board_has_the_symbols_of_the_mode(geometry_name):
 
 def test_comparison_matches_handoff_numbers():
     data = comparison.Comparison("generic_105_alpha")
-    assert list(data.sources)[:2] == [kl.YCUKEN, comparison.DEFAULT]
+    assert list(data.sources)[:2] == [kl.YCUKEN, "Мастіка"]
     ergo = data.result("ergoLAY 2а18")
     assert ergo["altgr_share"] == pytest.approx(4.0, abs=0.1) and set(ergo["altgr"]) == set("єфйїжщґ")
     assert data.result(kl.YCUKEN)["axes"]["sfb"]["value"] == pytest.approx(18.2, abs=0.05)
@@ -63,7 +63,7 @@ def test_comparison_matches_handoff_numbers():
 @pytest.mark.parametrize("geometry_name", ["generic_105_alpha", "generic_105_iso", "corne_42", "dactyl"])
 def test_every_keyboard_can_be_compared(geometry_name):
     data = comparison.Comparison(geometry_name)
-    assert comparison.DEFAULT in data.sources
+    assert data.default in data.sources
     assert (kl.YCUKEN in data.sources) == (geometry_name in kl.GEOMETRIES)
     for name in data.sources:
         assert data.result(name)["coverage"] > 99
@@ -71,7 +71,7 @@ def test_every_keyboard_can_be_compared(geometry_name):
 
 def test_no_redirects_layout_has_fewer_redirects():
     data = comparison.Comparison("generic_105_alpha")
-    ours, default = (data.result(n)["axes"]["redirect"]["value"] for n in ("Без зламів", comparison.DEFAULT))
+    ours, default = (data.result(n)["axes"]["redirect"]["value"] for n in ("Мастіка 2", "Мастіка"))
     assert ours < 0.65 * default
 
 
@@ -146,7 +146,7 @@ def test_window_follows_board_and_picks(ui, monkeypatch):
     assert window.cells != before and ui.ready_layout_name() is None
     # інша клавіатура — свій список
     ui.on_mode("corne_42")
-    assert list(window.picks) == [comparison.DEFAULT]
+    assert list(window.picks) == ["Мастіка-Корне"]
     window.close()
     ui._notify_layout_changed()                                # закрите вікно не заважає
 
@@ -172,7 +172,7 @@ def test_previews_keep_their_size(ui, monkeypatch):
     assert look() == (size, [(0, 0), (0, 1), (1, 0), (1, 1)])
     assert window.win.winfo_reqheight() > three
     # ширина вікна не залежить від того, скільки розкладок вибрано
-    for name in ("Манжара", "КПІ", kl.YCUKEN, comparison.DEFAULT, "ergoLAY 1ґ4", "ergoLAY 2а18"):
+    for name in ("Манжара", "КПІ", kl.YCUKEN, "Мастіка", "ergoLAY 1ґ4", "ergoLAY 2а18"):
         window.toggle(name)
         ui.root.update()
         assert window.win.winfo_reqwidth() == width, list(window.slots)

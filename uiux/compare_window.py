@@ -1,6 +1,6 @@
 """Вікно «Порівняння»: сильні й слабкі сторони розкладки на дошці поруч з іншими (полярний графік + числа).
 
-Дошка на графіку завжди; до неї — до MAX_PICKED розкладок зі списку (готові українські, за замовчуванням,
+Дошка на графіку завжди; до неї — до MAX_PICKED розкладок зі списку (готові українські, стартова,
 свій файл). «На дошку» — поставити готову розкладку на дошку (питає про збереження, як «↺ ЙЦУКЕН»).
 Не модальне: дошку змінили — LayoutBuilderApp._notify_layout_changed кличе refresh(). Числа — core/comparison.py.
 """
@@ -143,7 +143,7 @@ class CompareWindow:
         self.picks: dict[str, RoundButton] = {}
         self.to_board: dict[str, RoundButton] = {}
         full = len(self.slots) >= MAX_PICKED
-        placeable = {comparison.DEFAULT, *([known_layouts.YCUKEN] if known_layouts.YCUKEN in self.data.sources else []),
+        placeable = {self.data.default, *([known_layouts.YCUKEN] if known_layouts.YCUKEN in self.data.sources else []),
                      *(k.name for k in known_layouts.for_geometry(self.data.geometry_name))}
         for row, name in enumerate(self.data.sources):
             slot = self.slots.get(name)
