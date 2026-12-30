@@ -22,7 +22,8 @@ def fresh():
 
 def test_every_layout_types_the_whole_alphabet():
     assert [k.name for k in kl.known_layouts()] == ["Мастіка 2", "Манжара", "Шарапівка", "КПІ",
-                                                  "ergoLAY 1ґ4", "ergoLAY 2а18", "Мастіка-Корне 2"]
+                                                  "ergoLAY 1ґ4", "ergoLAY 2а18", "Мастіка-Корне 2",
+                                                  "Мастіка 24"]
     for known in kl.known_layouts():
         base, extra = set(known.chars.values()), set(known.altgr.values())
         if known.keyboard == kl.CORNE:
@@ -177,7 +178,7 @@ def test_window_follows_board_and_picks(ui, monkeypatch):
     assert window.cells != before and ui.ready_layout_name() is None
     # інша клавіатура — свій список
     ui.on_mode("corne_42")
-    assert list(window.picks) == ["Мастіка-Корне", "Мастіка-Корне 2"]
+    assert list(window.picks) == ["Мастіка-Корне", "Мастіка-Корне 2", "Мастіка 24"]
     window.close()
     ui._notify_layout_changed()                                # закрите вікно не заважає
 
@@ -252,13 +253,35 @@ def test_corne_layout_on_the_board(ui, monkeypatch):
         at = menu.index("    Інші українські")
         assert menu.entrycget(at, "state") == "normal"
         inner = menu.nametowidget(menu.entrycget(at, "menu"))
-        assert [inner.entrycget(i, "label") for i in range(inner.index("end") + 1)] == ["Мастіка-Корне 2"]
+        assert [inner.entrycget(i, "label") for i in range(inner.index("end") + 1)] == ["Мастіка-Корне 2", "Мастіка 24"]
     ui.on_known_layout("Мастіка-Корне 2")
     known = kl.for_geometry("corne_42")[0]
     assert all(chars_of(ui)[i] == c for i, c in known.chars.items()) and ui.ready_layout_name() == known.name
     assert not ui.geometry.get("altgr") and ui.geometry["altgr_positions"]
     ui.on_default_layout()
     assert chars_of(ui) == start                               # стартова лишилась та сама
+
+
+@needs_display
+def test_training_with_every_ready_layout(ui, monkeypatch):
+    """«Тренування» відкривається з кожною готовою розкладкою, і всю абетку можна набрати."""
+    from core.trainer.translate import X11_KEYCODES, Translator
+    from uiux import app as A
+    monkeypatch.setattr(A.messagebox, "askyesnocancel", lambda *a, **k: False)
+    for mode in ("generic_105_alpha", "corne_42"):
+        ui.on_mode(mode)
+        for known in kl.for_geometry(mode):
+            ui.on_known_layout(known.name)
+            window = ui.on_train()
+            ui.root.update()
+            assert window.chars == chars_of(ui), known.name
+            assert ABC <= set(window.chars.values()) | set(window.altgr.values()), known.name
+            window.win.destroy()
+            if mode == "generic_105_alpha":
+                table = Translator(chars_of(ui), ui.geometry)
+                assert ABC <= {table.translate(code, "", 0) for code in X11_KEYCODES}, known.name
+                through_altgr = {table.translate(code, "", 0x80) for code in X11_KEYCODES}
+                assert set(known.altgr.values()) <= through_altgr, known.name
 
 
 @needs_display
