@@ -339,7 +339,7 @@ try:
     bad = [x for x in V["stats_bad"] if x["why"]=="script у назві"][0]["code"]
     page.goto(BASE+"#S="+bad); page.wait_for_timeout(400)
     check("пошкоджена" in page.text_content("#msg") and not page.is_visible("#statsOffer"), "bad stats link -> message, no offer")
-    # Corne ("k":"corne_42"): дві половини, лише «Як є», вибір вводу для звичайної не затирається
+    # Corne ("k":"corne_42"): дві половини, типово «Як є», «Перекладач» — з розкладки на клавіатурі, вибір вводу для звичайної не затирається
     cb = list("хвс'шємрнтгбдплчфуокжьиаеізяцю,їйщ")
     cids = list(range(32)) + [38, 39]
     corne = {"v":1,"n":"Спліт тест","k":"corne_42","b":cb,"g":{"г":"ґ"}}
@@ -353,8 +353,8 @@ try:
     sw = page.evaluate("document.documentElement.scrollWidth")
     check(sw<=390, f"corne board fits phone width ({sw})")
     page.click("#settingsBtn")
-    check(page.is_checked('input[name="input"][value="asis"]') and page.is_disabled('input[name="input"][value="translate"]')
-          and page.is_visible("#inputNote"), "corne: input forced to «as is», switch disabled")
+    check(page.is_checked('input[name="input"][value="asis"]') and not page.is_disabled('input[name="input"][value="translate"]')
+          and not page.is_visible("#keyboardBox"), "corne: «as is» by default, translator available")
     page.screenshot(path=str(SCR/"phone_corne_settings.png"), full_page=True)
     page.click("#closeSettings"); page.click('[data-mode="words"]')
     t4 = "".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)"))
@@ -365,9 +365,26 @@ try:
     check(page.eval_on_selector_all("#text span.ok", "e=>e.length")==4 and page.text_content("#err")=="0",
           f"corne: keyboard sends letters as is ({t4[:4]!r}, err={page.text_content('#err')})")
     page.screenshot(path=str(SCR/"phone_corne.png"), full_page=True)
+    # «Перекладач» на Corne: клавіатура шле літеру своєї розкладки, рядок рухається за новою
+    page.click("#settingsBtn"); page.check('input[name="input"][value="translate"]')
+    rows = page.input_value("#keyboardRows")
+    check(rows == "шбудї юглях\nжснокт иіравщ\nф,пьчц єзмей'", f"corne: keyboard layout shown ({rows!r})")
+    page.fill("#keyboardRows", "абв"); page.click("#keyboardSave")
+    check("34" in page.text_content("#msg"), "corne: bad keyboard layout refused")
+    page.fill("#keyboardRows", " Шбудї      юглях\nжснокт    иіравщ\nФ,пьчц      єзмейʼ"); page.click("#keyboardSave")
+    check("збережено" in page.text_content("#msg") and page.input_value("#keyboardRows") == rows, "corne: keyboard layout saved")
+    page.screenshot(path=str(SCR/"phone_corne_translate.png"), full_page=True)
+    page.click("#closeSettings"); page.click("#next")
+    order = [0,1,2,3,4,16,17,18,19,20, 5,6,7,8,9,10,21,22,23,24,25,31, 38,11,12,13,14,15,26,27,28,29,30,39]
+    installed = dict(zip(order, "".join(rows.split())))
+    t5 = "".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)"))[:6]
+    sent = "".join(" " if c==" " else installed[cids[cb.index(c)]] for c in t5)
+    page.focus("#sink"); page.keyboard.type(sent[:3], delay=25); page.keyboard.insert_text(sent[3:])
+    check(page.eval_on_selector_all("#text span.ok", "e=>e.length")==6 and page.text_content("#err")=="0",
+          f"corne: translated {sent!r} -> {t5!r} (err={page.text_content('#err')})")
     page.click("#backDefault"); page.wait_for_timeout(200); page.click("#settingsBtn")
     check(page.is_checked('input[name="input"][value="translate"]') and not page.is_disabled('input[name="input"][value="translate"]')
-          and not page.is_visible("#inputNote"), "back to ANSI: saved input choice kept")
+          and not page.is_visible("#keyboardBox"), "back to ANSI: saved input choice kept")
     page.click("#closeSettings")
     # keytest
     page.goto(BASE+"keytest.html"); page.click("#field"); page.keyboard.press("KeyQ")

@@ -129,10 +129,15 @@
   <fieldset>
     <legend>Ввід</legend>
     <label class="radio"><input type="radio" name="input" value="translate">
-      <span><b>Перекладач</b>: звичайна клавіатура (Bluetooth чи ноут) з будь-якою мовою в системі. Тренажер дивиться, яку клавішу натиснуто, і бере літеру з розкладки.</span></label>
+      <span><b>Перекладач</b>: <span id="trStd">звичайна клавіатура (Bluetooth чи ноут) з будь-якою мовою в системі. Тренажер дивиться, яку клавішу натиснуто, і бере літеру з розкладки.</span><span id="trCorne" hidden>на Corne зараз інша розкладка, ніж та, яку вчиш. Мова в системі — українська.</span></span></label>
+    <div id="keyboardBox" hidden>
+      <label for="keyboardRows">Розкладка, що зараз на клавіатурі (три ряди або код):</label>
+      <textarea id="keyboardRows" rows="3" maxlength="2200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <div class="buttons"><button id="keyboardSave" type="button">Зберегти розкладку клавіатури</button></div>
+      <p id="keyboardSame" class="hint" hidden>На клавіатурі та сама розкладка, що й у тренажері: перекладати нічого.</p>
+    </div>
     <label class="radio"><input type="radio" name="input" value="asis">
       <span><b>Як є</b>: літери дає сама система чи клавіатура (Corne з прошивкою, екранна клавіатура телефона).</span></label>
-    <p id="inputNote" class="hint" hidden>Розкладка для Corne: літери шле сама клавіатура (прошивка і розкладка в системі), тож тут лише «Як є». Для звичайної клавіатури твій вибір збережено.</p>
   </fieldset>
 
   <fieldset>
