@@ -7,6 +7,7 @@ import {
   isCorne, isIso, CORNE_GRID, CORNE_THUMBS, CORNE_SPACE, fingerOf,
 } from "./codec.js";
 import { Translator, asIs, fit, readKey } from "./input.js";
+import { CorneTranslator, DEFAULT_ROWS, keyboardRows, parseKeyboard } from "./corne.js";
 import * as store from "./storage.js";
 import {
   WordSource, Session, makeOrder, levelCount, lettersAt, weakLetters, shouldLevelUp,
@@ -40,6 +41,7 @@ const S = {
   order: null,
   fingers: new Map(),
   translator: null,
+  keyboard: null,         // Corne: розкладка, що зараз на клавіатурі (з неї перекладаємо)
   levels: null,           // keymap
   stats: {},
   session: null,
@@ -63,6 +65,7 @@ function loadSettings() {
   S.settings = {
     mode: store.oneOf(s.mode, MODES, "words"),
     input: store.oneOf(s.input, INPUTS, "translate"),
+    inputCorne: store.oneOf(s.inputCorne, INPUTS, "asis"),   // Corne — окремий вибір
     level: store.int(s.level, 0, 0, 100),
     autoLevel: store.bool(s.autoLevel, true),
     caps: store.bool(s.caps, false),
@@ -75,9 +78,18 @@ function loadSettings() {
   };
 }
 const saveSettings = () => store.save("settings", S.settings);
-// Corne шле літери сама (прошивка + розкладка ОС), фізичних ANSI-клавіш нема — лише «Як є».
-// Збережений вибір для звичайної клавіатури (S.settings.input) не чіпаємо.
-const inputMode = () => (isCorne(S.payload) ? "asis" : S.settings.input);
+// Звичайна й Corne — окремі вибори: Corne шле літери сама (прошивка + розкладка ОС), тож типово «Як є»,
+// а «Перекладач» бере їх з розкладки, що на клавіатурі (S.keyboard), а не за фізичною клавішею.
+const inputKey = () => (isCorne(S.payload) ? "inputCorne" : "input");
+const inputMode = () => S.settings[inputKey()];
+
+function loadKeyboard() {
+  const code = store.str(store.load("corneKeyboard", null), null, 4096);
+  const r = code ? decode(code) : { ok: false };
+  return r.ok && isCorne(r.payload) ? r.payload : parseKeyboard(DEFAULT_ROWS).payload;
+}
+
+const makeTranslator = () => (isCorne(S.payload) ? new CorneTranslator(S.keyboard, S.payload) : new Translator(S.payload));
 
 // ---------------------------------------------------------------- повідомлення
 let msgTimer = null;
@@ -97,7 +109,8 @@ function setLayout(payload, source) {
   S.code = encode(payload);
   S.order = makeOrder(payload, S.data.corpus.unigrams);
   S.fingers = keyFingers(payload);     // «Чергування» / «Перекати»
-  S.translator = isCorne(payload) ? null : new Translator(payload);
+  S.keyboard = loadKeyboard();
+  S.translator = makeTranslator();
   S.levels = keymap(payload);
   S.stats = cleanStats(store.load(`stats.${layoutId(payload)}`, {}));
   S.imported = loadImported();
@@ -823,9 +836,12 @@ function renderSettings() {
   const corne = isCorne(S.payload);
   document.querySelectorAll('input[name="input"]').forEach((r) => {
     r.checked = r.value === inputMode();
-    r.disabled = corne;
   });
-  $("inputNote").hidden = !corne;
+  $("trStd").hidden = corne;
+  $("trCorne").hidden = !corne;
+  $("keyboardBox").hidden = !corne || inputMode() !== "translate";
+  $("keyboardRows").value = keyboardRows(S.keyboard);
+  $("keyboardSame").hidden = !corne || !S.translator.same;
   $("caps").checked = S.settings.caps;
   $("punct").checked = S.settings.punct;
   $("autoLevel").checked = S.settings.autoLevel;
@@ -855,8 +871,12 @@ function onKeyDown(e) {
   const k = readKey(e);
   if (!k) return;
   let ch = null;
-  if (inputMode() === "translate") {
+  const corne = isCorne(S.payload);
+  if (inputMode() === "translate" && !corne) {
     ch = S.translator.translate(k);
+  } else if (corne && inputMode() === "translate") {
+    if (k.key.length !== 1) return;
+    ch = S.translator.translate(k.key) ?? "\u0000";      // чужий символ — помилка
   } else if (k.key.length === 1 || k.key === " ") {
     const chars = asIs(k.key);
     ch = chars.length === 1 ? chars[0] : (k.key === " " ? " " : null);
@@ -892,7 +912,9 @@ function onInput() {
 
 function feedText(data) {
   for (const c of [...data].slice(0, 64)) {
-    if (inputMode() === "translate") {
+    if (inputMode() === "translate" && isCorne(S.payload)) {
+      typeChar(S.translator.translate(c) ?? "\u0000");
+    } else if (inputMode() === "translate") {
       const upper = c !== c.toLowerCase();
       typeChar(c === " " ? " " : S.translator.translate({ code: "", key: c, shift: upper, altgr: false, caps: false }) ?? "\u0000");
     } else {
@@ -1087,10 +1109,19 @@ function bind() {
     applySkin(document, S.settings.skin, S.settings.skinIcon);
   });
   document.querySelectorAll('input[name="input"]').forEach((r) => r.addEventListener("change", () => {
-    if (isCorne(S.payload)) { renderSettings(); return; }
-    S.settings.input = r.value;
+    S.settings[inputKey()] = r.value;
     saveSettings();
+    renderSettings();
   }));
+  $("keyboardSave").addEventListener("click", () => {
+    const r = parseKeyboard($("keyboardRows").value);
+    if (!r.ok) { say(`Розкладка клавіатури не підійшла: ${r.error}.`, "error"); return; }
+    store.save("corneKeyboard", encode(r.payload));
+    S.keyboard = r.payload;
+    S.translator = makeTranslator();
+    renderSettings();
+    say("Розкладку клавіатури збережено на цьому пристрої.");
+  });
 
   $("settingsBtn").addEventListener("click", () => toggleSettings());
   $("layoutBtn").addEventListener("click", () => toggleSettings(true));
