@@ -125,7 +125,7 @@
     },
     "corne_42": {
       "title": "Corne", "moves": "moves.yaml",
-      "start_layout": "layout_paul_corne_2026-12-05.json",
+      "start_layout": "layout_paul_corne_2026-12-14.json",
       "altgr_positions": {"10": "ґ"},
       "layer_key_defaults": { "left": [33, 32], "right": [37, 36], "both": [33, 37] },
       "_comment_layer_keys": "keysym — що бачить ОС, поки великий ТРИМАЄ клавішу (прошивка CYR: 32 &mt LCTRL, 33 &mt LALT BSPC, 34 &mt LGUI TAB, 37 &mt LA(RSHFT)); 35 (&sl CYR_S) і 36 (&lt DIGITS SPACE) тримають шари прошивки — тренажер їх не бачить. types_space — тап друкує пробіл (скорер: space_hold); hold_shift — утримання шле ще й Shift (37: Alt+RShift), тренажер його не рахує",
