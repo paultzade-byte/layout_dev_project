@@ -42,7 +42,7 @@ class Comparison:
         start = {k.position_id: k.char for k in start_layout(geometry_name).keys}
         self.sources[self.default] = (start, self.altgr_by_id(start, self.geometry))
         for known in known_layouts.for_geometry(geometry_name):
-            self.sources[known.name] = (known.chars, known.altgr_by_id)
+            self.sources[known.name] = (known.chars, self._known_altgr(known))
         self._results = {}
         self._files = {}        # {(шлях, час зміни): назва}
 
@@ -52,6 +52,12 @@ class Comparison:
         symbols = geometry.get("altgr") or {}
         fixed = {int(pid): ch for pid, ch in (geometry.get("altgr_positions") or {}).items()}
         return {**{pid: symbols[ch] for pid, ch in chars.items() if ch in symbols}, **fixed}
+
+    def _known_altgr(self, known) -> dict[int, str]:
+        """AltGr готової розкладки: лише власні символи; для Corne / Dactyl — ґ там, де її тримає клавіатура."""
+        if known.keyboard == known_layouts.CORNE:
+            return self.altgr_by_id(known.chars, self.geometry)
+        return known.altgr_by_id
 
     def add_file(self, path, name: str) -> str:
         """Розкладка з файлу -> її назва у списку (той самий незмінений файл — та сама назва, без копії).

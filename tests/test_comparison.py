@@ -22,26 +22,29 @@ def fresh():
 
 def test_every_layout_types_the_whole_alphabet():
     assert [k.name for k in kl.known_layouts()] == ["Мастіка 2", "Манжара", "Шарапівка", "КПІ",
-                                                  "ergoLAY 1ґ4", "ergoLAY 2а18"]
+                                                  "ergoLAY 1ґ4", "ergoLAY 2а18", "Мастіка-Корне 2"]
     for known in kl.known_layouts():
         base, extra = set(known.chars.values()), set(known.altgr.values())
+        if known.keyboard == kl.CORNE:
+            extra |= {"ґ"}                                     # закріплена за клавішею (altgr_positions)
         assert ABC <= base | extra and not base & extra, known.name
         assert len(known.chars) == len(base)
-        assert set(known.spare) == extra                       # на порожніх клавішах — рівно те, що лише на AltGr
+        assert set(known.spare) == set(known.altgr.values())                       # на порожніх клавішах — рівно те, що лише на AltGr
         assert not set(known.spare.values()) & set(known.chars)
 
 
-@pytest.mark.parametrize("geometry_name", kl.GEOMETRIES)
+@pytest.mark.parametrize("geometry_name", [*kl.GEOMETRIES, "corne_42", "dactyl"])
 def test_board_has_the_symbols_of_the_mode(geometry_name):
     """Скорер вимагає рівно той самий набір символів, що й у режимі."""
     geometry = geometry_config(geometry_name)
-    want = sorted(k.char for k in build_layout(geometry).keys)
-    for known in kl.known_layouts():
+    want = sorted(k.char for k in start_layout(geometry_name).keys)
+    assert kl.for_geometry(geometry_name)
+    for known in kl.for_geometry(geometry_name):
         layout = kl.board_layout(known, geometry)
         assert sorted(k.char for k in layout.keys) == want, known.name
         chars = {k.position_id: k.char for k in layout.keys}
         assert kl.match_board(chars, geometry_name) is known
-        altgr = known.board_altgr(geometry["altgr"])
+        altgr = known.board_altgr(geometry.get("altgr") or {})
         assert known.altgr.items() <= altgr.items()
         assert "'" in {*altgr.values(), *chars.values()}       # апостроф є чим набрати
         assert set(altgr) <= set(known.chars.values())
@@ -73,6 +76,15 @@ def test_no_redirects_layout_has_fewer_redirects():
     data = comparison.Comparison("generic_105_alpha")
     ours, default = (data.result(n)["axes"]["redirect"]["value"] for n in ("Мастіка 2", "Мастіка"))
     assert ours < 0.65 * default
+
+
+def test_corne_layout_matches_reported_numbers():
+    data = comparison.Comparison("corne_42")
+    axes = data.result("Мастіка-Корне 2")["axes"]
+    assert {a: round(axes[a]["value"], 1) for a in ("redirect", "sfb", "rolls", "alternation")} == {
+        "redirect": 3.5, "sfb": 2.5, "rolls": 30.6, "alternation": 56.2}
+    for data in (data, comparison.Comparison("dactyl")):       # ґ пораховано на обох
+        assert data.result("Мастіка-Корне 2")["coverage"] == pytest.approx(data.result(data.default)["coverage"])
 
 
 def test_add_file(tmp_path):
@@ -165,7 +177,7 @@ def test_window_follows_board_and_picks(ui, monkeypatch):
     assert window.cells != before and ui.ready_layout_name() is None
     # інша клавіатура — свій список
     ui.on_mode("corne_42")
-    assert list(window.picks) == ["Мастіка-Корне"]
+    assert list(window.picks) == ["Мастіка-Корне", "Мастіка-Корне 2"]
     window.close()
     ui._notify_layout_changed()                                # закрите вікно не заважає
 
@@ -229,13 +241,34 @@ def test_board_survives_save_and_search_symbols(ui, monkeypatch, tmp_path):
 
 
 @needs_display
+def test_corne_layout_on_the_board(ui, monkeypatch):
+    from uiux import app as A
+    monkeypatch.setattr(A.messagebox, "askyesnocancel", lambda *a, **k: False)
+    monkeypatch.setattr(tk.Menu, "tk_popup", lambda *a, **k: None)
+    ui.on_mode("corne_42")
+    start = chars_of(ui)
+    if ui.button_files:
+        menu = ui.show_file_menu()
+        at = menu.index("    Інші українські")
+        assert menu.entrycget(at, "state") == "normal"
+        inner = menu.nametowidget(menu.entrycget(at, "menu"))
+        assert [inner.entrycget(i, "label") for i in range(inner.index("end") + 1)] == ["Мастіка-Корне 2"]
+    ui.on_known_layout("Мастіка-Корне 2")
+    known = kl.for_geometry("corne_42")[0]
+    assert all(chars_of(ui)[i] == c for i, c in known.chars.items()) and ui.ready_layout_name() == known.name
+    assert not ui.geometry.get("altgr") and ui.geometry["altgr_positions"]
+    ui.on_default_layout()
+    assert chars_of(ui) == start                               # стартова лишилась та сама
+
+
+@needs_display
 def test_menu_and_one_hand(ui, monkeypatch):
     popups = []      # tk_popup на Windows — модальний цикл меню: у CI ніхто його не закриє
     monkeypatch.setattr(tk.Menu, "tk_popup", lambda self, *a, **k: popups.append(self))
     menu = ui.show_ukrainian_menu()
     assert popups == [menu]
     assert [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)] == [
-        kl.YCUKEN, *(k.name for k in kl.known_layouts())]
+        kl.YCUKEN, *(k.name for k in kl.for_geometry("generic_105_alpha"))]
     window = ui.show_comparison()
     assert ui.set_hand("left")
     assert not window.exists() and ui.button_compare.cget("state") == "disabled"
