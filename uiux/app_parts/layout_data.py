@@ -44,10 +44,11 @@ def altgr_from_data(data, layout) -> dict | None:
             and d["altgr"].strip()}
 
 
-def layout_data_problem(data, layout) -> str | None:
+def layout_data_problem(data, layout, required=None) -> str | None:
     """Чи підходить файл розкладки до layout: ті самі позиції (не позиції іншої
     геометрії) й той самий набір літер (інакше — розкладка іншої клавіатури або
-    зіпсований файл)."""
+    зіпсований файл). Однією рукою на вільних місцях шарів можуть бути ще додані символи.
+    required — потрібні літери, якщо на дошці є й додані (типово — усі з дошки)."""
     if not isinstance(data, list) or not all(isinstance(d, dict) for d in data):
         return "очікується список клавіш"
     ids = {k.position_id for k in layout.keys}
@@ -59,10 +60,14 @@ def layout_data_problem(data, layout) -> str | None:
     if file_ids != ids and any(file_ids == {q["id"] for q in g.get("positions", [])}
                                for g in GEOMETRIES.values()):
         return OTHER_KEYBOARD
-    letters = lambda chars: sorted(c for c in chars if len(c) == 1 and not personal.is_filler(c))
-    here = letters(k.char for k in layout.keys if k.position_id in file_ids)
-    there = letters(d["char"] for d in data)
-    if here != there:
+    if required is not None and file_ids != ids:     # на клавішах, яких у файлі нема, лишились би старі літери
+        return "набір клавіш не збігається з поточним режимом"
+    if required is None:
+        required = [k.char for k in layout.keys if k.position_id in file_ids and len(k.char) == 1
+                    and not personal.is_filler(k.char)]
+    extra = personal.extra_symbols([(d["char"], d["position_id"] // personal.LAYER_ID_STEP) for d in data], required)
+    # додані символи — лише коли позиції ті самі; інакше «зайве» — літера, чиєї клавіші у файлі нема
+    if extra is None or extra and file_ids != ids:
         return "набір символів не збігається з поточним режимом"
     return None
 

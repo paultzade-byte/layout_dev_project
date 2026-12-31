@@ -603,6 +603,9 @@ def main(argv=None):
             chars = load_chars(args.layout)
             data = json.loads(Path(args.layout).read_text(encoding="utf-8"))
             geometry = geometry_for_file(data, geometry_config(args.geometry), args.geometry, args.hand)
+        symbols = altgr_key.symbols_from_data(json.loads(Path(args.layout).read_text(encoding="utf-8")))
+        if symbols is not None and "altgr" in geometry and geometry.get("altgr_layer") is None:
+            geometry = {**geometry, "altgr": symbols}
         paths = export_all(chars, geometry, args.out_dir, args.name)
     except (OSError, ValueError, KeyError) as error:
         # поганий ввід — зрозуміле повідомлення і код 1, а не traceback

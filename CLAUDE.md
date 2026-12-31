@@ -51,6 +51,9 @@
   позиція id 37, ліворуч — місце й палець з `one_hand_positions`; у файлі поле `altgr_side` її запису) і символи
   (клік у правий верхній кут літери: «+» / змінити / порожньо — прибрати; до 12, `layout_codec.MAX_ALTGR`).
   Експорт бере бік з геометрії (`level3(lalt_switch)`, README). Тести — `tests/test_two_hand_altgr.py`.
+  **Однією рукою:** AltGr вільний (лише права) — символи так само, лише на літерах основного шару; AltGr тримає шар
+  (лише ліва) — клік по вільному місцю цього шару (`put_on_layer`, `set_layer_symbol`), набір символів дошки міняється, тож
+  рушій збирається наново (`_rebuild_same_board`). Тести — `tests/test_one_hand_altgr_add.py`.
 - `core/mutator.py` — `LayoutOptimizerSA`: simulated annealing із сумішшю
   мутацій (`mutation_mix`: 85% swap / 15% 3-цикл; `null` — стара драбина
   swap → 3-цикл → подвійний swap) + рестарт з best/reheat + фінальне
@@ -65,6 +68,12 @@
   на клавішу — `MovementScoringEngine.per_char_penalty()`), кольори шкал. GUI: кнопки
   «Частота» / «Незручність» біля штрафу (затиснути — поки тримаєш, клік — лишити);
   «Скрін» зберігає те, що на дошці (`render.save(..., heat=, footer=)`).
+- **«Порівняння»** — `core/evaluator.py` (10 вимірюваних осей БЕЗ ваг moves; бал 0 — випадкова, 100 — найкраща лише за
+  віссю; шкала `config/evaluator_scale.json`, після зміни корпусу чи клавіатури — `scripts/layout_polar.py --geometry … --rescale`,
+  ~5–8 хв) -> `core/comparison.py` (без Tk) -> `uiux/compare_window.py` + `uiux/polar.py` (графік) + `uiux/mini_board.py` (мініатюри); кнопка біля «Частота», mixin
+  `app_parts/compare.py`, `_notify_layout_changed` оновлює відкрите вікно. Готові українські розкладки —
+  `config/ukrainian_layouts.json` + `core/known_layouts.py` (`spare` — літери ergoLAY лише з AltGr на порожніх клавішах
+  дошки: скорер вимагає той самий набір символів; порівняння рахує справжню). Нова розкладка = запис у JSON.
 - `core/models.py` — `Key`, `Layout`, `ScoreMetrics`.
 - `core/layout_factory.py` — `build_layout(geometry)`.
 - `uiux/app.py` — головне вікно: `LayoutBuilderApp` збирається з mixin-ів `uiux/app_parts/` (рефакторинг 2026-12-12;
@@ -106,6 +115,7 @@
   `python -m core.export LAYOUT.json OUT_DIR`. Фізичні клавіші — `key` у geometry.json.
   З шарами (однією рукою) — `core/export_layers.py`: `.kbd` (Kanata: Windows / Linux / macOS) + `.conf` (keyd) + README, CLI
   `--hand left|right`. Файли переставляють клавіші, літери дає штатна українська ОС (`STOCK` — де в ній знаки); нема — Unicode.
+  keyd: символ поза штатною — послідовність Cancel + цифри і файл `.XCompose` (`compose_text`).
   Режими en / uk, перемикач — `TOGGLES`; тести розбирають файли назад — `tests/test_export_layers.py`.
 - `uiux/render.py` — картинка розкладки (PNG через Pillow / SVG) для будь-якої
   геометрії; `key_cells()` — сітка, спільна з GUI. Для картинок у чат —
@@ -180,6 +190,7 @@
   дані сайту й спільні вектори — `scripts/build_web_data.py` (перезапускати після зміни розкладки «Звичайної» чи Corne,
   цитат чи статистики). Тести: `node --test web/tests/*.test.mjs`, браузерний смоук `scripts/web_smoke.py`.
   Будь-які дані з URL / сховища — лише через textContent (CSP + Trusted Types, тест забороняє innerHTML).
+  Corne: «Перекладач» — `web/js/corne.js` (розкладка на клавіатурі -> на дошці, як `CharTranslator`; окремий вибір `inputCorne`).
 - `uiux/phone.py` — вікно «Телефон» з тренажера: QR (`qrcode`) з посиланням `#L=розкладка&S=статистика`
   (і для Corne: код з `k: "corne_42"`, `make_payload(..., geometry_name)`; неповна розкладка — лише статистика),
   вставка коду статистики з телефона. Чужа статистика — окремо (`trainer.save_imported` /

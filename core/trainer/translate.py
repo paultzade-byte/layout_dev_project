@@ -112,6 +112,17 @@ class Translator:
             if p.get("layer") and key and ch:
                 self.layer_levels.setdefault(p["layer"], {})[key] = [ch, ch.upper(), None, None]
 
+        if self.layer_levels and self.geometry.get("altgr"):
+            # символ літери верхнього шару — AltGr + її клавіша, як в експорті (export_layers.layer_map)
+            from core import altgr
+            try:
+                by_key = altgr.symbols_by_key(self.chars, self.geometry)
+            except ValueError:          # дві позначки на одній клавіші: діє основний шар
+                by_key = {}
+            for key, symbol in by_key.items():
+                if key in self.levels and not self.levels[key][2]:
+                    self.levels[key][2:] = [symbol, symbol.upper()]
+
     def physical_key(self, keycode: int, char: str) -> str | None:
         table = X11_KEYCODES if self.windowing == "x11" else WIN_VK if self.windowing == "win32" else {}
         return table.get(keycode) or BY_CHAR.get(char)

@@ -62,7 +62,7 @@ class ModesMixin:
         if self.hand_off or not hand.fingers_default:
             # лише її половина + шари (та сама клавіша з утриманим шаром);
             # клавіші шару — перетягнуті / з файлу (_layer_keys), решта типові
-            geometry = personal.derive_geometry(geometry, hand, name, self._n_chars(name),
+            geometry = personal.derive_geometry(geometry, hand, name, max(self._n_chars(name), self._board_chars),
                                                 self._layer_keys.get(self._mode_key(name)))
         return geometry
 
@@ -117,6 +117,8 @@ class ModesMixin:
         source = personal.strip_fillers(copy.deepcopy(self.layout))
         self._rebuild_mode(self.geometry_name, source, self.current_file, self.geometry.get("altgr"))
         return True
+
+    _board_chars = 0     # скільки символів має вмістити геометрія (_rebuild_mode): з доданими на шар AltGr
 
     @staticmethod
     def _n_chars(name: str) -> int:
@@ -262,16 +264,15 @@ class ModesMixin:
                                              + " (та сама клавіша з утриманою клавішею шару)." if hand_off else ""))
         return True
 
-    def set_geometry(self, name: str, layout: Layout | None = None) -> bool:
+    def set_geometry(self, name: str, layout: Layout | None = None, altgr: dict | None = None) -> bool:
         """Перемикає режим (геометрію): нова розкладка (типова для геометрії
-        або передана), ваги з її moves-файлу, свіжий оптимізатор і engine,
+        або передана, altgr — її AltGr-символи), ваги з її moves-файлу, свіжий оптимізатор і engine,
         перебудована сітка. False — якщо оптимізація ще йде."""
         if self.processor.is_running:
             return False
         if name == self.geometry_name and layout is None:
             return True
         self._mode_layouts[self._mode_key()] = (self.layout, self.current_file, self.geometry.get("altgr"))
-        altgr = None
         if layout is not None:
             current_file = None
         elif self._mode_key(name) in self._mode_layouts:
@@ -286,6 +287,7 @@ class ModesMixin:
         """Геометрія name (з урахуванням рук) + layout на дошці, свіжі ваги, engine, сітка."""
         if self.hand_off and getattr(layout, "layer_keys", None):   # клавіші шару — з розкладки (файлу)
             self._layer_keys[(name, self.hand_off)] = dict(layout.layer_keys)
+        self._board_chars = sum(len(k.char) == 1 and not personal.is_filler(k.char) for k in layout.keys)
         self._load_geometry(name)
         if altgr is not None and "altgr" in self.geometry:
             self.geometry["altgr"] = dict(altgr)
@@ -344,6 +346,7 @@ class ModesMixin:
             self.button_ycuken.pack_forget()
             self.button_default.pack_forget()
         self.button_panel.arrange(keyboard=self._zmk_mode(), export=self._export_mode())
+        self.button_compare.config(state="disabled" if self.hand_off else "normal")   # осі — про дві руки
         self._fit_window()
 
     def _ycuken_mode(self) -> bool:
@@ -386,8 +389,10 @@ class ModesMixin:
         altgr.clear()
         altgr.update(mapping)
 
-    def _reset_board(self, layout, title: str, what: str, what_acc: str | None = None) -> None:
-        """Дошка -> layout (з підтвердженням), далі Start оптимізує від неї."""
+    def _reset_board(self, layout, title: str, what: str, what_acc: str | None = None,
+                     altgr: dict | None = None, note: str = "") -> None:
+        """Дошка -> layout (з підтвердженням), далі Start оптимізує від неї. altgr — її AltGr-символи (None —
+        типові режиму); note — що ще сказати в плашці."""
         if self.processor.is_running:
             self.status_var.set(f"Спершу зупини оптимізацію (Stop), потім став {what_acc or what}.")
             return
@@ -401,8 +406,8 @@ class ModesMixin:
             return
         if answer and not self.on_save():
             return  # збереження скасоване чи не вдалося — нічого не скидаємо
-        self.set_geometry(self.geometry_name, layout=layout)
-        self.toasts.show(f"На дошці {what} — Start оптимізує від неї.")
+        if self.set_geometry(self.geometry_name, layout=layout, altgr=altgr):
+            self.toasts.show(f"На дошці {what} — Start оптимізує від неї." + (f"\n{note}" if note else ""))
 
     def on_ycuken(self):
         """Дошка -> ЙЦУКЕН (`default` позицій)."""
@@ -487,7 +492,7 @@ class ModesMixin:
                     if entry is not None and not (not entry["char"] and personal.is_filler(key.char)):
                         key.char = entry["char"]
                         key.is_frozen = bool(entry.get("is_frozen"))
-                return layout
+                return personal.fill_empty(layout)
         except (ValueError, KeyError, TypeError):
             pass
         return None

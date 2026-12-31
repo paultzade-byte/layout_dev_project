@@ -37,8 +37,10 @@ class TipsMixin:
             self.button_files: "Файли: відкрити / зберегти розкладку, картинка (Скрін), експорт у систему.",
             self.button_unfreeze: "Розморозити всі клавіші (заморожені правою кнопкою): "
                                   "пошук знову зможе їх переставляти.",
-            self.button_ycuken: "Поставити на дошку стандартну ЙЦУКЕН. "
-                                "Спершу спитає, чи зберегти поточну розкладку.",
+            self.button_ycuken: "Поставити на дошку ЙЦУКЕН або іншу готову українську розкладку. "
+                                "Спершу спитає, чи зберегти поточну.",
+            self.button_compare: ("Сильні й слабкі сторони розкладки на дошці поруч з ЙЦУКЕН та іншими "
+                                  "українськими розкладками."),
             self.button_default: "Повернути вбудовану рекомендовану розкладку. "
                                  "Спершу спитає, чи зберегти поточну.\n"
                                  "Програма стартує з останнього збереженого тобою файлу, "
@@ -201,7 +203,8 @@ class TipsMixin:
                       f"шару ({self._mod_title(self.positions_by_id[holder]) if holder in self.positions_by_id else 'великий палець'})."
                       if key.layer else "")
         if personal.is_filler(key.char):
-            return "Вільне місце на шарі: сюди можна перетягнути літеру." + layer_note
+            return ("Вільне місце на шарі: сюди можна перетягнути літеру"
+                    + (" або клацнути (+) і вписати символ." if self._altgr_layer_spot(widget) else ".") + layer_note)
         if not key.char.strip():
             return "Порожня клавіша — літер тут нема."
         finger = {Finger.PINKY: "мізинець", Finger.RING: "безіменний", Finger.MIDDLE: "середній",
@@ -215,6 +218,8 @@ class TipsMixin:
             text += f" Через шар символів (CYR_S, правий внутрішній тхамб) — «{extra}»."
         elif self._altgr_editable(widget):
             text += " Клацни в правому верхньому куті (+) — додати символ на AltGr."
+        elif self._altgr_layer_spot(widget):
+            text += " Доданий символ: клацни — змінити або прибрати."
         text += layer_note
         if key.position_id in widget.homing_ids:
             text += "\nРиска — як пухирець на F/J справжньої клавіатури: тут лежить вказівний."
