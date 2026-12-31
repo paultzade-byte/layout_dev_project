@@ -8,6 +8,8 @@ import { CorneTranslator, DEFAULT_ROWS, keyboardRows, parseKeyboard } from "../j
 const read = (name) => JSON.parse(readFileSync(new URL(`../data/${name}`, import.meta.url), "utf8"));
 const CORNE = read("default_corne.json");
 const TYPED = " Шбудї      юглях\nжснокт    иіравщ\nФ,пьчц      єзмейʼ\n";
+// інша розкладка на дошці: стартова Corne до 2026-12-30 (й , ф ' на інших місцях)
+const OTHER = parseKeyboard("шбудї юглях\nжснокт иіравщ\n'йпьчц єзме,ф").payload;
 
 test("rows as the author typed them -> positions; round-trip through text and code", () => {
   const r = parseKeyboard(TYPED);
@@ -31,9 +33,9 @@ test("bad keyboard layouts are refused with a reason", () => {
 
 test("every key gives the letter of the same position, with Shift and AltGr", () => {
   const from = parseKeyboard(TYPED).payload;
-  const tr = new CorneTranslator(from, CORNE);
+  const tr = new CorneTranslator(from, OTHER);
   const a = keymap(from);
-  const b = keymap(CORNE);
+  const b = keymap(OTHER);
   for (const key of Object.keys(a)) assert.equal(tr.translate(a[key][0]), b[key][0], key);
   assert.equal(tr.translate("ʼ"), "ф");          // прошивка шле ʼ
   assert.equal(tr.translate("Ф"), "'");
@@ -46,6 +48,7 @@ test("every key gives the letter of the same position, with Shift and AltGr", ()
   assert.equal(tr.translate("q"), null);
   assert.equal(tr.same, false);
   assert.equal(new CorneTranslator(from, from).same, true);
-  const { g, ...noAltgr } = CORNE;
+  assert.equal(new CorneTranslator(from, CORNE).same, true);   // стартова = та, що на клавіатурі автора
+  const { g, ...noAltgr } = OTHER;
   assert.equal(new CorneTranslator(from, noAltgr).translate("ґ"), "ґ");
 });
