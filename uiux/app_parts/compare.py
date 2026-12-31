@@ -44,6 +44,9 @@ class CompareMixin:
         known = known_layouts.match_board({k.position_id: k.char for k in self.layout.keys}, self.geometry_name)
         return known.name if known else None
 
+    def _has_known_layouts(self) -> bool:
+        return not self.hand_off and bool(known_layouts.for_geometry(self.geometry_name))
+
     def _ukrainian_items(self, menu, ycuken: bool = True):
         if ycuken:
             menu.add_command(label=known_layouts.YCUKEN, command=self.on_ycuken)
@@ -66,5 +69,5 @@ class CompareMixin:
             note = (f"{' '.join(known.spare)} у ній лише на AltGr. Тут вони ще й на вільних клавішах: "
                     "без цього не порахувати штраф.")
         self._reset_board(known_layouts.board_layout(known, self.geometry), name, name,
-                          altgr=known.board_altgr(self._default_altgr()), note=note)
+                          altgr=known.board_altgr(self._default_altgr()) or None, note=note)
         return None

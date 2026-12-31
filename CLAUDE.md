@@ -70,7 +70,8 @@
   «Скрін» зберігає те, що на дошці (`render.save(..., heat=, footer=)`).
 - **«Порівняння»** — `core/evaluator.py` (10 вимірюваних осей БЕЗ ваг moves; бал 0 — випадкова, 100 — найкраща лише за
   віссю; шкала `config/evaluator_scale.json`, після зміни корпусу чи клавіатури — `scripts/layout_polar.py --geometry … --rescale`,
-  ~5–8 хв) -> `core/comparison.py` (без Tk) -> `uiux/compare_window.py` + `uiux/polar.py` (графік) + `uiux/mini_board.py` (мініатюри); кнопка біля «Частота», mixin
+  ~5–8 хв) -> `core/comparison.py` (без Tk) -> `uiux/compare_window.py` + `uiux/polar.py` (графік) + `uiux/mini_board.py` (мініатюри);
+  «Мої розкладки ▾» — `core/user_layouts.py` (дерево теки `layouts_dir()`, лише файли цієї клавіатури); кнопка біля «Частота», mixin
   `app_parts/compare.py`, `_notify_layout_changed` оновлює відкрите вікно. Готові українські розкладки —
   `config/ukrainian_layouts.json` + `core/known_layouts.py` (`spare` — літери ergoLAY лише з AltGr на порожніх клавішах
   дошки: скорер вимагає той самий набір символів; порівняння рахує справжню). Нова розкладка = запис у JSON.
