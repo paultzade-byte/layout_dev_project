@@ -33,8 +33,10 @@ class OptimizationProcessor:
         on_done: Callable[[Layout], None],
         n_iterations: int = 200000,
         on_error: Optional[Callable[[Exception], None]] = None,
+        starts: int = 1,
     ):
-        """on_error(error) — з потоку воркера, якщо пошук упав (напр. рухомих
+        """starts > 1 — ті самі n_iterations на кілька стартів, результат — найкращий.
+        on_error(error) — з потоку воркера, якщо пошук упав (напр. рухомих
         літер менше двох); is_running тоді вже скинуто, on_done не викликається."""
         if self.is_running:
             return  # already running/ignore the state
@@ -63,11 +65,8 @@ class OptimizationProcessor:
                     self.optimizer.sync_full_state(initial_layout)
                     self.optimizer.tabu.clear()  # очистка кеша при рестарті
                     self.optimizer.tabu.append(self.optimizer._signature(initial_layout))
-                result = self.optimizer.run_optimization(
-                    layout=self.optimizer.current_layout,
-                    iterations=n_iterations,
-                    ui_callback=on_progress,
-                )
+                result = self.optimizer.run_multistart(
+                    self.optimizer.current_layout, n_iterations, starts, ui_callback=on_progress)
             except Exception as error:
                 # спершу on_error, потім is_running=False: хто опитує
                 # is_running, вже бачить помилку

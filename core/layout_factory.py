@@ -29,6 +29,7 @@ def build_key_from_position(position: Dict[str, Any]) -> Key:
     char = position.get("default", "")
     if not isinstance(char, str):
         raise TypeError("default must be a string")
+    covers = position.get("covers")    # core/personal.py: чия клавіша, якщо її палець вимкнено
     return Key(
         position_id=position["id"],
         x=float(position.get("x", position["col"])),
@@ -41,6 +42,7 @@ def build_key_from_position(position: Dict[str, Any]) -> Key:
         finger=finger,
         base_cost=float(position.get("base_cost", 1.0)),
         layer=int(position.get("layer", 0)),
+        covers=Finger[covers.upper()] if covers else None,
         char=char,
         is_frozen=position.get("role") == "mod" or not char,
     )

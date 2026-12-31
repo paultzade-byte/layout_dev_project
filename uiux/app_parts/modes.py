@@ -141,7 +141,8 @@ class ModesMixin:
             fresh = {k.position_id: k for k in build_layout(self.geometry).keys}
             for key in layout.keys:
                 f = fresh[key.position_id]
-                key.finger, key.hand, key.home_col, key.base_cost = f.finger, f.hand, f.home_col, f.base_cost
+                key.finger, key.hand, key.home_col = f.finger, f.hand, f.home_col
+                key.base_cost, key.covers = f.base_cost, f.covers
             layout.layer_keys = dict(self.geometry.get("layer_keys") or {})
             return layout
         if self.hand_off and self._finger_specs():

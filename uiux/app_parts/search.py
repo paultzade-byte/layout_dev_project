@@ -2,7 +2,9 @@
 
 import queue
 import sys
+from core import personal
 from core.models import Layout
+from core.mutator import MISSING_FINGER_STARTS
 from uiux.app_parts.consts import SCORE_SCALE
 
 
@@ -27,6 +29,7 @@ class SearchMixin:
                 on_progress=self._on_progress,
                 on_done=self._on_done,
                 on_error=self._on_failed,
+                starts=MISSING_FINGER_STARTS if personal.has_missing_finger(self.geometry) else 1,
             )
         else:
             # кнопки і score оновить _update_layout, коли воркер віддасть результат

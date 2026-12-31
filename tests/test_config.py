@@ -171,3 +171,12 @@ def test_dactyl_thumbs_are_not_letters():
     перевірка набору літер (layout_data_problem) рахує їх літерами."""
     thumbs = [p for p in geometry_config("dactyl")["positions"] if p.get("role") == "mod"]
     assert len(thumbs) == 12 and all(len(p["default"]) > 1 for p in thumbs)
+
+
+def test_corne_start_is_the_authors_keyboard():
+    """«Мастіка-Корне» = те, що на клавіатурі автора (2026-12-30)."""
+    from config.main_config import start_layout
+    rows = ((0, 1, 2, 3, 4, 16, 17, 18, 19, 20), (5, 6, 7, 8, 9, 10, 21, 22, 23, 24, 25, 31),
+            (38, 11, 12, 13, 14, 15, 26, 27, 28, 29, 30, 39))
+    chars = {k.position_id: k.char for k in start_layout("corne_42").keys}
+    assert ["".join(chars[i] for i in ids) for ids in rows] == ["шбудїюглях", "жсноктиіравщ", "ф,пьчцєзмей'"]

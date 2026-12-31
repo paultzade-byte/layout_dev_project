@@ -17,7 +17,8 @@
 
 Похідна геометрія: позиції вимкненої руки, заблоковані й ті, що нікому взяти, —
 прибираються; позиції відсутнього пальця беруть найближчі доступні пальці тієї ж
-руки (як дотичну колонку: home_col = 0): якщо сусідів двоє — ділять клавіші навпіл.
+руки (``covers`` — чия клавіша; вона завжди дорожча, ніж була для свого пальця, а рух на неї вбік —
+розтяг, як у мізинця): якщо сусідів двоє — ділять клавіші навпіл.
 Сила пальця стає вагами: base_cost його клавіш × ``effort_factor`` і ліміт навантаження
 ``finger_load.cap`` × ``load_factor`` (окремо для кожної руки — moves ``finger_load.hand_scale``). Якщо літер більше, ніж клавіш, додаються
 шари: та сама фізична клавіша з ``layer`` 1, 2 (id = layer * LAYER_ID_STEP + id),
@@ -62,6 +63,11 @@ STRENGTH_EFFORT = {1: 1.70, 2: 1.40, 3: 1.15, 4: 1.05, 5: 0.92}
 # решта 0.16). Множник ліміту = LOAD[сила] / LOAD[типова].
 STRENGTH_LOAD = {1: 0.05, 2: 0.10, 3: 0.14, 4: 0.16, 5: 0.20}
 
+# У скільки разів чужа клавіша (палець-замінник замість вимкненого) дорожча, ніж була для свого пальця.
+# Оцінка, не вимір (автор, 2026-12-27; раніше 1.5 — часті літери лишались на клавішах вимкненого мізинця);
+# точне число дасть калібратор.
+DEFAULT_REASSIGN_COST = 2.0
+
 
 @dataclass
 class FingerSpec:
@@ -95,7 +101,7 @@ class HandProfile:
     disabled: Optional[str] = None
     fingers: Dict[Tuple[str, str], FingerSpec] = field(default_factory=dict)
     blocked_positions: Dict[str, List[int]] = field(default_factory=dict)
-    reassign_cost: float = 1.5
+    reassign_cost: float = DEFAULT_REASSIGN_COST
     max_layers: int = 3
 
     def finger(self, hand: str, name: str) -> FingerSpec:
@@ -195,7 +201,7 @@ def profile_from_dict(data: Any) -> Personal:
     if not isinstance(max_layers, int) or isinstance(max_layers, bool) or not 1 <= max_layers <= 4:
         raise ValueError(f"hand.max_layers: ціле 1..4, а не {max_layers!r}")
     hand = HandProfile(disabled, fingers, blocked,
-                       _number(hand_data.get("reassign_cost", 1.5), "hand.reassign_cost", 1.0), max_layers)
+                       _number(hand_data.get("reassign_cost", DEFAULT_REASSIGN_COST), "hand.reassign_cost", 1.0), max_layers)
 
     weights: Dict[str, Dict[str, float]] = {}
     for scope, overrides in (data.get("weights") or {}).items():
@@ -296,6 +302,11 @@ def _cover_plan(geometry: Dict[str, Any], hand: HandProfile) -> Dict[int, str]:
     return plan
 
 
+def has_missing_finger(geometry: Dict[str, Any]) -> bool:
+    """Чи є в похідній геометрії клавіші вимкненого пальця, які бере сусід."""
+    return any(p.get("covers") for p in geometry["positions"])
+
+
 def is_letter_slot(position: Dict[str, Any]) -> bool:
     return position.get("role") != "mod"
 
@@ -356,10 +367,12 @@ def _derive(geometry: Dict[str, Any], hand: HandProfile, geometry_name: str,
                     continue
                 position["covers"] = finger
                 position["finger"] = f"{_HAND_PREFIX[hand_name]}_{cover}"
-                position["home_col"] = 0          # чужа колонка: для пальця-замінника — дотична
-                position["base_cost"] = position.get("base_cost", 1.0) * hand.reassign_cost
-                finger = cover
-            position["base_cost"] = position.get("base_cost", 1.0) * hand.finger(hand_name, finger).effort_factor(finger)
+                # колонку й силу рідного пальця скорер бере з covers (_position_effort); сильний
+                # замінник здешевлює чужу клавішу, але не нижче, ніж вона була для свого пальця
+                factor = max(1.0, hand.reassign_cost * hand.finger(hand_name, cover).effort_factor(cover))
+            else:
+                factor = hand.finger(hand_name, finger).effort_factor(finger)
+            position["base_cost"] = position.get("base_cost", 1.0) * factor
         positions.append(position)
 
     slots = [p for p in positions if is_letter_slot(p)]

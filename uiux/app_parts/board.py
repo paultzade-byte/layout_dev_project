@@ -444,6 +444,7 @@ class BoardMixin:
         key.hand = fresh.hand
         key.finger = fresh.finger
         key.base_cost = fresh.base_cost
+        key.covers = fresh.covers
         key.layer = fresh.layer
 
     def snap_to_slot(self, widget, slot):

@@ -11,9 +11,11 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
-from core import comparison, known_layouts
+from config.paths import layouts_dir
+from core import comparison, known_layouts, user_layouts
 from core.evaluator import AXES, EvaluatorError
 from uiux import mini_board, polar, theme, tooltip
+from uiux.app_parts.buttons import make_menu, popup_below
 from uiux.settings_window import section
 from uiux.theme import ACCENT, ACCENT_TEXT, BG, BUTTON, BUTTON_HOVER, BUTTON_TEXT, FONT, PANEL, TEXT, TEXT_DIM, px
 from uiux.widgets import RoundButton, ScrollBody, keep_on_screen, place_over
@@ -24,6 +26,8 @@ CHART_W, CHART_H, CHART_R = 500, 430, 150
 PREVIEW_W, PREVIEW_GAP = 330, 16          # мініатюри завжди однакові: до трьох — в ряд, чотири — 2×2
 # ширина вікна стала, скільки б розкладок не вибрали: вільне місце — між графіком і списком
 INNER_W, RIGHT_W = 1110, 540
+NAME_MAX = 40            # назва файлу у списку
+MENU_ROWS = 30           # «Мої розкладки»: довгу теку ділимо на стовпці
 HOW = ("Далі від центра — краще. 0 — як середня випадкова розкладка, 100 — найкраще, що можна знайти "
        "лише за цією віссю. Усі 100 разом недосяжні. Площа фігури нічого не означає.")
 
@@ -72,8 +76,13 @@ class CompareWindow:
         self.list_title = section(right, f"Розкладки (до {MAX_PICKED})")
         self.list_frame = tk.Frame(right, bg=BG)
         self.list_frame.pack(fill="x")
-        self.button_file = self._button(right, "Додати файл…", self.on_add_file)
-        self.button_file.pack(anchor="w", pady=(px(6), 0))
+        row = tk.Frame(right, bg=BG)
+        row.pack(anchor="w", pady=(px(6), 0))
+        self.button_mine = self._button(row, "Мої розкладки ▾", self.show_my_layouts)
+        self.button_mine.pack(side="left")
+        self.button_file = self._button(row, "Додати файл…", self.on_add_file)
+        self.button_file.pack(side="left", padx=(px(6), 0))
+        tooltip.add(self.button_mine, lambda: f"Збережені розкладки з теки {layouts_dir()} і її підтек.")
         section(right, "Бали")
         self.table = tk.Frame(right, bg=BG)
         self.table.pack(fill="x")
@@ -109,13 +118,43 @@ class CompareWindow:
         path = filedialog.askopenfilename(parent=self.win, title="Розкладка для порівняння",
                                           initialdir=self.app._dialog_dir(),
                                           filetypes=[("Розкладка (JSON)", "*.json"), ("Усі файли", "*")])
-        if not path:
-            return
+        if path:
+            self.add_path(path)
+
+    def show_my_layouts(self) -> tk.Menu:
+        """Меню розкладок із теки юзера, що підходять до клавіатури; підтеки — підменю."""
+        if getattr(self, "_menu", None) is not None:
+            self._menu.destroy()
+        self._menu = menu = make_menu(self.win)
+        tree = user_layouts.scan(layouts_dir(), self.data.fits)
+        if tree.empty:
+            menu.add_command(label="Нема розкладок для цієї клавіатури", state="disabled")
+        self._fill_menu(menu, tree)
+        return popup_below(menu, self.button_mine)
+
+    def _fill_menu(self, menu: tk.Menu, folder: user_layouts.Folder) -> None:
+        for inner in folder.folders:
+            menu.add_cascade(label=inner.name, menu=self._submenu(menu, inner))
+        if folder.folders and folder.files:
+            menu.add_separator()
+        for i, path in enumerate(folder.files):
+            menu.add_command(label=path.stem, command=lambda p=path: self.add_path(p),
+                             columnbreak=bool(i) and i % MENU_ROWS == 0)
+
+    def _submenu(self, parent: tk.Menu, folder: user_layouts.Folder) -> tk.Menu:
+        menu = make_menu(parent)
+        self._fill_menu(menu, folder)
+        return menu
+
+    def add_path(self, path) -> None:
+        """Файл розкладки — у список і на графік."""
         try:
-            name = self.data.add_file(path, Path(path).stem[:28])
+            name = self.data.add_file(path, Path(path).stem[:NAME_MAX].strip())
         except ValueError as error:            # EvaluatorError і LayoutFileError — теж ValueError
             messagebox.showerror("Порівняння", f"{Path(path).name}: {error}", parent=self.win)
             return
+        if name in self.slots:
+            return                             # уже на графіку
         if len(self.slots) >= MAX_PICKED:      # місця нема — файл показуємо замість останньої
             del self.slots[max(self.slots, key=self.slots.get)]
         self.toggle(name)
@@ -145,7 +184,9 @@ class CompareWindow:
         full = len(self.slots) >= MAX_PICKED
         placeable = {self.data.default, *([known_layouts.YCUKEN] if known_layouts.YCUKEN in self.data.sources else []),
                      *(k.name for k in known_layouts.for_geometry(self.data.geometry_name))}
-        for row, name in enumerate(self.data.sources):
+        # файли — лише поки вибрані: повернути можна з «Мої розкладки», а список не росте з кожною спробою
+        names = [n for n in self.data.sources if n in self.slots or not self.data.from_file(n)]
+        for row, name in enumerate(names):
             slot = self.slots.get(name)
             mark = tk.Canvas(self.list_frame, width=px(30), height=px(14), bg=BG, highlightthickness=0)
             mark.grid(row=row, column=0, padx=(0, px(6)))

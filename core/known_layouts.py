@@ -1,6 +1,7 @@
 """Готові українські розкладки (config/ukrainian_layouts.json) і читання файлів розкладок для оцінки. Без Tk.
 
-Описані для ANSI; ISO має ті самі id клавіш (плюс LSGT, де лишається типовий символ), тож підходять і туди.
+Описані для ANSI або Corne ("keyboard"). ISO має ті самі id клавіш, що ANSI (плюс LSGT, де лишається типовий
+символ), Dactyl — ті самі літерні id, що Corne, тож підходять і туди (same_ids_as у geometry.json).
 """
 
 from __future__ import annotations
@@ -22,6 +23,9 @@ YCUKEN = "ЙЦУКЕН"
 ROW_IDS = ((0, 1, 2, 3, 4, 16, 17, 18, 19, 20, 32, 34, 35), (5, 6, 7, 8, 9, 21, 22, 23, 24, 25, 33),
            (11, 12, 13, 14, 15, 26, 27, 28, 29, 30), (38,))
 EMPTY = "_"
+CORNE = "corne_42"
+CORNE_ROW_IDS = ((0, 1, 2, 3, 4, 16, 17, 18, 19, 20), (5, 6, 7, 8, 9, 10, 21, 22, 23, 24, 25, 31),
+                 (38, 11, 12, 13, 14, 15, 26, 27, 28, 29, 30, 39))
 ALTGR_ID = 1000      # {id: літера} у файлі: id клавіші + 1000 — та сама клавіша з AltGr
 OTHER_KEYBOARD = "це розкладка для іншої клавіатури"
 # рядки Monkeytype ansi -> наші ряди; з цифрового ряду — лише перша клавіша `
@@ -38,6 +42,7 @@ class KnownLayout:
     chars: dict = field(hash=False)      # {id: символ} — справжній базовий шар
     altgr: dict = field(hash=False)      # {літера на клавіші: символ на AltGr}
     spare: dict = field(hash=False)      # {літера лише з AltGr: порожня клавіша, де вона ще й на дошці}
+    keyboard: str = GEOMETRIES[0]
 
     @property
     def altgr_by_id(self) -> dict[int, str]:
@@ -65,14 +70,16 @@ def known_layouts() -> tuple[KnownLayout, ...]:
     data = json.loads(PATH.read_text(encoding="utf-8"))
     out = []
     for item in data["layouts"]:
-        chars = {pid: ch for ids, row in zip(ROW_IDS, item["rows"], strict=True)
+        keyboard = item.get("keyboard", GEOMETRIES[0])
+        chars = {pid: ch for ids, row in zip(CORNE_ROW_IDS if keyboard == CORNE else ROW_IDS, item["rows"], strict=True)
                  for pid, ch in zip(ids, row, strict=True) if ch != EMPTY}
-        out.append(KnownLayout(item["name"], chars, item["altgr"], item["spare"]))
+        out.append(KnownLayout(item["name"], chars, item["altgr"], item["spare"], keyboard))
     return tuple(out)
 
 
 def for_geometry(geometry_name: str) -> tuple[KnownLayout, ...]:
-    return known_layouts() if geometry_name in GEOMETRIES else ()
+    fits = {geometry_name, KEYBOARDS[geometry_name].get("same_ids_as")}
+    return tuple(k for k in known_layouts() if k.keyboard in fits)
 
 
 def board_layout(known: KnownLayout, geometry: dict) -> Layout:
