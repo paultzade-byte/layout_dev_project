@@ -51,6 +51,9 @@
   позиція id 37, ліворуч — місце й палець з `one_hand_positions`; у файлі поле `altgr_side` її запису) і символи
   (клік у правий верхній кут літери: «+» / змінити / порожньо — прибрати; до 12, `layout_codec.MAX_ALTGR`).
   Експорт бере бік з геометрії (`level3(lalt_switch)`, README). Тести — `tests/test_two_hand_altgr.py`.
+  **Однією рукою:** AltGr вільний (лише права) — символи так само, лише на літерах основного шару; AltGr тримає шар
+  (лише ліва) — клік по вільному місцю цього шару (`put_on_layer`, `set_layer_symbol`), набір символів дошки міняється, тож
+  рушій збирається наново (`_rebuild_same_board`). Тести — `tests/test_one_hand_altgr_add.py`.
 - `core/mutator.py` — `LayoutOptimizerSA`: simulated annealing із сумішшю
   мутацій (`mutation_mix`: 85% swap / 15% 3-цикл; `null` — стара драбина
   swap → 3-цикл → подвійний swap) + рестарт з best/reheat + фінальне
@@ -112,6 +115,7 @@
   `python -m core.export LAYOUT.json OUT_DIR`. Фізичні клавіші — `key` у geometry.json.
   З шарами (однією рукою) — `core/export_layers.py`: `.kbd` (Kanata: Windows / Linux / macOS) + `.conf` (keyd) + README, CLI
   `--hand left|right`. Файли переставляють клавіші, літери дає штатна українська ОС (`STOCK` — де в ній знаки); нема — Unicode.
+  keyd: символ поза штатною — послідовність Cancel + цифри і файл `.XCompose` (`compose_text`).
   Режими en / uk, перемикач — `TOGGLES`; тести розбирають файли назад — `tests/test_export_layers.py`.
 - `uiux/render.py` — картинка розкладки (PNG через Pillow / SVG) для будь-якої
   геометрії; `key_cells()` — сітка, спільна з GUI. Для картинок у чат —
