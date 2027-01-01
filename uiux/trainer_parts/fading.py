@@ -21,7 +21,7 @@ class FadingMixin:
         mode = saved.get("trainer_fade") if features.enabled("fading") else "off"
         self.fade_mode = mode if mode in trainer.FADE_MODES else "off"
         self.fade_level, self.fade_letters = trainer.load_fading(self.geometry_name)
-        self.fade_lines = []        # (cpm, точність) рядків на поточному рівні затінення
+        self.fade_lines = []        # (зн/хв, точність, сл/хв) рядків на поточному рівні затінення
         # літера -> клавіша, де її набирають (AltGr-символ — на клавіші своєї літери)
         self.fade_places = {ch: pid for pid, ch in self.chars.items()
                             if ch and (ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT)}
@@ -34,7 +34,7 @@ class FadingMixin:
     def _build_fading(self, parent):
         self.button_fade = _button(parent, "", self._cycle_fade)
         self.button_fade.pack(side="left")
-        tooltip.add(self.button_fade, f"Від {trainer.FADE_CPM} зн/хв схема поступово зникає. Після помилки потрібна клавіша проявляється, "
+        tooltip.add(self.button_fade, f"Від {trainer.fade_wpm():g} сл/хв схема поступово зникає. Після помилки потрібна клавіша проявляється, "
                     "доки її не натиснуто.\n"
                     "Вся клавіатура: блідне на сходинку за тим самим правилом, що й «Сам підвищуй» "
                     "(вимкнено — лише кнопками − +).\n"
@@ -49,7 +49,7 @@ class FadingMixin:
         self._update_fade_button()
 
     def _update_fade_button(self):
-        title = FADE_TITLES[self.fade_mode] if self.fade_open else f"від {trainer.FADE_CPM} зн/хв"
+        title = FADE_TITLES[self.fade_mode] if self.fade_open else f"від {trainer.fade_wpm():g} сл/хв"
         self.button_fade.config(text=f"Затінення: {title}", state="normal" if self.fade_open else "disabled")
         self.fade_label.config(text=f"{self.fade_level} з {trainer.FADE_STEPS}")
         self.button_fade_less.config(state="normal" if self.fade_level > 0 else "disabled")
@@ -73,18 +73,18 @@ class FadingMixin:
         self._update_fade_button()
         self._paint_board()
 
-    def _fade_line_done(self, line: tuple[float, float]):
+    def _fade_line_done(self, line: tuple[float, float, float]):
         """Рядок дописано: відкрити затінення на потрібній швидкості або зробити наступну сходинку."""
         if not features.enabled("fading"):
             return
         if not self.fade_open and trainer.fade_open(self.history):
             self.fade_open = True
             self._update_fade_button()
-            self.toasts.show(f"{trainer.FADE_CPM} зн/хв є — доступне «Затінення»")
+            self.toasts.show(f"{trainer.fade_wpm():g} сл/хв є — доступне «Затінення»")
         if self.fade_mode == "letters":
             self._merge_session()                # спершу натискання цього рядка -> записи літер
             order = [ch for ch in self.fade_order if ch in self.allowed]
-            trainer.advance(self.fade_letters, set(self.session.text.lower()), order, self.fade_places, line[0])
+            trainer.advance(self.fade_letters, set(self.session.text.lower()), order, self.fade_places, line[2])
             trainer.save_fading(self.geometry_name, self.fade_level, self.fade_letters)
         if self.fade_mode != "all" or not self.auto_level:
             return

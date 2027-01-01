@@ -10,7 +10,7 @@ PLACES = {"о": 1, "а": 2, "ф": 3}
 ORDER = ["о", "а", "ф"]
 
 
-def _typed(text, step_s=0.5, wrong=""):
+def _typed(text, step_s=0.15, wrong=""):
     """Сесія тексту: step_s секунд на знак; літери з wrong — спершу з помилкою."""
     s, now = T.Session(text), 0.0
     for ch in text:
@@ -21,9 +21,9 @@ def _typed(text, step_s=0.5, wrong=""):
     return s
 
 
-def _line(letters, text, cpm=120, **kw):
+def _line(letters, text, wpm=70, **kw):
     T.learn(letters, _typed(text, **kw), PLACES)
-    T.advance(letters, set(text), ORDER, PLACES, cpm)
+    T.advance(letters, set(text), ORDER, PLACES, wpm)
 
 
 def _steps(letters):
@@ -50,9 +50,9 @@ def test_rare_letter_waits_for_frequent():
 def test_no_fading_below_speed():
     letters = {}
     for _ in range(4):
-        _line(letters, "оаф" * 20, cpm=T.FADE_CPM - 1)
+        _line(letters, "оаф" * 20, wpm=T.FADE_WPM - 1)
     assert _steps(letters) == [0, 0, 0]
-    _line(letters, "оаф" * 20, cpm=T.FADE_CPM)
+    _line(letters, "оаф" * 20, wpm=T.FADE_WPM)
     assert _steps(letters) == [1, 0, 0]
 
 
@@ -75,9 +75,17 @@ def test_moved_letter_is_visible_again():
 
 
 def test_board_steps_only_from_speed():
-    fast, slow = [(T.FADE_CPM, 98.0)] * 3, [(T.FADE_CPM - 1, 98.0)] * 3
+    fast, slow = [(330, 98.0, T.FADE_WPM)] * 3, [(330, 98.0, T.FADE_WPM - 1)] * 3
     assert T.board_step_up(fast) and not T.board_step_up(slow) and not T.board_step_up(fast[:2])
-    assert T.fade_open([{"cpm": 20}, {"cpm": 60}]) and not T.fade_open([{"cpm": 59.9}]) and not T.fade_open([])
+    run = {"cpm": 360, "n": 60, "w": 10}             # 360 зн/хв, 6 знаків на слово = 60 сл/хв
+    assert T.fade_open([{**run, "cpm": 90}, run])
+    assert not T.fade_open([{**run, "cpm": 350}]) and not T.fade_open([])
+
+
+def test_threshold_override(monkeypatch):
+    for value, wpm in (("20", 20), ("", T.FADE_WPM), ("0", T.FADE_WPM), ("nan", T.FADE_WPM), ("x", T.FADE_WPM)):
+        monkeypatch.setenv("UKR_FADE_WPM", value)
+        assert T.fade_wpm() == wpm
 
 
 def test_fading_file_roundtrip_and_broken(tmp_path, monkeypatch):
@@ -123,7 +131,7 @@ def _letter_color(tw, ch):
 def test_window_locked_until_speed(window, monkeypatch):
     tw = window()
     assert str(tw.button_fade.cget("state")) == "disabled" and tw.fade_mode == "off"
-    monkeypatch.setattr(type(tw.session), "cpm", lambda self, now: 75.0)
+    monkeypatch.setattr(type(tw.session), "cpm", lambda self, now: 480.0)
     for ch in tw.session.text:
         _press(tw, ch)
     assert str(tw.button_fade.cget("state")) == "normal"
@@ -163,7 +171,7 @@ def test_window_board_fades_and_error_reveals(window):
 def test_window_auto_step_and_letters(window, monkeypatch):
     tw = window()
     tw.fade_open = True
-    monkeypatch.setattr(type(tw.session), "cpm", lambda self, now: 75.0)
+    monkeypatch.setattr(type(tw.session), "cpm", lambda self, now: 480.0)
     tw._cycle_fade()
     for _ in range(3):
         for ch in tw.session.text:

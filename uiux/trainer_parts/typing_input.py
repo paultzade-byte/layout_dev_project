@@ -301,7 +301,7 @@ class InputMixin:
                                                            curve=self.last_curve, words=len(s.text.split())))
             if self.charts_window is not None:
                 self.charts_window.refresh()
-            self._fade_line_done(line)
+            self._fade_line_done(self.done_lines[-1])
             if self.mode not in NO_LEVEL_MODES:      # цитата / свій текст / літери — рівень не міряє
                 self.level_lines.append(line)
             if self.mode not in NO_LEVEL_MODES and self.auto_level and self.level < self.levels - 1 and trainer.should_level_up(self.level_lines):
