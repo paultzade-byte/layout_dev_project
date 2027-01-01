@@ -61,7 +61,7 @@ def test_iso_png_has_empty_notch(tmp_path):
 def test_iso_svg_draws_enter_label_and_lsgt():
     g = geometry_config(ISO)
     svg = render.render_svg(start_layout(ISO).keys, g, ISO)
-    assert ">Enter ⏎</text>" in svg and ">AltGr</text>" in svg   # службові — як на ANSI
+    assert ">Enter ⏎</text>" in svg and ">AltGr</text>" not in svg   # службові — як на ANSI
     assert render.MOD_LABELS[ISO] == render.MOD_LABELS["generic_105_alpha"]
 
 

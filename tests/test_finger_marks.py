@@ -77,8 +77,7 @@ def test_picture_shows_disabled_and_strong(tmp_path):
     layout = personal.fit_chars(build_layout(d), start_layout(CORNE))
     svg = render.render_svg(layout.keys, d, CORNE)
     assert 'id="off"' in svg and svg.count("url(#off)") == 3
-    assert finger_marks.shade(render.FINGER_COLORS[Finger.PINKY], 3, finger_marks.vivid(
-        render.FINGER_COLORS[Finger.PINKY]), render.SLOT, render.KEY_TEXT) in svg
+    assert render.keycap.face_color(Finger.PINKY, step=3) in svg
     assert render.render_png(layout.keys, d, CORNE, tmp_path / "x.png").stat().st_size > 0
     plain = render.render_svg(start_layout(CORNE).keys, geometry_config(CORNE), CORNE)
     assert "url(#off)" not in plain                       # звичайні пальці — картинка, як була

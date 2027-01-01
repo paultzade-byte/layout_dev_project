@@ -210,7 +210,7 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         self.button_auto.pack(side="right")
         tooltip.add(self.button_auto, "Сам підвищуй: коли останні "
                     f"{trainer.LEVEL_UP_LINES} рядки на рівні — з точністю від "
-                    f"{trainer.LEVEL_UP_ACCURACY:.0f}% і рівною швидкістю (розкид до "
+                    f"{trainer.LEVEL_UP_ACCURACY:.0f}%, не повільніше {trainer.LEVEL_UP_WPM:.0f} сл/хв і рівною швидкістю (розкид до "
                     f"{trainer.LEVEL_UP_SPREAD * 100:.0f}%), відкривається наступна порція літер.\n"
                     "Вимкнено — рівень лише повзунком.")
         tip = ("Складність: скільки літер у вправах. Ліворуч — лише домашній ряд, "

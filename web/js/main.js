@@ -463,7 +463,7 @@ function finishLine() {
   store.save(historyKey(), S.runs);
   if (!$("charts").hidden) renderCharts();
   if (isLeveled(S.settings.mode)) {
-    S.levelLines.push([s.cpm(now()), s.accuracy()]);
+    S.levelLines.push([s.cpm(now()), s.accuracy(), s.wpm(now())]);
     if (S.settings.autoLevel && shouldLevelUp(S.levelLines) && S.settings.level < levelCount(S.order) - 1) {
       S.settings.level += 1;
       S.levelLines = [];

@@ -29,6 +29,9 @@ LEVEL_UP_ACCURACY = 95.0  # ... кожен з точністю не нижче, 
 LEVEL_UP_SPREAD = 0.2    # ... і швидкість стабільна: (макс - мін) / середнє
 
 
+LEVEL_UP_WPM = 40.0      # ... і в середньому не нижча, сл/хв (автор, 2027-01-01: на 16 нова літера — зарано)
+
+
 WORD_COUNTS = (10, 20, 30, 40, 50)   # «Слова»: скільки слів у рядку (кнопка-лічильник по колу)
 
 
@@ -188,13 +191,14 @@ def next_word_count(n) -> int:
     return DEFAULT_WORDS
 
 
-def should_level_up(lines: list[tuple[float, float]]) -> bool:
-    """«Сам підвищуй»: останні LEVEL_UP_LINES рядків поточного рівня — кожен з точністю
-    ≥ LEVEL_UP_ACCURACY і швидкість стабільна (розкид ≤ LEVEL_UP_SPREAD від середньої)."""
+def should_level_up(lines: list[tuple[float, float, float]]) -> bool:
+    """«Сам підвищуй»: останні LEVEL_UP_LINES рядків (зн/хв, точність, сл/хв) поточного рівня — кожен з
+    точністю ≥ LEVEL_UP_ACCURACY, середня швидкість ≥ LEVEL_UP_WPM сл/хв і стабільна (розкид ≤ LEVEL_UP_SPREAD)."""
     if len(lines) < LEVEL_UP_LINES:
         return False
     last = lines[-LEVEL_UP_LINES:]
-    cpms = [c for c, _ in last]
+    cpms = [c for c, _, _ in last]
     mean = sum(cpms) / len(cpms)
-    return (all(a >= LEVEL_UP_ACCURACY for _, a in last) and mean > 0
+    return (all(a >= LEVEL_UP_ACCURACY for _, a, _ in last) and mean > 0
+            and sum(w for _, _, w in last) / len(last) >= LEVEL_UP_WPM
             and (max(cpms) - min(cpms)) / mean <= LEVEL_UP_SPREAD)

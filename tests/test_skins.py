@@ -120,13 +120,32 @@ def test_partial_or_broken_skin_falls_back_per_key(monkeypatch, tmp_path):
     assert t.FONT == load_theme(monkeypatch, "nostalgia").FONT and t.MONO_FONT
 
 
-def test_render_keeps_nostalgia_palette():
-    from core.models import Finger
-    from uiux import render
-    assert render.PANEL == OLD["PANEL"] and render.KEY_TEXT == OLD["KEY_TEXT"]
-    assert render.FROZEN_FG == OLD["FROZEN_FG"] and render.SLOT == OLD["SLOT"]
-    assert {f.name: c for f, c in render.FINGER_COLORS.items()} == OLD_FINGERS
-    assert Finger.PINKY in render.FINGER_COLORS
+PICTURE_CHECK = """
+import re, sys
+from config.main_config import geometry_config, start_layout
+from uiux import render, theme
+name = "corne_42"
+svg = render.render_svg(start_layout(name).keys, geometry_config(name), name)
+assert theme.SKIN == sys.argv[1], theme.SKIN
+assert f'<rect width="100%" height="100%" fill="{theme.PANEL}"/>' in svg
+used = set(re.findall('fill="(#[0-9a-fA-F]{6})"', svg))
+for finger, color in theme.FINGER_COLORS.items():
+    if finger.name != "THUMB":
+        assert {color, theme.FINGER_BARS[finger]} & used, (finger, used)
+for c in render._cells(start_layout(name).keys, geometry_config(name), name):
+    assert theme.contrast(c["ink"], c["color"]) >= 4.5, c
+with render.Image.open(render.save(start_layout(name).keys, geometry_config(name), name, sys.argv[2])) as image:
+    assert "#%02x%02x%02x" % image.getpixel((1, 1)) == theme.PANEL.lower()
+"""
+
+
+@pytest.mark.parametrize("skin", json.loads((ROOT / "config" / "skins.json").read_text(encoding="utf-8"))["order"])
+def test_picture_in_colors_of_current_skin(skin, tmp_path):
+    """«Скрін» — у кольорах увімкненого скіна, літери читаються (автор, 2027-01-01)."""
+    env = {**os.environ, "UKR_SKIN": skin, "UKR_FEATURES": "all", "LAYOUT_USER_DIR": str(tmp_path)}
+    done = subprocess.run([sys.executable, "-c", PICTURE_CHECK, skin, str(tmp_path / "x.png")], cwd=ROOT, env=env,
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
 
 
 def test_skin_icon_path(monkeypatch):
