@@ -1,6 +1,7 @@
 """Затінення схеми клавіатури: підказка зникає сходинками, коли людина вже знає клавіші. Без Tk.
 
-Стає доступним, коли рядок набрано від FADE_WPM слів/хв (fade_open), і темнішає лише після таких рядків.
+Стає доступним, коли рядок набрано від порога need слів/хв (fade_open), і темнішає лише після таких рядків;
+поріг обирає людина — FADE_SPEEDS.
 Два види (FADE_MODES): "all" — блідне вся клавіатура, окремий рівень 0..FADE_STEPS (board_step_up);
 "letters" — літери по черзі, від найчастішої до найрідкіснішої (advance): за рядок починає бліднути щонайбільше
 одна нова, вже розпочаті йдуть на сходинку далі, а літера, що збоїть, проявляється.
@@ -26,23 +27,31 @@ VISIBILITY = (1.0, 0.65, 0.4, 0.2, 0.0)   # сходинка -> яка част�
 FADE_STEPS = len(VISIBILITY) - 1
 
 RECENT = 0.08                # вага одного натискання в ковзному середньому (~12 останніх)
-FADE_WPM = 60                # слів/хв: від цієї швидкості затінення доступне і росте
+FADE_SPEEDS = (30, 40, 50, 60)    # слів/хв: пороги на вибір — від якої швидкості затінення доступне і росте
+FADE_WPM = 60                # ... поки людина не обрала
 ACC_KNOWN, ACC_LOST = 90.0, 80.0    # точність літери, %: від якої блідне; нижче якої проявляється
-# те саме за часом до літери: у скільки разів довше за середній знак на FADE_WPM (рідкісні літери повільніші за середнє)
+# те саме за часом до літери: у скільки разів довше за середній знак на порозі (рідкісні літери повільніші за середнє)
 SLOW_KNOWN, SLOW_LOST = 1.5, 3.0
 
 
-def fade_wpm() -> float:
-    """Поріг швидкості, слів/хв; UKR_FADE_WPM=20 — спробувати затінення, ще не маючи 60."""
+def start_fade_wpm(saved) -> float:
+    """Поріг при відкритті тренажера: UKR_FADE_WPM=20 (проба нижче за вибір) -> збережений -> FADE_WPM."""
     try:
         value = float(os.environ.get("UKR_FADE_WPM", ""))
     except ValueError:
-        return FADE_WPM
-    return value if math.isfinite(value) and value > 0 else FADE_WPM
+        value = 0
+    if math.isfinite(value) and value > 0:
+        return value
+    return saved if saved in FADE_SPEEDS and not isinstance(saved, bool) else FADE_WPM
 
 
-def _letter_ms(slow: float) -> float:
-    return slow * 60000 / (fade_wpm() * WORD_CHARS)
+def next_fade_wpm(need: float) -> int:
+    """Наступний поріг по колу; не зі списку (UKR_FADE_WPM) — перший."""
+    return FADE_SPEEDS[(FADE_SPEEDS.index(need) + 1) % len(FADE_SPEEDS)] if need in FADE_SPEEDS else FADE_SPEEDS[0]
+
+
+def _letter_ms(slow: float, need: float) -> float:
+    return slow * 60000 / (need * WORD_CHARS)
 
 
 def next_fade_mode(mode: str) -> str:
@@ -78,43 +87,44 @@ def letter_step(rec: dict | None, key: int | None) -> int:
     return rec["step"] if rec and rec["key"] == key else 0
 
 
-def _known(rec: dict) -> bool:
+def _known(rec: dict, need: float) -> bool:
     return (rec["n"] >= MIN_SAMPLES and rec["acc"] >= ACC_KNOWN
-            and rec["ms"] is not None and rec["ms"] <= _letter_ms(SLOW_KNOWN))
+            and rec["ms"] is not None and rec["ms"] <= _letter_ms(SLOW_KNOWN, need))
 
 
-def _lost(rec: dict) -> bool:
-    return rec["acc"] < ACC_LOST or (rec["ms"] is not None and rec["ms"] > _letter_ms(SLOW_LOST))
+def _lost(rec: dict, need: float) -> bool:
+    return rec["acc"] < ACC_LOST or (rec["ms"] is not None and rec["ms"] > _letter_ms(SLOW_LOST, need))
 
 
-def advance(letters: dict, typed, order: list[str], places: dict[str, int], wpm: float) -> None:
+def advance(letters: dict, typed, order: list[str], places: dict[str, int], wpm: float,
+            need: float = FADE_WPM) -> None:
     """Рядок дописано на швидкості wpm: сходинки літер (на місці). typed — літери цього рядка;
     order — відкриті літери від найчастішої. Нова літера починає, лише коли почали всі частіші за неї."""
     current = {ch: letters[ch] for ch in order if ch in letters and letters[ch]["key"] == places.get(ch)}
     for ch, rec in current.items():
         if ch not in typed or not rec["started"]:
             continue
-        if _lost(rec):
+        if _lost(rec, need):
             rec["step"] = max(0, rec["step"] - 1)
-        elif wpm >= fade_wpm() and _known(rec):
+        elif wpm >= need and _known(rec, need):
             rec["step"] = min(FADE_STEPS, rec["step"] + 1)
-    if wpm < fade_wpm():
+    if wpm < need:
         return
     first = next((ch for ch in order if not (ch in current and current[ch]["started"])), None)
-    if first in current and _known(current[first]):
+    if first in current and _known(current[first], need):
         current[first].update(step=1, started=True)
 
 
-def board_step_up(lines: list[tuple[float, float, float]]) -> bool:
+def board_step_up(lines: list[tuple[float, float, float]], need: float = FADE_WPM) -> bool:
     """Вся клавіатура — на сходинку блідіша: правило «Сам підвищуй», і кожен з рядків — від порога.
     lines — (зн/хв, точність, слів/хв)."""
     return (should_level_up([line[:2] for line in lines])
-            and all(wpm >= fade_wpm() for _, _, wpm in lines[-LEVEL_UP_LINES:]))
+            and all(wpm >= need for _, _, wpm in lines[-LEVEL_UP_LINES:]))
 
 
-def fade_open(history: list[dict]) -> bool:
+def fade_open(history: list[dict], need: float = FADE_WPM) -> bool:
     """Чи затінення вже доступне: хоч один дописаний рядок — від порога."""
-    return any(run_speed(run, "wpm") >= fade_wpm() for run in history)
+    return any(run_speed(run, "wpm") >= need for run in history)
 
 
 # ----------------------------------------------------------------------

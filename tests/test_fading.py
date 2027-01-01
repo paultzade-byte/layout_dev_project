@@ -82,10 +82,26 @@ def test_board_steps_only_from_speed():
     assert not T.fade_open([{**run, "cpm": 350}]) and not T.fade_open([])
 
 
-def test_threshold_override(monkeypatch):
-    for value, wpm in (("20", 20), ("", T.FADE_WPM), ("0", T.FADE_WPM), ("nan", T.FADE_WPM), ("x", T.FADE_WPM)):
+def test_lower_threshold_opens_and_fades():
+    run = {"cpm": 210, "n": 60, "w": 10}             # 35 сл/хв
+    assert T.fade_open([run], 30) and not T.fade_open([run], 40)
+    lines = [(210, 98.0, 35)] * 3
+    assert T.board_step_up(lines, 30) and not T.board_step_up(lines, 40)
+    for need, step in ((30, 1), (40, 0)):
+        letters = {}
+        T.learn(letters, _typed("о" * 20, step_s=0.35), PLACES)     # 0,35 с на знак — ~34 сл/хв
+        T.advance(letters, {"о"}, ORDER, PLACES, 35, need)
+        assert _steps(letters)[0] == step
+
+
+def test_threshold_choice(monkeypatch):
+    monkeypatch.delenv("UKR_FADE_WPM", raising=False)
+    for saved, wpm in ((30, 30), (None, T.FADE_WPM), (35, T.FADE_WPM), ("40", T.FADE_WPM), ([], T.FADE_WPM)):
+        assert T.start_fade_wpm(saved) == wpm
+    assert [T.next_fade_wpm(n) for n in (30, 40, 50, 60, 20)] == [40, 50, 60, 30, 30]
+    for value, wpm in (("20", 20), ("", 50), ("0", 50), ("nan", 50), ("x", 50)):
         monkeypatch.setenv("UKR_FADE_WPM", value)
-        assert T.fade_wpm() == wpm
+        assert T.start_fade_wpm(50) == wpm
 
 
 def test_fading_file_roundtrip_and_broken(tmp_path, monkeypatch):
@@ -135,6 +151,24 @@ def test_window_locked_until_speed(window, monkeypatch):
     for ch in tw.session.text:
         _press(tw, ch)
     assert str(tw.button_fade.cget("state")) == "normal"
+    tw.close()
+
+
+def test_window_threshold_button(window):
+    tw = window()
+    tw.history = [{"cpm": 210, "n": 60, "w": 10}]                 # найкращий рядок — 35 сл/хв
+    assert tw.button_fade_wpm.cget("text") == "від 60 сл/хв" and str(tw.button_fade.cget("state")) == "disabled"
+    tw._cycle_fade_wpm()
+    assert tw.button_fade_wpm.cget("text") == "від 30 сл/хв" and str(tw.button_fade.cget("state")) == "normal"
+    tw._cycle_fade_wpm()
+    assert tw.fade_wpm == 40 and str(tw.button_fade.cget("state")) == "disabled"
+    tw.close()
+    tw = window()                                                 # запам'яталось
+    assert tw.fade_wpm == 40
+    tw.fade_open = True
+    tw._cycle_fade()
+    tw._cycle_fade_wpm()                                   # увімкнене затінення вищий поріг не вимикає
+    assert tw.fade_wpm == 50 and tw.fade_mode == "all" and str(tw.button_fade.cget("state")) == "normal"
     tw.close()
 
 
