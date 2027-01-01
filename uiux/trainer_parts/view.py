@@ -6,7 +6,7 @@ from core import trainer
 from uiux import finger_marks, keycap, render
 from uiux.render import key_cells
 from uiux.theme import (
-    ACCENT, ACCENT_TEXT, FILL_TEXT, FINGER_COLORS, FONT, KEY_STYLE, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, px,
+    ACCENT, ACCENT_TEXT, FILL_TEXT, FINGER_COLORS, FONT, KEY_STYLE, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, ink_on, px,
     ui_scale,
 )
 from uiux.trainer_parts.consts import (
@@ -242,18 +242,36 @@ class ViewMixin:
         layer = self.char_layer.get(nxt.lower()) if nxt else None
         return self.layer_holder.get(layer) if layer else None
 
+    def _ink(self, pid, color: str, face: str, seen: float):
+        """Написи клавіші pid: кольором color, затінені до face; AltGr-символ — за своєю видимістю."""
+        for i, t in enumerate(self.board_boxes[pid][4]):
+            if i and self.fade_mode == "letters" and face != ACCENT:
+                seen = self.fade_visibility(self.altgr.get(self.board_keys[pid][1], ""))
+            self.board.itemconfigure(t, fill=keycap.fade(color, seen, face))
+
+    def _paint_holder(self, pid, rect, seen: float):
+        """Клавіша шару наступної літери: підсвітка блідне разом з літерою, назва клавіші лишається."""
+        face = keycap.fade(ACCENT, seen)
+        if KEY_STYLE == "fill":
+            self.board.itemconfigure(rect, fill=face, outline="", width=0)
+        else:
+            keycap.draw(self.board, *self.board_boxes[pid][:4], None, tag=f"cap{pid}", face=face)
+        ink = ACCENT_TEXT if seen >= 1 else ink_on(face, ACCENT_TEXT, TEXT, KEY_TEXT)
+        for t in self.board_boxes[pid][4]:
+            self.board.itemconfigure(t, fill=ink)
+
     def _paint_board(self):
         nxt = self.session.text[self.session.pos] if not self.session.done else ""
         altgr = self.altgr
         holder = self._next_holder(nxt)
+        next_seen = self.next_visibility(nxt) if nxt else 1.0
+        fading = self.fade_mode != "off"       # затінення стартує з повної клавіатури: і закриті літери видно
         for pid, (rect, ch, finger) in self.board_keys.items():
-            if KEY_STYLE != "fill":
-                self._paint_cap(pid, ch, finger, nxt, pid == holder)
-                continue
             if pid == holder:      # літера на шарі: підсвітити й клавішу, що тримає шар
-                self.board.itemconfigure(rect, fill=ACCENT, outline="", width=0)
-                for t in self.board_boxes[pid][4]:
-                    self.board.itemconfigure(t, fill=ACCENT_TEXT)
+                self._paint_holder(pid, rect, next_seen)
+                continue
+            if KEY_STYLE != "fill":
+                self._paint_cap(pid, ch, finger, nxt, next_seen)
                 continue
             if pid in self.layer_holder.values():     # клавіша шару — завжди видна
                 self.board.itemconfigure(rect, fill=SLOT, outline="", width=0)
@@ -261,46 +279,45 @@ class ViewMixin:
                     self.board.itemconfigure(t, fill=TEXT)
                 continue
             if ch and (ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT):
-                on = ch in self.allowed
+                on = fading or ch in self.allowed
                 mark = self.marks.get(pid, finger_marks.PLAIN)
                 known = _finger(finger) in FINGER_COLORS
                 base = keycap.face_color(_finger(finger), "fill", mark.step) if on and known else SLOT
                 is_next = bool(nxt and nxt != " " and nxt.lower() in trainer.key_outputs(ch, altgr))
                 if is_next:
                     base = ACCENT
+                seen = next_seen if is_next else self.fade_visibility(ch)
+                base = keycap.fade(base, seen)
+                self._ink(pid, FILL_TEXT, base, seen)
                 if mark.cover is not None:      # клавіша вимкненого пальця: штрих замість заливки
-                    self._paint_off(pid, rect, mark, on and not is_next, ch in self.marked and ch != nxt)
+                    self._paint_off(pid, rect, mark, on and not is_next, ch in self.marked and ch != nxt, seen)
                     if on and not is_next:
                         continue
                 if ch in self.marked and ch != nxt:
-                    self.board.itemconfigure(rect, fill=base, outline=ACCENT, width=px(2))
+                    self.board.itemconfigure(rect, fill=base, outline=keycap.fade(ACCENT, seen), width=px(2))
                     continue
                 self.board.itemconfigure(rect, fill=base, outline="", width=0)
             else:
                 self.board.itemconfigure(rect, fill=PANEL, outline="", width=0)
 
-    def _paint_off(self, pid, rect, mark, hatch: bool, focus: bool):
+    def _paint_off(self, pid, rect, mark, hatch: bool, focus: bool, seen: float = 1.0):
         """«Ностальгія»: клавіша вимкненого пальця — ковпачок зі штрихом (hatch) або звичайна заливка."""
-        x0, y0, x1, y1, texts = self.board_boxes[pid]
+        x0, y0, x1, y1, _ = self.board_boxes[pid]
         tag = f"cap{pid}"
         if hatch:
             self.board.itemconfigure(rect, fill="", outline="", width=0)
-            keycap.draw(self.board, x0, y0, x1, y1, None, tag=tag, mark=mark, outline=ACCENT if focus else None)
+            keycap.draw(self.board, x0, y0, x1, y1, None, tag=tag, mark=mark, outline=ACCENT if focus else None,
+                        visibility=seen)
         else:
             self.board.delete(tag)
-        for t in texts:
-            self.board.itemconfigure(t, fill=keycap.OFF_TEXT if hatch else FILL_TEXT)
+        if hatch:
+            self._ink(pid, keycap.OFF_TEXT, SLOT, seen)
 
-    def _paint_cap(self, pid, ch, finger, nxt, holder=False):
+    def _paint_cap(self, pid, ch, finger, nxt, next_seen: float = 1.0):
         """Клавіша схеми в стилі скіна (не fill): ковпачок uiux/keycap.py; наступна літера — ACCENT,
-        закрита — SLOT без мітки пальця, фокус — рамка ACCENT; holder — клавіша шару наступної літери."""
+        закрита — SLOT без мітки пальця, фокус — рамка ACCENT; next_seen — видимість підсвітки («Затінення»)."""
         x0, y0, x1, y1, texts = self.board_boxes[pid]
         tag = f"cap{pid}"
-        if holder:
-            keycap.draw(self.board, x0, y0, x1, y1, None, tag=tag, face=ACCENT)
-            for t in texts:
-                self.board.itemconfigure(t, fill=ACCENT_TEXT)
-            return
         if pid in self.layer_holder.values():     # клавіша шару — завжди видна, нейтральна
             keycap.draw(self.board, x0, y0, x1, y1, None, tag=tag, face=SLOT)
             for t in texts:
@@ -309,16 +326,17 @@ class ViewMixin:
         if not ch or not (ch in trainer.ALPHABET or ch in trainer.WORD_PUNCT):
             self.board.delete(tag)
             return
-        on = ch in self.allowed
+        on = self.fade_mode != "off" or ch in self.allowed
         is_next = bool(nxt and nxt != " " and nxt.lower() in trainer.key_outputs(ch, self.altgr))
         face = ACCENT if is_next else None if on else SLOT
+        seen = next_seen if is_next else self.fade_visibility(ch)
         outline = ACCENT if ch in self.marked and ch != nxt else None
         mark = self.marks.get(pid, finger_marks.PLAIN)
         keycap.draw(self.board, x0, y0, x1, y1, _finger(finger) if on else None, tag=tag,
-                    face=face, outline=outline, mark=mark)
+                    face=face, outline=outline, mark=mark, visibility=seen)
         ink = keycap.OFF_TEXT if mark.cover is not None else KEY_TEXT
-        for t in texts:
-            self.board.itemconfigure(t, fill=ACCENT_TEXT if is_next else ink if on else TEXT_DIM)
+        color = ACCENT_TEXT if is_next else ink if on else TEXT_DIM
+        self._ink(pid, color, keycap.fade(ACCENT, seen) if is_next else SLOT, seen)
 
     def _render(self):
         s = self.session
