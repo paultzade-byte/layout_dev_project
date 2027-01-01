@@ -120,10 +120,13 @@ def test_session_letter_stats_and_merge(tmp_path, monkeypatch):
 
 
 def test_level_up_rule():
-    assert not T.should_level_up([(200, 99), (210, 99)])
-    assert T.should_level_up([(100, 50), (200, 97), (210, 99), (205, 96)])
-    assert not T.should_level_up([(200, 97), (210, 94), (205, 96)])      # точність
-    assert not T.should_level_up([(150, 97), (210, 99), (205, 96)])      # швидкість скаче
+    assert not T.should_level_up([(200, 99, 41), (210, 99, 43)])
+    assert T.should_level_up([(100, 50, 20), (200, 97, 41), (210, 99, 43), (205, 96, 42)])
+    assert not T.should_level_up([(200, 97, 41), (210, 94, 43), (205, 96, 42)])      # точність
+    assert not T.should_level_up([(150, 97, 41), (210, 99, 43), (205, 96, 42)])      # швидкість скаче
+    assert not T.should_level_up([(80, 99, 16), (82, 99, 16), (81, 99, 16)])         # рівно, але повільно
+    assert not T.should_level_up([(195, 99, 39), (200, 99, 40), (199, 99, 39.9)])    # у середньому < 40
+    assert T.should_level_up([(195, 99, 39), (200, 99, 40), (205, 99, 41)])          # рівно 40
 
 
 def test_hard_ngrams_lines():

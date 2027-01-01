@@ -106,7 +106,7 @@
   екземпляр буває тонким, і fontconfig бере не ту насиченість). `theme.register_fonts()` під час імпорту: Linux —
   `FcConfigAppFontAddDir`, Windows — `AddFontResourceExW(FR_PRIVATE)`, macOS — ні (штатні шрифти). Не підключився —
   `_font_or_default` бере шрифт «Ностальгії». Ключі скіна `font` / `mono` / `display` (заголовок «Розкладка»,
-  `DISPLAY_FONT`). Новий шрифт: `BUNDLED_FONTS` у theme + `FAMILIES` у make_fonts (тест звіряє) + THIRD_PARTY_NOTICES. Картинки `uiux/render.py` — завжди палітра «Ностальгії». Нові скіни: емблема «Ї», меню «Файли»
+  `DISPLAY_FONT`). Новий шрифт: `BUNDLED_FONTS` у theme + `FAMILIES` у make_fonts (тест звіряє) + THIRD_PARTY_NOTICES. Картинки `uiux/render.py` — у кольорах і стилі клавіш увімкненого скіна (`cap_layers`), без службових клавіш великих пальців (`without_thumbs`; лишаються ті, що тримають шар). Нові скіни: емблема «Ї», меню «Файли»
   (піктограма; файлові кнопки — невидимі атрибути), «Тренування» по центру (`NEW_LOOK` в app.py).
   `uiux/settings_window.py` — вікно «Налаштування» (шестерня; оптимізатор і «Статистика текстів»): скін, «Іконки програм у
   стилі скіна» (`skin_icons`), «Перезапустити зараз». Іконки скінів — `packaging/icons/skins/<скін>/`, `theme.skin_icon_path`;

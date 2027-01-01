@@ -123,3 +123,21 @@ def test_one_hand_three_layers_arrangement_and_fit():
         assert max(x + w for _, x, _, w in cells) <= rw
         assert max(y + render.cell_height(p, derived, 1.35 * fit) for p, _, y, _ in cells) <= rh + 1
     assert render.layer_arrangement({"layers": None}, "x", 1.0, 100, 100) == (None, 1.0)
+
+
+def test_picture_without_thumb_keys(geometry_name):
+    """Картинка — без службових клавіш великих пальців (автор, 2027-01-01); решта на місці."""
+    from config.main_config import start_layout
+    g = geometry_config(geometry_name)
+    thumbs = [p for p in g["positions"] if p.get("role") == "mod" and p["finger"].endswith("thumb")]
+    cells = render._cells(start_layout(geometry_name).keys, g, geometry_name)
+    assert thumbs and len(cells) == len(g["positions"]) - len(thumbs)
+    assert min(c["x"] for c in cells) == 0 and min(c["y"] for c in cells) == 0
+
+
+def test_picture_keeps_thumb_that_holds_layer():
+    from core import personal
+    _, _, d = personal.personal_setup("corne_42", personal.Personal(hand=personal.HandProfile(disabled="right")))
+    assert d.get("layer_keys")
+    shown = render.without_thumbs(render.key_cells(d, "corne_42"), d)
+    assert set(d["layer_keys"].values()) <= {pos["id"] for pos, *_ in shown}

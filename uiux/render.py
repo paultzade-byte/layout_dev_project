@@ -20,19 +20,13 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from core.models import Finger
-from uiux import finger_marks, smooth
-from uiux.theme import NOSTALGIA as _N, blend
+from uiux import finger_marks, keycap, smooth, theme
+# Картинки (кнопки «Скрін», «На клаву», CLI) — у кольорах увімкненого скіна (автор, 2027-01-01);
+# інший на один раз — змінна UKR_SKIN.
+from uiux.keycap import OFF_FACE, OFF_STRIPE, OFF_TEXT
+from uiux.theme import FROZEN_BG, FROZEN_FG, KEY_FACE, KEY_LINE, KEY_STYLE, KEY_TEXT, PANEL, SLOT, TEXT, TEXT_DIM, blend
 
-# Картинки (кнопки «Скрін», «На клаву», CLI) — завжди в палітрі «Ностальгії», від скіна GUI не
-# залежать: однакові картинки в чаті / README незалежно від того, хто який скін вибрав.
-PANEL, SLOT, TEXT, TEXT_DIM = _N["panel"], _N["slot"], _N["text"], _N["text_dim"]
-KEY_TEXT, FROZEN_BG, FROZEN_FG = _N["key_text"], _N["frozen_bg"], _N["frozen_fg"]
-FINGER_COLORS = {Finger.PINKY: _N["fingers"]["pinky"], Finger.RING: _N["fingers"]["ring"],
-                 Finger.MIDDLE: _N["fingers"]["middle"], Finger.INDEX: _N["fingers"]["index"],
-                 Finger.THUMB: _N["fingers"]["thumb"]}
-
-OFF_STRIPE = blend(TEXT_DIM, SLOT, 0.25)     # штрих клавіші вимкненого пальця (як uiux/keycap.py)
+RADIUS = 3 if KEY_STYLE == "fill" else min(theme.RADIUS, 8)     # кути клавіш на картинці
 
 GAP = 6               # відстань між клавішами (як у GUI)
 SPLIT_GAP = 400       # зсув правої половини спліта (як у GUI)
@@ -244,6 +238,35 @@ def text_center(width: float, height: float, notch: tuple[int, int] | None) -> t
 from core.personal import is_filler  # noqa: E402
 
 
+def without_thumbs(cells: list[tuple], geometry: dict) -> list[tuple]:
+    """Клавіші для картинки — без службових клавіш великих пальців (автор, 2027-01-01). Лишаються ті,
+    що тримають шар (однією рукою): без них не видно, як до шару дістатись."""
+    holders = set((geometry.get("layer_keys") or {}).values())
+    return [c for c in cells if c[0].get("role") != "mod" or c[0]["id"] in holders
+            or not str(c[0].get("finger", "")).endswith("thumb")]
+
+
+def cap_layers(width: int, height: int, finger, step: int = 0, style: str = KEY_STYLE) -> list[tuple]:
+    """Ковпачок літерної клавіші в стилі скіна, як на дошці (uiux/keycap.py): [(x0, y0, x1, y1, радіус, колір)]
+    від її верхнього лівого кута, знизу догори."""
+    w, h, r = width, height, RADIUS
+    face, bar = keycap.face_color(finger, style, step), theme.FINGER_BARS.get(finger, KEY_LINE)
+    size = round(keycap.accent_size(style, step))
+    if style == "bar":
+        return [(0, 0, w, h, r, KEY_LINE), (1, 1, w - 1, h - 1, r, bar), (1, 1, w - 1, h - size, r, face),
+                (1, h // 2, w - 1, h - size, 0, face)]
+    if style == "led":
+        return [(0, 0, w, h, r, blend("#000000", face, 0.35)), (0, 0, w, h - 3, r, face),
+                (2, r // 2 + 3, 2 + size, h - 5 - r // 2, 1, bar)]
+    if style == "ink":
+        return [(size, size, w, h, r, theme.FINGER_COLORS.get(finger, KEY_LINE)), (0, 0, w - size, h - size, r, KEY_LINE),
+                (2, 2, w - size - 2, h - size - 2, max(r - 2, 0), face)]
+    if style == "relief":
+        side = blend(bar, KEY_LINE, 0.3 * step) if step > 0 else KEY_LINE
+        return [(0, 0, w, h, r, side), (0, 0, w, h - size, r, face)]
+    return [(0, 0, w, h, r, face)]
+
+
 def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -> list[dict]:
     """Клавіші з координатами (від 0), підписом і кольором.
     heat — {position_id: {fill, ink, text}} (core.heat.cells): теплова мапа
@@ -256,30 +279,37 @@ def _cells(keys, geometry: dict, geometry_name: str, heat: dict | None = None) -
     holds = {pid: layer for layer, pid in (geometry.get("layer_keys") or {}).items()}   # однією рукою
     marks = finger_marks.marks(geometry)       # сила пальців: густіше / блідіше, вимкнений — штрих
     out = []
-    for pos, x, y, width in key_cells(geometry, geometry_name):
+    shown = without_thumbs(key_cells(geometry, geometry_name), geometry)
+    left, top = min(x for _, x, _, _ in shown), min(y for _, _, y, _ in shown)
+    for pos, x, y, width in shown:
+        x, y = x - left, y - top
         key = by_position.get(pos["id"])
         char = key.char if key is not None else pos.get("default", "")
         if is_filler(char):      # порожнє місце шару (однією рукою)
             char = ""
         is_mod = pos.get("role") == "mod" or not char
         finger = key.finger if key is not None else None
-        color, ink, note = FINGER_COLORS.get(finger, TEXT_DIM) if finger is not None else TEXT_DIM, KEY_TEXT, ""
-        mark, cover = marks.get(pos["id"], finger_marks.PLAIN), ""
+        color, ink, note, height = TEXT_DIM, KEY_TEXT, "", cell_height(pos, geometry)
+        mark, cover, layers = marks.get(pos["id"], finger_marks.PLAIN), "", None
         if heat is None and not is_mod and finger is not None:
             if mark.cover is not None:
-                color, ink, cover = SLOT, TEXT, FINGER_COLORS[mark.cover]
-            elif mark.step:
-                color = finger_marks.shade(color, mark.step, finger_marks.vivid(color), SLOT, KEY_TEXT)
+                color, ink, cover = OFF_FACE, OFF_TEXT, theme.FINGER_BARS[mark.cover]
+            else:
+                color = keycap.face_color(finger, KEY_STYLE, mark.step)
+                ink = theme.FILL_TEXT if KEY_STYLE == "fill" else KEY_TEXT      # як на дошці
+                layers = cap_layers(width, height, finger, mark.step)
         if heat is not None and not is_mod:
             cell = heat.get(pos["id"])
             color, ink, note = (cell["fill"], cell["ink"], cell["text"]) if cell else (SLOT, TEXT_DIM, "")
         out.append({
-            "x": x, "y": y, "w": width, "h": cell_height(pos, geometry),
+            "x": x, "y": y, "w": width, "h": height,
             "notch": cell_notch(pos, geometry),
             "label": labels.get(char, char) if is_mod else char,
             "mod": is_mod,
             "altgr": "" if is_mod else altgr.get(char, ""),
             "color": color, "ink": ink, "note": note, "cover": cover,
+            "layers": layers or [(0, 0, width, height, RADIUS, color)],
+            "lift": 0 if layers is None else round(keycap.lift(mark)),     # борт / смужка стилю під рискою F/J
             "homing": bool(pos.get("homing")),
             "layer_key": f"шар {holds[pos['id']] + 1}" if pos["id"] in holds else "",
         })
@@ -353,10 +383,12 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
             if c["layer_key"]:  # однією рукою: ця клавіша тримає шар — дрібно в лівому верхньому куті
                 draw.text((x0 + 5 * s, y0 + 3 * s), c["layer_key"], font=altgr_font, fill=FROZEN_FG, anchor="la")
         else:
-            _png_shape(draw, x0, y0, c, s, c["color"])
+            for a, b, x1, y1, r, fill in c["layers"]:
+                draw.rounded_rectangle((x0 + a * s, y0 + b * s, x0 + x1 * s - 1, y0 + y1 * s - 1),
+                                       radius=r * s, fill=fill)
             if c["cover"]:  # клавіша вимкненого пальця: штрих і крапка пальця, що її бере
                 x1, y1 = x0 + c["w"] * s - 1, y0 + c["h"] * s - 1
-                smooth.paste_hatch(image, (x0, y0, x1, y1), 3 * s, OFF_STRIPE,
+                smooth.paste_hatch(image, (x0, y0, x1, y1), RADIUS * s, OFF_STRIPE,
                                    finger_marks.HATCH_STEP * s, finger_marks.HATCH_WIDTH * s)
                 d = finger_marks.DOT * s
                 draw.ellipse((x1 - 4 * s - d, y1 - 4 * s - d, x1 - 4 * s, y1 - 4 * s), fill=c["cover"])
@@ -368,7 +400,7 @@ def render_png(keys, geometry: dict, geometry_name: str, path, title: str = "", 
                 draw.text((center[0], y0 + (c["h"] - 3) * s), c["note"], font=note_font,
                           fill=c["ink"], anchor="ms")
         if c["homing"]:  # риска під вказівний (F/J); з тепловою мапою — над відсотком
-            bottom = y0 + (c["h"] - HOMING_BOTTOM - (11 if c["note"] else 0)) * s
+            bottom = y0 + (c["h"] - HOMING_BOTTOM - c["lift"] - (11 if c["note"] else 0)) * s
             half = HOMING_W * s / 2
             draw.rounded_rectangle((center[0] - half, bottom - HOMING_H * s, center[0] + half, bottom),
                                    radius=HOMING_H * s / 2, fill=FROZEN_FG if c["mod"] else c["ink"])
@@ -427,10 +459,11 @@ def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtit
                 parts.append(f'<text x="{x + 5}" y="{y + 12}" font-family="{SVG_FONT}" font-weight="bold" '
                              f'font-size="10" fill="{FROZEN_FG}">{escape(c["layer_key"])}</text>')
         else:
-            parts += _svg_shape(x, y, c, c["color"])
+            parts += [f'<rect x="{x + a}" y="{y + b}" width="{x1 - a}" height="{y1 - b}" rx="{r}" fill="{fill}"/>'
+                      for a, b, x1, y1, r, fill in c["layers"]]
             if c["cover"]:
                 half = finger_marks.DOT / 2
-                parts.append(f'<rect x="{x}" y="{y}" width="{c["w"]}" height="{c["h"]}" rx="3" fill="url(#off)"/>'
+                parts.append(f'<rect x="{x}" y="{y}" width="{c["w"]}" height="{c["h"]}" rx="{RADIUS}" fill="url(#off)"/>'
                              f'<circle cx="{x + c["w"] - 4 - half}" cy="{y + c["h"] - 4 - half}" r="{half}" '
                              f'fill="{c["cover"]}"/>')
             size, fill = 22, c["ink"]
@@ -444,7 +477,7 @@ def render_svg(keys, geometry: dict, geometry_name: str, title: str = "", subtit
             parts.append(f'<text x="{cx}" y="{y + c["h"] - 3}" font-family="{SVG_FONT}" font-size="10" '
                          f'text-anchor="middle" fill="{c["ink"]}">{escape(c["note"])}</text>')
         if c["homing"]:
-            bottom = y + c["h"] - HOMING_BOTTOM - (11 if c["note"] else 0)
+            bottom = y + c["h"] - HOMING_BOTTOM - c["lift"] - (11 if c["note"] else 0)
             parts.append(f'<rect x="{cx - HOMING_W / 2}" y="{bottom - HOMING_H}" width="{HOMING_W}" '
                          f'height="{HOMING_H}" rx="{HOMING_H / 2}" fill="{FROZEN_FG if c["mod"] else c["ink"]}"/>')
     if footer:

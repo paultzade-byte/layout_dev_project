@@ -50,7 +50,7 @@ from core.trainer.words import (  # noqa: F401
     is_alternation, is_roll, alternation_share, alternation_words, roll_targets,
 )
 from core.trainer.stats import (  # noqa: F401
-    STATS_FILE, STAT_FIELDS, MIN_SAMPLES, WEAK_TOP, LEVEL_UP_LINES, LEVEL_UP_ACCURACY, LEVEL_UP_SPREAD,
+    STATS_FILE, STAT_FIELDS, MIN_SAMPLES, WEAK_TOP, LEVEL_UP_LINES, LEVEL_UP_ACCURACY, LEVEL_UP_SPREAD, LEVEL_UP_WPM,
     WORD_COUNTS, DEFAULT_WORDS, _stats_path, load_stats, _clean, save_stats, IMPORTED_FILE, device_id,
     load_imported, save_imported, clear_imported, combined_stats, merge_stats, weak_letters,
     next_word_count, should_level_up,
