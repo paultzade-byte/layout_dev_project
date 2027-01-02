@@ -153,18 +153,24 @@ def devices_fit(b, cdump):
                 lr = [pg.eval_on_selector(f"#{i}", "e=>Math.round(e.getBoundingClientRect().top)")
                       for i in ("lvlDown", "wordsBtn", "sizeDown")]
                 check(len(set(lr)) == 1, f"level/words/size one row: {tag} ({lr})")
-            right = pg.eval_on_selector_all("header button, nav.modes button",
+            right = pg.eval_on_selector_all("header button, nav.modes > button",
                                             "els=>Math.max(...els.filter(e=>e.offsetParent).map(e=>e.getBoundingClientRect().right))")
             check(right <= w + 0.5, f"header and modes inside screen: {tag} ({right:.0f})")
-            rows = pg.eval_on_selector_all("nav.modes button", "els=>els.map(e=>[e.dataset.mode,"
+            rows = pg.eval_on_selector_all("nav.modes > button", "els=>els.map(e=>[e.dataset.mode||'more',"
                                             "Math.round(e.getBoundingClientRect().top),e.scrollWidth<=e.clientWidth+1])")
             tops = {m: t for m, t, _ in rows}
-            check(tops["words"] == tops["classic"] == tops["own"] < tops["alternation"] == tops["rolls"]
+            check(tops["words"] == tops["classic"] == tops["own"] < tops["alternation"] == tops["rolls"] == tops["more"]
                   and all(fit for _, _, fit in rows), f"modes in two rows, labels not clipped: {tag} ({rows})")
             mids = pg.eval_on_selector_all("header.bar > *", "els=>els.map(e=>{const r=e.getBoundingClientRect();return (r.top+r.bottom)/2})")
             check(max(mids) - min(mids) <= 2 and pg.evaluate("document.querySelector('header.bar h1').scrollWidth <= "
                                                       "document.querySelector('header.bar h1').clientWidth + 1"),
                   f"header one row, title not clipped: {tag} ({[round(m) for m in mids]})")
+            pg.click("#moreBtn"); pg.check('input[name="fade"][value="all"]')
+            box = pg.eval_on_selector("#moreMenu", "e=>{const r=e.getBoundingClientRect();return [r.left,r.right,r.bottom,e.scrollWidth-e.clientWidth]}")
+            check(box[0] >= 0 and box[1] <= w and box[2] <= h and box[3] <= 1, f"more menu inside screen: {tag} ({box})")
+            if name.startswith("iPhone 11") and kind == "ansi":
+                pg.screenshot(path=str(SCR / f"more_{name.replace(' ', '_')}.png"))
+            pg.check('input[name="fade"][value="off"]'); pg.click("#moreBtn")
             pg.click("#chartsBtn"); pg.wait_for_timeout(150)
             sw = pg.evaluate("document.documentElement.scrollWidth")
             check(sw <= w, f"charts fit width: {tag} (scrollWidth {sw})")
@@ -209,6 +215,42 @@ try:
     page.click('[data-mode="classic"]'); dc = page.evaluate(shade)["dim"]
     page.click('[data-mode="words"]'); page.click("#lvlDown")
     check(dc==0 and page.evaluate(shade)==d0, "classic: full board; back in words: dimmed again")
+    # «Ще ▾»: «Літери» (вибір, рядок, рамка на дошці) і «Затінення» (рівень, підсвітка, помилка, перезавантаження)
+    page.click("#moreBtn")
+    check(page.is_disabled("#drillStart"), "more menu: nothing chosen, no start")
+    for ch in "жф": page.click(f'#drillList button:text-is("{ch}")')
+    page.click("#drillStart")
+    grams = "".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)")).split(" ")
+    check(page.is_hidden("#moreMenu") and all(len(g) in (2, 3) and sum(c in "жф" for c in g) == 1 for g in grams),
+          f"letters: each group has one chosen letter ({grams[:6]})")
+    check(page.text_content("#drillBtn") == "Літери: ж ф" and page.text_content("#moreText") == "Літери"
+          and page.is_hidden("#levelRow") and page.is_hidden("#caps"), "letters: own row, no level, no caps")
+    check(page.eval_on_selector_all("#board .drill", "e=>e.length") == 2, "letters: chosen keys framed")
+    page.click("#drillBtn"); page.check('input[name="fade"][value="all"]')
+    for _ in range(4): page.click("#fadeMore")
+    check(page.text_content("#fadeLevel") == "4 з 4" and page.is_disabled("#fadeMore"), "fading: manual level up to 4")
+    page.keyboard.press("Escape")
+    vis = "()=>[...document.querySelectorAll('#board .key span')].filter(e=>getComputedStyle(e).opacity!=='0').length"
+    check(page.is_hidden("#moreMenu") and page.evaluate(vis) == 0 and page.query_selector("#board .next") is None,
+          "fading 4: empty keys, next key not revealed")
+    page.keyboard.press("KeyZ" if code_for(grams[0][0], None)[0] != "KeyZ" else "KeyX")
+    check(page.evaluate(vis) == 1 and page.text_content("#board .next span") == grams[0][0], "fading: mistake reveals the needed key")
+    page.keyboard.press(code_for(grams[0][0], None)[0])
+    check(page.evaluate(vis) == 0, "fading: hidden again after the right key")
+    page.screenshot(path=str(SCR/"phone_fading.png"))
+    page.reload(); page.wait_for_selector("#text span"); page.wait_for_timeout(200)
+    check(page.evaluate(vis) == 0 and page.text_content("#drillBtn") == "Літери: ж ф", "letters and fading persist")
+    page.click("#moreBtn")
+    for lvl in (3, 2, 1, 0):
+        page.click("#fadeLess")
+        page.screenshot(path=str(SCR/f"fade_{lvl}.png"))
+    page.check('input[name="fade"][value="letters"]')
+    check(page.is_hidden("#fadeLevelBox") and page.is_visible("#fadeWpmBox"), "fading by letters: threshold, no level")
+    page.check('input[name="fade"][value="off"]')
+    page.mouse.click(195, 830); page.wait_for_timeout(50)
+    check(page.is_hidden("#moreMenu"), "tap outside closes the menu")
+    page.click('[data-mode="words"]')
+    check(page.evaluate(shade) == d0, "fading off: closed letters dimmed as before")
     # друк перекладачем: правильно весь рядок
     page.click("#stage")
     text = "".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)"))

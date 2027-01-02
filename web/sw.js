@@ -17,6 +17,7 @@ const FILES = [
   "./js/charts.js",
   "./js/codec.js",
   "./js/corne.js",
+  "./js/fading.js",
   "./js/input.js",
   "./js/start.js",
   "./js/storage.js",

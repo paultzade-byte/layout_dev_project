@@ -25,13 +25,17 @@ export const WORD_COUNTS = [10, 20, 30, 40, 50];
 export const DEFAULT_WORDS = 10;
 // історія прогонів (графік «Усі прогони»): записів на розкладку в localStorage
 export const HISTORY_MAX = 300;
-export const HISTORY_MODES = ["words", "alternation", "rolls", "classic", "own"];
+export const HISTORY_MODES = ["words", "alternation", "rolls", "letters", "classic", "own"];
 const MAX_CPM = 3000;
 export const CURVE_MAX = 60;   // точок кривої «Останнього прогону» в записі
 export const LAST_RUN_EMPTY = "Допиши рядок — тут буде, як мінялась швидкість від слова до слова.";
 export const ALL_RUNS_EMPTY = "Кожен дописаний рядок — точка тут.";
 
 const IN_ALPHABET = new Set(ALPHABET);
+// «Літери»: що можна вибрати (літери, апостроф, кома, крапка); поєднань поспіль на літеру; частка триграм
+export const DRILL_CHARS = [...ALPHABET, ...WORD_PUNCT];
+const DRILL_REPEAT = [3, 4];
+const DRILL_TRIGRAM = 0.5;
 
 export function choices(rng, items, weights) {
   const total = weights.reduce((a, b) => a + b, 0);
@@ -216,6 +220,47 @@ export class WordSource {
           : this.pseudoWord(allowed, null, t);
         out.push(w);
         length += w.length + 1;
+      }
+    }
+    return out.join(" ");
+  }
+
+  // Випадкова бі/триграма з letter; сусіди — за коренем частоти біграм (+1: рідкісні теж можливі).
+  // Дзеркало WordSource.drill_gram: , . — наприкінці, апостроф — не на початку.
+  drillGram(letter, fillers, length) {
+    let at = WORD_PUNCT.includes(letter) ? length - 1 : randint(this.rng, letter === "'" ? 1 : 0, length - 1);
+    let gram = letter;
+    const pick = (pair) => choices(this.rng, fillers, fillers.map((c) => Math.sqrt((this.bigrams[pair(c)] || 0) + 1)));
+    while (gram.length < length) {
+      if (at > 0) {
+        gram = pick((c) => c + gram[0]) + gram;
+        at -= 1;
+      } else {
+        gram += pick((c) => gram[gram.length - 1] + c);
+      }
+    }
+    return gram;
+  }
+
+  // «Літери»: по 3–4 бі/триграми поспіль на кожну вибрану літеру, у кожній — рівно одна з вибраних
+  // (вибрано всі — решта знаків з усіх). Дзеркало WordSource.letter_drill_line.
+  letterDrillLine(chosen, allowedList, chars = LINE_CHARS) {
+    const letters = [...new Set(chosen)].filter((c) => DRILL_CHARS.includes(c));
+    const base = [...new Set(allowedList)].filter((c) => IN_ALPHABET.has(c) && c !== "'").sort();
+    if (!letters.length || !base.length) return "";
+    const rest = base.filter((c) => !letters.includes(c));
+    const fillers = rest.length ? rest : base;
+    for (let i = letters.length - 1; i > 0; i--) {
+      const j = randint(this.rng, 0, i);
+      [letters[i], letters[j]] = [letters[j], letters[i]];
+    }
+    const out = [];
+    let length = 0;
+    for (let i = 0; length < chars; i++) {
+      for (let k = randint(this.rng, ...DRILL_REPEAT); k > 0; k--) {
+        const gram = this.drillGram(letters[i % letters.length], fillers, this.rng() < DRILL_TRIGRAM ? 3 : 2);
+        out.push(gram);
+        length += gram.length + 1;
       }
     }
     return out.join(" ");

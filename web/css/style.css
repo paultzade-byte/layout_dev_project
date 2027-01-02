@@ -84,13 +84,30 @@ body.typing #msg { top: max(8px, env(safe-area-inset-top)); bottom: auto; }
 .banner .offer { flex-basis: 100%; margin-top: 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.modes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 8px; }
-/* два ряди: Слова · Класика · Свій текст, під ними Чергування · Перекати (по половині ширини) */
-.modes button { grid-column: span 2; }
-.modes button[data-mode="alternation"], .modes button[data-mode="rolls"] { grid-column: span 3; }
+/* два ряди по три: Слова · Класика · Свій текст, під ними Чергування · Перекати · Ще ▾ */
+.modes { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
 /* режими, рівень і стрілки — нижчі за звичайні кнопки (прохання автора 2026-11-30) */
-.modes button, #levelRow .level button, .nav button, .size button, .words-btn { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
-.modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.modes > button, .drill-btn, #levelRow .level button, .nav button, .size button, .words-btn { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
+.modes > button[aria-pressed="true"], .drill-list button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+/* «Ще ▾» — тренування літер і затінення; шар поверх сторінки, як результати пошуку. Крапка — затінення увімкнено */
+#moreBtn.on::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; background: currentColor; vertical-align: middle; }
+.more-menu {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; padding: 10px 12px;
+  overflow-y: auto; overscroll-behavior: contain;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 28px rgba(0, 0, 0, .28);
+}
+.more-menu fieldset { min-width: 0; }
+.more-menu fieldset:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+.drill-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 5px; margin: 6px 0 10px; }
+.drill-list button { min-height: 38px; padding: 0; font-weight: 600; }
+.more-menu .radio { align-items: center; margin: 0; }
+.more-menu .radio input { margin: 0; accent-color: var(--accent); }
+.more-menu .hint { margin: 6px 0 0; }
+.fade-row { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.fade-row button { min-width: 44px; }
+.fade-row b { min-width: 4ch; text-align: center; font-variant-numeric: tabular-nums; }
+.fade-row select { min-height: 40px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--btn, var(--card)); font-size: 16px; }
+.drill-btn { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .unit-switch { justify-content: flex-start; }
 .unit-switch button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 
@@ -211,6 +228,23 @@ body.typing .tap { visibility: hidden; }
 .board .next { background: var(--focus); color: var(--focus-fg, #222); border-color: var(--focus); }
 /* ще не відкриті літери (main.js, renderBoardShade); прозорість — однаково в усіх скінах */
 .board .key[data-shade="key"]:not(.next), .board .key[data-shade="alt"] small, .board .key[data-shade="main"] span { opacity: .3; }
+/* «Літери»: вибрані — в рамці */
+.board .key.drill:not(.next) { outline: 2px solid var(--accent); outline-offset: -1px; }
+.board .key.drill[data-cap="4"] { outline: 0; }   /* зниклу клавішу рамка не видає */
+/* «Затінення» (main.js, paintFade): клавіша data-cap × літера data-fade = 65 / 40 / 20 / 0 % видимості;
+   порожня клавіша лишається на місці. Підсвітка наступної блідне так само (:root і .next.next — сильніше за скіни) */
+.board .key[data-cap="1"] { opacity: .8; }
+.board .key[data-cap="2"] { opacity: .65; }
+.board .key[data-cap="3"] { opacity: .5; }
+.board .key[data-cap="4"] { opacity: .4; }
+.board .key [data-fade="1"] { opacity: .81; }
+.board .key [data-fade="2"] { opacity: .62; }
+.board .key [data-fade="3"] { opacity: .4; }
+.board .key [data-fade="4"] { opacity: 0; }
+:root .board .key.next.next[data-cap] { border-color: var(--key-line, var(--line)); }
+:root .board .key.next.next[data-cap="1"] { background: color-mix(in srgb, var(--focus) 81%, var(--key-face, var(--key))); }
+:root .board .key.next.next[data-cap="2"] { background: color-mix(in srgb, var(--focus) 62%, var(--key-face, var(--key))); color: var(--key-fg, var(--fg)); }
+:root .board .key.next.next[data-cap="3"] { background: color-mix(in srgb, var(--focus) 40%, var(--key-face, var(--key))); color: var(--key-fg, var(--fg)); }
 /* Corne: 6 + проміжок + 6 колонок; 13,6 ширини клавіші й 12 проміжків мають влізти в телефон */
 .board .corne {
   --k: min(calc((var(--board-w) - 40px - 36px) / 13.6), calc(44px * var(--board-scale)), var(--k-fit, 999px));
@@ -263,7 +297,7 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   body { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .bar { margin-bottom: 6px; }
   .modes { margin-bottom: 6px; }
-  .modes button { padding-left: 6px; padding-right: 6px; white-space: nowrap; font-size: 15px; }
+  .modes > button { padding-left: 6px; padding-right: 6px; white-space: nowrap; font-size: 15px; }
   .row-ctl { gap: 4px 12px; margin-bottom: 6px; }
   .check { min-height: 36px; }
   main#stage { padding: 10px 12px; }
@@ -283,6 +317,7 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
 }
 /* найвужчі (iPhone SE 1 — 320 px): тісніше, щоб той самий ряд не переносився */
 @media (max-width: 350px) {
+  .modes > button { padding-left: 2px; padding-right: 2px; font-size: 14px; }
   #levelRow { column-gap: 4px; }
   .level { gap: 2px; }
   .level button { min-width: 30px; }
@@ -313,7 +348,7 @@ legend { font-weight: 700; padding: 0 4px 0 0; }
   .bar { grid-area: bar; margin-bottom: 6px; }
   .bar h1 { font-size: 16px; }
   .modes { grid-area: modes; margin-bottom: 6px; }
-  .modes button { padding-left: 8px; padding-right: 8px; white-space: nowrap; font-size: 15px; }
+  .modes > button { padding-left: 8px; padding-right: 8px; white-space: nowrap; font-size: 15px; }
   #banner { grid-area: banner; padding: 6px 10px; margin-bottom: 6px; }
   #levelRow { grid-area: level; }
   #lookRow { grid-area: look; }

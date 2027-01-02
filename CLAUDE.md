@@ -188,6 +188,7 @@
   «Графіки» (`uiux/trainer_charts.py`: останній прогін по словах — `speed_curve`, усі прогони); веб — те саме (`web/js/charts.js`, 📈).
   «Затінення» (прапорець `fading`, експеримент): `core/trainer/fading.py` + `uiux/trainer_parts/fading.py` — схема зникає вся за
   рівнем або по літерах (від найчастішої), від порога на вибір 30/40/50/60 сл/хв (типово 60; `UKR_FADE_WPM=20` — проба з нижчим); свій файл `trainer_fading.json`.
+  Веб (без прапорця): `web/js/fading.js` — дзеркало правил, приклади — `vectors.json` «fading» (`build_web_data.py`).
   Кожен прогін має номер № і криву: «протестуй десктоп» → `scripts/trainer_runs.py --last N` / `--run №`.
   Стан — WORKLOG «Наступні кроки» -9.
 - `web/` — веб-тренажер для телефона (GitHub Pages, статичний, без залежностей): опис, формат коду v1,

@@ -54,6 +54,31 @@
   <button type="button" data-mode="own" data-group="save" aria-pressed="false">Свій текст</button>
   <button type="button" data-mode="alternation" data-group="run" aria-pressed="false" title="Слова, де руки чергуються: ліва-права-ліва…">Чергування</button>
   <button type="button" data-mode="rolls" data-group="picture" aria-pressed="false" title="Найчастіші пари сусідніми пальцями однієї руки">Перекати</button>
+  <button id="moreBtn" type="button" data-group="train" aria-pressed="false" aria-expanded="false" aria-controls="moreMenu" title="Тренування літер і затінення схеми"><span id="moreText">Ще</span> ▾</button>
+  <div id="moreMenu" class="more-menu" hidden>
+    <fieldset>
+      <legend>Тренування літер</legend>
+      <div id="drillList" class="drill-list" role="group" aria-label="Які літери тренувати"></div>
+      <div class="buttons">
+        <button id="drillStart" type="button" class="primary">Тренувати</button>
+        <button id="drillClear" type="button">Зняти вибір</button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Затінення схеми</legend>
+      <label class="radio"><input type="radio" name="fade" value="off"> <span>Вимкнено</span></label>
+      <label class="radio"><input type="radio" name="fade" value="all"> <span>Уся клавіатура</span></label>
+      <label class="radio"><input type="radio" name="fade" value="letters"> <span>По літерах, від найчастішої</span></label>
+      <div id="fadeLevelBox" class="fade-row">
+        <span>Рівень</span>
+        <button id="fadeLess" type="button" aria-label="Схема видніша">−</button>
+        <b id="fadeLevel">0 з 4</b>
+        <button id="fadeMore" type="button" aria-label="Схема блідіша">+</button>
+      </div>
+      <label id="fadeWpmBox" class="fade-row">Блідне від <select id="fadeWpm"></select> сл/хв</label>
+      <p id="fadeHint" class="hint"></p>
+    </fieldset>
+  </div>
 </nav>
 
 <section id="levelRow" class="row-ctl">
@@ -73,8 +98,9 @@
 </section>
 
 <section id="lookRow" class="row-ctl" hidden>
-  <label class="check"><input id="caps" type="checkbox"> Великі</label>
-  <label class="check"><input id="punct" type="checkbox"> Розділові</label>
+  <button id="drillBtn" type="button" class="drill-btn" title="Вибрати інші літери" hidden></button>
+  <label class="check" data-look><input id="caps" type="checkbox"> Великі</label>
+  <label class="check" data-look><input id="punct" type="checkbox"> Розділові</label>
 </section>
 
 <section id="classicRow" class="row-ctl" hidden>

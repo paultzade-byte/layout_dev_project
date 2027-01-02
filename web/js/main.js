@@ -14,8 +14,12 @@ import {
   mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP, WORD_COUNTS, DEFAULT_WORDS, nextWordCount,
   speedCurve, cleanHistory, historyRecord, nextRunIndex, lastRunCaption, allRunsCaption, HISTORY_MAX,
   wordCount, runSpeed, runCurve, UNITS,
-  keyFingers, rollTargets, seeded,
+  keyFingers, rollTargets, seeded, DRILL_CHARS, MIN_SAMPLES,
 } from "./trainer.js";
+import {
+  FADE_MODES, FADE_STEPS, FADE_SPEEDS, FADE_WPM, BOARD_LINES, BOARD_ACCURACY,
+  fadePlaces, fadeOrder, learn, letterStep, advance, boardStepUp, cleanFading,
+} from "./fading.js";
 import { drawChart } from "./charts.js";
 import { quoteText, quoteWords, textChunks, samePlace, searchQuotes, quoteSource } from "./text.js";
 import { startLayout, ownHash } from "./start.js";
@@ -23,10 +27,11 @@ import { fillAbout } from "./about.js";
 import { SKINS, SKINS_ENABLED, cleanSkinSettings, applySkin } from "./skins.js";
 
 const $ = (id) => document.getElementById(id);
-const MODES = ["words", "alternation", "rolls", "classic", "own"];
+const MODES = ["words", "alternation", "rolls", "letters", "classic", "own"];
 // згенеровані рядки з рівнями (відкриті літери); «Великі» / «Розділові» не діють
 const LEVELED = ["words", "alternation", "rolls"];
 const isLeveled = (m) => LEVELED.includes(m);
+const isGenerated = (m) => isLeveled(m) || m === "letters";   // «Літери» — теж згенеровані, але без рівнів
 const INPUTS = ["translate", "asis"];
 const SIZES = [18, 20, 22, 24, 27, 30, 34, 38];
 const MAX_OWN = 150_000;      // символів свого тексту, що зберігаємо
@@ -56,6 +61,10 @@ const S = {
   lastLine: null,         // [зн/хв, точність, помилки, сл/хв] останнього завершеного рядка
   justDone: false,        // рядок щойно завершено: один пробіл «за інерцією» — не помилка
   runs: [],               // історія дописаних рядків цієї розкладки (графік «Усі прогони»)
+  drillDraft: new Set(),  // «Ще ▾»: позначені літери, поки не натиснуто «Тренувати»
+  fade: cleanFading(null),   // «Затінення»: {level, letters} цієї розкладки
+  fadePlaces: new Map(), fadeOrder: [],
+  fadeLines: [],          // рядки на поточному рівні затінення
   settings: {},
 };
 
@@ -73,6 +82,9 @@ function loadSettings() {
     size: store.int(s.size, 3, 0, SIZES.length - 1),
     board: store.bool(s.board, true),
     words: store.oneOf(s.words, WORD_COUNTS, DEFAULT_WORDS),   // «Слова»: слів у рядку
+    drill: store.str(s.drill, "", 64),                         // «Літери»: вибрані
+    fade: store.oneOf(s.fade, FADE_MODES, "off"),              // «Затінення» — поверх будь-якого режиму
+    fadeWpm: store.oneOf(s.fadeWpm, FADE_SPEEDS, FADE_WPM),
     chartUnit: store.oneOf(s.chartUnit, Object.keys(UNITS), "cpm"),   // 📈: зн/хв чи сл/хв
     ...cleanSkinSettings(s),   // skin, skinIcon — ⚙ → Вигляд (js/skins.js)
   };
@@ -118,7 +130,13 @@ function setLayout(payload, source) {
   S.levelLines = [];
   S.lastLine = null;
   S.justDone = false;
+  S.fade = cleanFading(store.load(fadingKey(), null));
+  S.fadePlaces = fadePlaces(payload);
+  S.fadeOrder = fadeOrder(S.fadePlaces, S.data.corpus.unigrams);
+  S.fadeLines = [];
   S.settings.level = Math.min(S.settings.level, levelCount(S.order) - 1);
+  if (S.settings.mode === "letters" && !drillLetters().length) S.settings.mode = "words";
+  toggleMore(false);
   $("layoutName").textContent = payload.n;
   $("layoutName2").textContent = payload.n;
   renderBanner();
@@ -357,8 +375,12 @@ function lineForWords() {
   return S.ws.line(letters, focus, LINE_CHARS, weak, S.settings.words);
 }
 
+// «Літери»: вибрані, що є на цій розкладці
+const drillLetters = () => DRILL_CHARS.filter((c) => S.settings.drill.includes(c) && S.order.letters.includes(c));
+
 // рядок згенерованого режиму на рівні lv (ws — інший генератор для зразків висоти)
 function lineFor(mode, lv = S.settings.level, ws = S.ws) {
+  if (mode === "letters") return ws.letterDrillLine(drillLetters(), allLetters());
   const letters = lettersAt(S.order, lv);
   const focus = lv > 0 ? letters[letters.length - 1] : null;
   if (mode === "alternation") return ws.alternationLine(letters, S.fingers, focus);
@@ -382,7 +404,7 @@ function newLine(fresh = false, nav = null) {
   const m = S.settings.mode;
   let text = "";
   $("source").textContent = "";
-  if (isLeveled(m)) {
+  if (isGenerated(m)) {
     const same = nav === "restart" && S.session;
     text = same ? S.session.text.join("") : m === "words" ? lineForWords() : lineFor(m);
     if (m === "rolls") $("source").textContent = rollsCaption();
@@ -429,7 +451,7 @@ function newLine(fresh = false, nav = null) {
 
 function updateNav() {
   const m = S.settings.mode;
-  $("prev").disabled = isLeveled(m) || (m === "classic" ? S.hIdx <= 0 : S.cIdx <= 0);
+  $("prev").disabled = isGenerated(m) || (m === "classic" ? S.hIdx <= 0 : S.cIdx <= 0);
 }
 
 const now = () => performance.now() / 1000;
@@ -441,7 +463,7 @@ function typeChar(ch) {
   S.justDone = false;
   // пробіл після останнього слова попереднього рядка: без помилки і без старту таймера
   if (justDone && ch === " " && s.pos === 0 && s.errors === 0 && s.text[0] !== " ") return;
-  s.type(fit(ch, !isLeveled(S.settings.mode) && S.settings.caps), now());
+  s.type(fit(ch, !isGenerated(S.settings.mode) && S.settings.caps), now());
   renderText();
   renderBoardHighlight();
   renderMeta();
@@ -463,6 +485,7 @@ function finishLine() {
   if (S.runs.length > HISTORY_MAX) S.runs = S.runs.slice(-HISTORY_MAX);
   store.save(historyKey(), S.runs);
   if (!$("charts").hidden) renderCharts();
+  fadeLineDone(s);      // до «Сам підвищуй»: відкриті літери — ще цього рядка
   if (isLeveled(S.settings.mode)) {
     S.levelLines.push([s.cpm(now()), s.accuracy(), s.wpm(now())]);
     if (S.settings.autoLevel && shouldLevelUp(S.levelLines) && S.settings.level < levelCount(S.order) - 1) {
@@ -473,7 +496,7 @@ function finishLine() {
     }
   }
   if (S.settings.mode === "own") store.save("ownIdx", S.cIdx + 1);
-  setTimeout(() => newLine(false, isLeveled(S.settings.mode) ? null : "next"), 350);
+  setTimeout(() => newLine(false, isGenerated(S.settings.mode) ? null : "next"), 350);
 }
 
 // ---------------------------------------------------------------- рендер
@@ -510,7 +533,7 @@ function renderText() {
 const MAX_TEXT_LINES = 6;
 const WORDS_TEXT_LINES = 3;   // «Слова» по 10 слів: рядки короткі й випадкові — вікно менше
 // 20–50 слів — довгий текст, як цитата: до MAX_TEXT_LINES (fitScreen зменшить на низькому екрані)
-const maxTextLines = () => (S.settings.mode === "words" && S.settings.words > DEFAULT_WORDS || !isLeveled(S.settings.mode)
+const maxTextLines = () => (S.settings.mode === "words" && S.settings.words > DEFAULT_WORDS || !isGenerated(S.settings.mode)
   ? MAX_TEXT_LINES : WORDS_TEXT_LINES);   // «Чергування» / «Перекати» — короткі рядки, як «Слова» по 10
 const MIN_TEXT_LINES = 3;
 let textLines = MAX_TEXT_LINES;   // менше — коли екран низький (fitScreen)
@@ -564,7 +587,7 @@ function reserveStage(text = null) {
     reserve.chunks = S.chunks;
     reserve.chunksGen += 1;
   }
-  const key = [S.settings.mode, S.settings.size, S.settings.caps, S.settings.punct, width, S.settings.words,
+  const key = [S.settings.mode, S.settings.size, S.settings.caps, S.settings.punct, width, S.settings.words, S.settings.mode === "letters" ? S.settings.drill : "",
     S.settings.mode === "own" ? reserve.chunksGen : "", S.code, textLines].join("|");
   const height = (texts) => Math.min(reserve.cap, Math.ceil(measure("text", font, width, texts)));
   if (key !== reserve.key) {
@@ -682,6 +705,10 @@ function renderMeta() {
   $("classicRow").hidden = m !== "classic";
   $("ownRow").hidden = m !== "own";
   $("lookRow").hidden = isLeveled(m);
+  document.querySelectorAll("[data-look]").forEach((el) => { el.hidden = isGenerated(m); });
+  $("drillBtn").hidden = m !== "letters";
+  if (m === "letters") $("drillBtn").textContent = `Літери: ${drillLetters().join(" ")}`;
+  syncMoreButton();
   placeSize(m);
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
   if (isLeveled(m)) {
@@ -785,22 +812,190 @@ function renderBoard() {
 }
 
 // режими з рівнями: ще не відкриті літери на дошці затінені (у «Класиці» і «Своєму тексті» — жодної)
+// «Затінення» стартує з повної клавіатури, тож з ним і закриті літери видно. У «Літерах» вибрані — в рамці.
 function renderBoardShade() {
-  const leveled = isLeveled(S.settings.mode);
+  const leveled = isLeveled(S.settings.mode) && S.settings.fade === "off";
+  const drill = S.settings.mode === "letters" ? drillLetters() : [];
   for (const el of $("board").querySelectorAll(".key")) {
     const levels = S.levels[el.dataset.key];   // пробіл і великі пальці Corne літер не мають
     const shade = leveled && levels ? keyShade(levels[0], levels[2], S.order, S.settings.level) : null;
     if (shade) el.dataset.shade = shade;
     else delete el.dataset.shade;
+    el.classList.toggle("drill", Boolean(levels) && (drill.includes(levels[0]) || drill.includes(levels[2])));
   }
+}
+
+// ---------------------------------------------------------------- «Затінення» (правила — js/fading.js)
+const fadingKey = () => `fading.${layoutId(S.payload)}`;
+const saveFading = () => store.save(fadingKey(), S.fade);
+
+// щойно відкрита літера, яку ще майже не набирали: її місця людина знати не може
+function isNewLetter(ch, stats) {
+  const { mode, level } = S.settings;
+  if (!isLeveled(mode) || level <= 0 || ch !== lettersAt(S.order, level).at(-1)) return false;
+  const rec = stats[ch];
+  return (rec ? rec.hits + rec.misses : 0) < MIN_SAMPLES;
+}
+
+// сходинка літери: 0 — видно повністю, FADE_STEPS — порожня клавіша
+function fadeStep(ch, stats) {
+  if (S.settings.fade === "all") return isNewLetter(ch, stats) ? 0 : S.fade.level;
+  if (S.settings.fade === "letters") return letterStep(S.fade.letters[ch], S.fadePlaces.get(ch));
+  return 0;
+}
+
+function setStep(el, name, step) {
+  if (step) el.dataset[name] = String(step);
+  else delete el.dataset[name];
+}
+
+// next — клавіша наступної літери ch; після помилки вона проявляється, доки її не натиснуто
+function paintFade(next = null, ch = "") {
+  const stats = S.settings.fade === "all" ? allStats() : {};
+  const missed = S.session?.wrongAt.has(S.session.pos);
+  for (const el of $("board").querySelectorAll(".key")) {
+    const levels = S.levels[el.dataset.key];
+    if (!levels) continue;
+    const alt = el.querySelector("small");
+    const shown = el === next && missed;
+    const main = shown ? 0 : fadeStep(levels[0], stats);
+    const second = shown || !alt ? 0 : fadeStep(levels[2], stats);
+    setStep(el.querySelector("span"), "fade", main);
+    if (alt) setStep(alt, "fade", second);
+    const cap = el === next ? (shown ? 0 : fadeStep(ch, stats)) : alt ? Math.min(main, second) : main;
+    setStep(el, "cap", cap);
+    if (el === next && cap === FADE_STEPS) el.classList.remove("next", "shift");
+    else if (el === next && cap > 1) el.classList.remove("shift");
+  }
+}
+
+function fadeLineDone(s) {
+  const { fade, fadeWpm, mode, level } = S.settings;
+  const line = [s.cpm(now()), s.accuracy(), s.wpm(now())];
+  if (fade === "letters") {
+    const open = isLeveled(mode) ? lettersAt(S.order, level) : allLetters();
+    learn(S.fade.letters, s, S.fadePlaces);
+    advance(S.fade.letters, new Set(s.text.map((c) => c.toLowerCase())), S.fadeOrder.filter((c) => open.includes(c)),
+      S.fadePlaces, line[2], fadeWpm);
+    saveFading();
+  } else if (fade === "all") {
+    S.fadeLines.push(line);
+    if (S.fade.level < FADE_STEPS && boardStepUp(S.fadeLines, fadeWpm)) setFadeLevel(S.fade.level + 1);
+  }
+}
+
+function setFadeLevel(level) {
+  S.fade.level = Math.max(0, Math.min(FADE_STEPS, level));
+  S.fadeLines = [];
+  saveFading();
+  syncFade();
+  renderBoardHighlight();
+}
+
+// ---------------------------------------------------------------- меню «Ще ▾»: літери й затінення
+const moreOpen = () => !$("moreMenu").hidden;
+
+function syncMoreButton() {
+  const letters = S.settings.mode === "letters";
+  const fade = S.settings.fade !== "off";
+  $("moreText").textContent = letters ? "Літери" : "Ще";
+  $("moreBtn").setAttribute("aria-pressed", String(letters));
+  $("moreBtn").setAttribute("aria-label", `${letters ? "Тренування літер" : "Ще: тренування літер і затінення схеми"}${fade ? ", затінення увімкнено" : ""}`);
+  $("moreBtn").classList.toggle("on", fade);
+}
+
+function syncFade() {
+  const { fade, fadeWpm, board } = S.settings;
+  document.querySelectorAll('input[name="fade"]').forEach((r) => { r.checked = r.value === fade; });
+  $("fadeWpm").value = String(fadeWpm);
+  $("fadeWpmBox").hidden = fade === "off";
+  $("fadeLevelBox").hidden = fade !== "all";
+  $("fadeLevel").textContent = `${S.fade.level} з ${FADE_STEPS}`;
+  $("fadeLess").disabled = S.fade.level <= 0;
+  $("fadeMore").disabled = S.fade.level >= FADE_STEPS;
+  $("fadeHint").hidden = fade === "off";
+  const rule = fade === "all"
+    ? `На рівень блідіша після ${BOARD_LINES} рівних рядків поспіль від цієї швидкості, з точністю від ${BOARD_ACCURACY}%.`
+    : "За рядок від цієї швидкості зникати починає одна нова літера. Почалися помилки — вона проявляється.";
+  $("fadeHint").textContent = board ? `${rule} Після помилки потрібну клавішу видно.` : "Схему клавіатури сховано: увімкни її в ⚙ → Вигляд.";
+}
+
+function syncDrill() {
+  const buttons = $("drillList").querySelectorAll("button");
+  buttons.forEach((b) => b.setAttribute("aria-pressed", String(S.drillDraft.has(b.textContent))));
+  $("drillStart").disabled = !S.drillDraft.size;
+  $("drillClear").disabled = !S.drillDraft.size;
+}
+
+function placeMore() {
+  if (!moreOpen()) return;
+  const top = $("moreMenu").getBoundingClientRect().top;
+  $("moreMenu").style.maxHeight = `${Math.max(160, Math.floor(window.innerHeight - top - 12))}px`;
+}
+
+function toggleMore(open) {
+  const show = open ?? !moreOpen();
+  $("moreMenu").hidden = !show;
+  $("moreBtn").setAttribute("aria-expanded", String(show));
+  if (!show) return;
+  closeResults();
+  S.drillDraft = new Set(drillLetters());
+  $("drillList").replaceChildren(...DRILL_CHARS.filter((c) => S.order.letters.includes(c)).map((ch) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = ch;
+    b.addEventListener("click", () => {
+      if (!S.drillDraft.delete(ch)) S.drillDraft.add(ch);
+      syncDrill();
+    });
+    return b;
+  }));
+  syncDrill();
+  syncFade();
+  $("moreMenu").scrollTop = 0;
+  placeMore();
+}
+
+function bindMore() {
+  for (const n of FADE_SPEEDS) $("fadeWpm").add(new Option(String(n), String(n)));
+  $("moreBtn").addEventListener("click", () => { toggleMore(); if (!moreOpen()) focusSink(); });
+  $("drillBtn").addEventListener("click", () => toggleMore(true));
+  $("drillClear").addEventListener("click", () => { S.drillDraft.clear(); syncDrill(); });
+  $("drillStart").addEventListener("click", () => {
+    S.settings.drill = DRILL_CHARS.filter((c) => S.drillDraft.has(c)).join("");
+    S.settings.mode = "letters";
+    saveSettings();
+    toggleMore(false);
+    newLine(true);
+    scheduleFit();
+    focusSink();
+  });
+  document.querySelectorAll('input[name="fade"]').forEach((r) => r.addEventListener("change", () => {
+    S.settings.fade = r.value;
+    S.fadeLines = [];
+    saveSettings();
+    syncFade();
+    syncMoreButton();
+    renderBoardShade();
+    renderBoardHighlight();
+  }));
+  $("fadeWpm").addEventListener("change", (e) => { S.settings.fadeWpm = Number(e.target.value); saveSettings(); });
+  $("fadeLess").addEventListener("click", () => setFadeLevel(S.fade.level - 1));
+  $("fadeMore").addEventListener("click", () => setFadeLevel(S.fade.level + 1));
+  // тап поза меню закриває його; #drillBtn сам відкриває
+  document.addEventListener("pointerdown", (e) => {
+    if (moreOpen() && !e.target.closest("#moreMenu, #moreBtn, #drillBtn")) toggleMore(false);
+  });
 }
 
 function renderBoardHighlight() {
   const s = S.session;
   document.querySelectorAll("#board .next").forEach((el) => el.classList.remove("next", "shift"));
-  if (!s || s.done || !S.settings.board) return;
+  if (!S.settings.board) return;
+  if (!s || s.done) { paintFade(); return; }
   const ch = s.text[s.pos];
   if (ch === " ") {
+    paintFade();
     $("board").querySelector('[data-key="SPACE"]')?.classList.add("next");
     return;
   }
@@ -812,8 +1007,10 @@ function renderBoardHighlight() {
       el.classList.add("next");
       if (level % 2 === 1) el.classList.add("shift");
     }
-    break;
+    paintFade(el, ch.toLowerCase());
+    return;
   }
+  paintFade();
 }
 
 // ⚙ → Вигляд: радіокнопки скінів (порядок і назви — js/skins-data.js), зразок кольорів — css/skins.css
@@ -877,6 +1074,10 @@ const sink = () => $("sink");
 const isOwnField = (el) => el && el !== sink() && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
 
 function onKeyDown(e) {
+  if (moreOpen()) {          // меню «Ще ▾»: Esc закриває; клавіші в меню — не друк
+    if (e.key === "Escape") { toggleMore(false); focusSink(); e.preventDefault(); return; }
+    if (e.target !== sink()) return;
+  }
   if (isOwnField(e.target)) return;
   // Esc закриває відкриту панель (⚙ / 📈 / ⓘ), навіть коли фокус лишився в полі друку (iOS: кнопка фокус не бере)
   if (anyPanelOpen() && e.key === "Escape") { toggleSettings(false); toggleCharts(false); toggleAbout(false); e.preventDefault(); return; }
@@ -1074,7 +1275,9 @@ function bind() {
   sink().addEventListener("focus", () => document.body.classList.add("typing"));
   sink().addEventListener("blur", () => document.body.classList.remove("typing"));
 
+  bindMore();
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+    toggleMore(false);
     S.settings.mode = b.dataset.mode;
     closeResults();
     saveSettings();
@@ -1197,6 +1400,10 @@ function bind() {
     S.imported = {};
     store.remove(`stats.${layoutId(S.payload)}`);
     store.remove(`statsIn.${layoutId(S.payload)}`);
+    S.fade = cleanFading(null);      // без статистики схему знову видно повністю
+    S.fadeLines = [];
+    store.remove(fadingKey());
+    renderBoardHighlight();
     renderSettings();
     renderMeta();
   });
@@ -1371,7 +1578,7 @@ async function main() {
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { fitScreen(); placeResults(); if (!$("charts").hidden) renderCharts(); }, 120);
+    resizeTimer = setTimeout(() => { fitScreen(); placeResults(); placeMore(); if (!$("charts").hidden) renderCharts(); }, 120);
   });
   // iOS у PWA не завжди шле resize при повороті
   window.screen?.orientation?.addEventListener?.("change", () => setTimeout(fitScreen, 200));
