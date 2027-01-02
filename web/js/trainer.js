@@ -18,6 +18,7 @@ export const MIN_SAMPLES = 15;
 const LEVEL_UP_LINES = 3;
 const LEVEL_UP_ACCURACY = 95.0;
 const LEVEL_UP_SPREAD = 0.2;
+const LEVEL_UP_WPM = 40;
 export const STAT_FIELDS = ["hits", "misses", "ms", "timed"];
 // «Слова»: скільки слів у рядку — одна кнопка-лічильник по колу (core/trainer.py: WORD_COUNTS)
 export const WORD_COUNTS = [10, 20, 30, 40, 50];
@@ -498,13 +499,15 @@ export function weakLetters(stats, letters = null, n = 5) {
   return out.sort((a, b) => score(b) - score(a)).slice(0, n);
 }
 
-// «Сам підвищуй»: останні 3 рядки рівня з точністю ≥ 95% і стабільною швидкістю
+// «Сам підвищуй»: останні 3 рядки рівня [зн/хв, точність, сл/хв] з точністю ≥ 95% і стабільною швидкістю,
+// в середньому ≥ 40 сл/хв
 export function shouldLevelUp(lines) {
   if (lines.length < LEVEL_UP_LINES) return false;
   const last = lines.slice(-LEVEL_UP_LINES);
   const cpms = last.map((x) => x[0]);
   const mean = cpms.reduce((a, b) => a + b, 0) / cpms.length;
   return last.every((x) => x[1] >= LEVEL_UP_ACCURACY) && mean > 0
+    && last.reduce((a, x) => a + x[2], 0) / last.length >= LEVEL_UP_WPM
     && (Math.max(...cpms) - Math.min(...cpms)) / mean <= LEVEL_UP_SPREAD;
 }
 

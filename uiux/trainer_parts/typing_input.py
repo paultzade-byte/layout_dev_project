@@ -294,7 +294,8 @@ class InputMixin:
         if s.done:
             self._just_done = True
             line = (s.cpm(time.monotonic()), s.accuracy())
-            self.done_lines.append((*line, s.wpm(time.monotonic())))
+            wpm = s.wpm(time.monotonic())
+            self.done_lines.append((*line, wpm))
             self.last_curve = trainer.speed_curve(s.text, s.stamps)
             self.history = trainer.append_history(
                 self.geometry_name, trainer.history_record(line[0], line[1], self.mode, len(s.text),
@@ -303,7 +304,7 @@ class InputMixin:
                 self.charts_window.refresh()
             self._fade_line_done(self.done_lines[-1])
             if self.mode not in NO_LEVEL_MODES:      # цитата / свій текст / літери — рівень не міряє
-                self.level_lines.append(line)
+                self.level_lines.append((*line, wpm))
             if self.mode not in NO_LEVEL_MODES and self.auto_level and self.level < self.levels - 1 and trainer.should_level_up(self.level_lines):
                 level = self.level + 1
                 self.scale.set(level)                # може сам викликати _on_level

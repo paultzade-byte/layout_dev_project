@@ -120,10 +120,13 @@ def test_session_letter_stats_and_merge(tmp_path, monkeypatch):
 
 
 def test_level_up_rule():
-    assert not T.should_level_up([(200, 99), (210, 99)])
-    assert T.should_level_up([(100, 50), (200, 97), (210, 99), (205, 96)])
-    assert not T.should_level_up([(200, 97), (210, 94), (205, 96)])      # точність
-    assert not T.should_level_up([(150, 97), (210, 99), (205, 96)])      # швидкість скаче
+    assert not T.should_level_up([(200, 99, 41), (210, 99, 43)])
+    assert T.should_level_up([(100, 50, 20), (200, 97, 41), (210, 99, 43), (205, 96, 42)])
+    assert not T.should_level_up([(200, 97, 41), (210, 94, 43), (205, 96, 42)])      # точність
+    assert not T.should_level_up([(150, 97, 41), (210, 99, 43), (205, 96, 42)])      # швидкість скаче
+    assert not T.should_level_up([(80, 99, 16), (82, 99, 16), (81, 99, 16)])         # рівно, але повільно
+    assert not T.should_level_up([(195, 99, 39), (200, 99, 40), (199, 99, 39.9)])    # у середньому < 40
+    assert T.should_level_up([(195, 99, 39), (200, 99, 40), (205, 99, 41)])          # рівно 40
 
 
 def test_hard_ngrams_lines():
@@ -1673,3 +1676,55 @@ def test_dactyl_translates_from_corne_layer(tmp_path, monkeypatch):
         if ch and ch.isalpha() and p in new and new[p].isalpha():
             assert tr.translate(ch) == new[p]
     assert tr.translate("ґ") == "ґ"          # Corne: CYR_S, Dactyl: AltGr+г
+
+
+@needs_display
+def test_second_click_does_not_open_second_trainer(tmp_path, monkeypatch):
+    """Два вікна ділили б grab: у першому переставав працювати повзунок «Літери»."""
+    monkeypatch.setenv("LAYOUT_USER_DIR", str(tmp_path))
+    from uiux import app as A, trainer as W
+    root = tk.Tk()
+    try:
+        ui = A.LayoutBuilderApp(root, A.STATISTIC, A.load_moves("corne_42"), geometry_name="corne_42")
+        root.update()
+        button, seen = ui.button_panel.button_train, []
+        wait = tk.Toplevel.wait_visibility
+
+        def click_while_opening(win, *args):
+            seen.append((button.cget("text"), button.cget("state"), ui.on_train()))
+            return wait(win, *args)
+        monkeypatch.setattr(tk.Toplevel, "wait_visibility", click_while_opening)
+        tw = ui.on_train()
+        root.update()
+        assert seen == [("Відкриваю…", "disabled", None)]       # видно, що спрацювало; другий клік — нічого
+        assert (button.cget("text"), button.cget("state")) == ("Тренування", "normal")
+        assert ui.on_train() is tw and len(seen) == 1            # відкрите — те саме вікно
+        assert len([w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w.title() == "Тренування"]) == 1
+        # повзунок «Літери» — справжньою мишею
+        x, y = tw.scale.coords()
+        to, _ = tw.scale.coords(4)
+        tw.scale.event_generate("<Enter>", x=x, y=y)
+        tw.scale.event_generate("<ButtonPress-1>", x=x, y=y)
+        for at in (x + 2, (x + to) // 2, to):
+            tw.scale.event_generate("<B1-Motion>", x=at, y=y)
+        tw.scale.event_generate("<ButtonRelease-1>", x=to, y=y)
+        root.update()
+        assert tw.level == 4
+        tw.close()
+        again = ui.on_train()
+        assert again is not tw and again.win.winfo_exists()
+        again.close()
+        # вікно не відкрилось — кнопка знову жива
+        monkeypatch.setattr(W.TrainerWindow, "__init__", lambda *a, **k: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            ui.on_train()
+        assert button.cget("state") == "normal" and not ui._trainer_opening
+    finally:
+        root.destroy()
+
+
+def test_word_choice_is_remembered_only_for_same_letters():
+    from collections import Counter
+    src = T.WordSource(Counter({"мама": 3, "тато": 2, "кіт": 1}), {})
+    assert src._real(set("мат")) == [("мама", 3)] and src._real(set("мат")) is src._real(set("мат"))
+    assert src._real(set("мато")) == [("мама", 3), ("тато", 2)]

@@ -402,6 +402,8 @@ def test_ycuken_button_resets_board(monkeypatch, tmp_path):
         assert any(ycuken.get(k.position_id) != k.char for k in ui.layout.keys)   # старт — A
         # Скасувати — нічого не міняється
         monkeypatch.setattr(A.messagebox, "askyesnocancel", lambda *a, **k: None)
+        a, b = ui.layout.keys[5], ui.layout.keys[30]         # стартову без змін міняє й без питання
+        a.char, b.char = b.char, a.char
         before = [k.char for k in ui.layout.keys]
         ui.on_ycuken()
         assert [k.char for k in ui.layout.keys] == before

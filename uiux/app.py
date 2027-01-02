@@ -30,6 +30,7 @@ from core.models import Finger, Layout
 from uiux import layer_view, render, settings_window
 from uiux.about import AboutWindow
 from uiux.processors import OptimizationProcessor
+from uiux.heat_switch import HEAT_KINDS
 from uiux.theme import (
     BG, BUTTON, BUTTON_HOVER, BUTTON_TEXT, DISPLAY_FONT, FILL_TEXT, FINGER_COLORS, FONT, PANEL, RADIUS, SLOT, TEXT, TEXT_DIM,
     init_ui_scale, px, set_window_icon, text_on, windows_dpi_aware,
@@ -185,16 +186,11 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self.status_row = tk.Frame(self.root, bg=BG)
         self.status_row.pack(fill="x", padx=(px(22), px(20)), pady=(px(10), 0))
         # теплові мапи: затиснути — показати, поки тримаєш; клік — лишити увімкненою
-        self.heat_shown = None     # що зараз на дошці: None / "freq" / "pain"
-        self.heat_latched = None   # що лишається після відпускання
-        self.heat_buttons = {}
-        for kind, title in (("pain", "Незручність"), ("freq", "Частота")):
-            b = make_button(self.status_row, title, None, small=True)
-            b.pack(side="right", padx=(px(6), 0))
-            for n in (1, 3):
-                b.bind(f"<ButtonPress-{n}>", lambda e, k=kind: self._heat_press(k), add="+")
-                b.bind(f"<ButtonRelease-{n}>", lambda e, k=kind: self._heat_release(k), add="+")
-            self.heat_buttons[kind] = b
+        self._trainer_window, self._trainer_opening = None, False     # on_train
+        self._init_heat()
+        for kind, title in HEAT_KINDS:
+            self._add_heat_button(kind, make_button(self.status_row, title, None, small=True)).pack(
+                side="right", padx=(px(6), 0))
         # «Порівняння»: сильні й слабкі сторони дошки поруч з іншими розкладками (app_parts/compare.py)
         self.button_compare = make_button(self.status_row, "Порівняння", self.show_comparison, small=True)
         self.button_compare.pack(side="right", padx=(px(6), 0))
@@ -312,9 +308,29 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self.toasts.show(f"Картинка: {saved}")
 
     def on_train(self):
-        """Вікно «Тренування» з розкладкою, що зараз на дошці (знімок; модальне)."""
-        if self.processor.is_running:
-            return
+        """Вікно «Тренування» з розкладкою, що зараз на дошці (знімок; модальне) — завжди одне.
+
+        Відкривається помітний час: кнопка одразу показує, що спрацювала. Другий клік у цей час доходить ще до
+        grab_set першого вікна (wait_visibility крутить події) — друге вікно забрало б у нього мишу."""
+        if self.processor.is_running or self._trainer_opening:
+            return None
+        window = self._trainer_window
+        if window is not None and window.win.winfo_exists():
+            window.win.lift()
+            window.win.focus_force()
+            return window
+        button = self.button_panel.button_train
+        title, self._trainer_opening = button.cget("text"), True
+        button.config(text="Відкриваю…", state="disabled")
+        self.root.update_idletasks()
+        try:
+            self._trainer_window = self._open_trainer()
+        finally:
+            self._trainer_opening = False
+            button.config(text=title, state="normal")
+        return self._trainer_window
+
+    def _open_trainer(self):
         from uiux.trainer import TrainerWindow
         # найдорожчі для цієї розкладки бі/триграми — режим «Поєднання»
         self.engine.update_layout(self.layout.keys)

@@ -71,6 +71,8 @@
 - **«Порівняння»** — `core/evaluator.py` (10 вимірюваних осей БЕЗ ваг moves; бал 0 — випадкова, 100 — найкраща лише за
   віссю; шкала `config/evaluator_scale.json`, після зміни корпусу чи клавіатури — `scripts/layout_polar.py --geometry … --rescale`,
   ~5–8 хв) -> `core/comparison.py` (без Tk) -> `uiux/compare_window.py` + `uiux/polar.py` (графік) + `uiux/mini_board.py` (мініатюри);
+  «На дошку» ховає вікно (`hide` / `raise_`, вибір лишається); «Частота» / «Незручність» — мапи мініатюр (кнопки — `uiux/heat_switch.py`,
+  спільні з головним вікном); питання про збереження — лише коли є що втратити (`_is_ready_board`, `_unsaved_changes`);
   «Мої розкладки ▾» — `core/user_layouts.py` (дерево теки `layouts_dir()`, лише файли цієї клавіатури); кнопка біля «Частота», mixin
   `app_parts/compare.py`, `_notify_layout_changed` оновлює відкрите вікно. Готові українські розкладки —
   `config/ukrainian_layouts.json` + `core/known_layouts.py` (`spare` — літери ergoLAY лише з AltGr на порожніх клавішах
@@ -106,7 +108,7 @@
   екземпляр буває тонким, і fontconfig бере не ту насиченість). `theme.register_fonts()` під час імпорту: Linux —
   `FcConfigAppFontAddDir`, Windows — `AddFontResourceExW(FR_PRIVATE)`, macOS — ні (штатні шрифти). Не підключився —
   `_font_or_default` бере шрифт «Ностальгії». Ключі скіна `font` / `mono` / `display` (заголовок «Розкладка»,
-  `DISPLAY_FONT`). Новий шрифт: `BUNDLED_FONTS` у theme + `FAMILIES` у make_fonts (тест звіряє) + THIRD_PARTY_NOTICES. Картинки `uiux/render.py` — завжди палітра «Ностальгії». Нові скіни: емблема «Ї», меню «Файли»
+  `DISPLAY_FONT`). Новий шрифт: `BUNDLED_FONTS` у theme + `FAMILIES` у make_fonts (тест звіряє) + THIRD_PARTY_NOTICES. Картинки `uiux/render.py` — у кольорах і стилі клавіш увімкненого скіна (`cap_layers`), без службових клавіш великих пальців (`without_thumbs`; лишаються ті, що тримають шар). Нові скіни: емблема «Ї», меню «Файли»
   (піктограма; файлові кнопки — невидимі атрибути), «Тренування» по центру (`NEW_LOOK` в app.py).
   `uiux/settings_window.py` — вікно «Налаштування» (шестерня; оптимізатор і «Статистика текстів»): скін, «Іконки програм у
   стилі скіна» (`skin_icons`), «Перезапустити зараз». Іконки скінів — `packaging/icons/skins/<скін>/`, `theme.skin_icon_path`;

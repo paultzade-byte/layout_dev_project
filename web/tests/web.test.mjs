@@ -284,10 +284,12 @@ test("moving average and runs summary", () => {
 });
 
 test("level-up rule", () => {
-  assert.equal(shouldLevelUp([[200, 99], [205, 98]]), false);
-  assert.equal(shouldLevelUp([[200, 99], [205, 98], [210, 97]]), true);
-  assert.equal(shouldLevelUp([[200, 99], [205, 90], [210, 97]]), false);
-  assert.equal(shouldLevelUp([[100, 99], [205, 98], [210, 97]]), false);
+  assert.equal(shouldLevelUp([[200, 99, 41], [205, 98, 42]]), false);
+  assert.equal(shouldLevelUp([[200, 99, 41], [205, 98, 42], [210, 97, 43]]), true);
+  assert.equal(shouldLevelUp([[200, 99, 41], [205, 90, 42], [210, 97, 43]]), false);
+  assert.equal(shouldLevelUp([[100, 99, 41], [205, 98, 42], [210, 97, 43]]), false);
+  assert.equal(shouldLevelUp([[80, 99, 16], [82, 99, 16], [81, 99, 16]]), false);   // рівно, але повільно
+  assert.equal(shouldLevelUp([[195, 99, 39], [200, 99, 40], [205, 99, 41]]), true);
 });
 
 test("stored stats are sanitized", () => {
