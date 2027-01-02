@@ -94,18 +94,19 @@ class FilesMixin:
                 start = self._fit_layout(start)
             if path is not None and start_keys != dict(self.geometry.get("layer_keys") or {}):
                 return True
-        if not self._board_is(start):
-            return True
-        frozen = {k.position_id: bool(k.is_frozen) for k in start.keys}
+        side = (core_altgr.side_from_file(path) if path else None) or core_altgr.DEFAULT_SIDE
+        return not self._board_same(start, self._file_altgr(path, start), side)
+
+    def _board_same(self, layout, altgr: dict | None = None, side: str = core_altgr.DEFAULT_SIDE) -> bool:
+        """Дошка — рівно layout: літери, заморожені клавіші, бік AltGr і його символи (None — типові режиму)."""
+        if not self._board_is(layout):
+            return False
+        frozen = {k.position_id: bool(k.is_frozen) for k in layout.keys}
         if any(frozen.get(k.position_id) != bool(k.is_frozen) for k in self.layout.keys):
-            return True
-        saved_side = (core_altgr.side_from_file(path) if path else None) or core_altgr.DEFAULT_SIDE
-        if not self.hand_off and core_altgr.side_of(self.geometry) != saved_side:
-            return True
-        altgr = self._file_altgr(path, start)
-        if altgr is None:      # файл без AltGr (чи вбудована) — стартує з типових geometry.json
-            altgr = self._default_altgr()
-        return dict(self.geometry.get("altgr") or {}) != dict(altgr)
+            return False
+        if not self.hand_off and core_altgr.side_of(self.geometry) != side:
+            return False
+        return dict(self.geometry.get("altgr") or {}) == dict(self._default_altgr() if altgr is None else altgr)
 
     def _before_restart(self) -> bool:
         """Перед перезапуском: якщо на дошці не те, з чого режим стартує, — спитати, чи зберегти

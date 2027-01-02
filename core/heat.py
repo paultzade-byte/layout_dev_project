@@ -37,14 +37,30 @@ def frequency(keys: List[Key], statistic: Dict) -> Dict[int, float]:
     return {by_char[c].position_id: 100.0 * f / total for c, f in counts.items()}
 
 
+def frequency_by_key(chars: Dict[int, str], altgr: Dict[int, str], statistic: Dict) -> Dict[int, float]:
+    """Те саме для {position_id: символ}; літера, що є лише на AltGr, — натискання клавіші, на якій вона стоїть."""
+    unigrams, base = statistic["unigrams"], set(chars.values())
+    counts = {pid: unigrams[c] for pid, c in chars.items() if c.strip() and c in unigrams}
+    for pid, c in altgr.items():
+        if c not in base and c in unigrams:
+            counts[pid] = counts.get(pid, 0.0) + unigrams[c]
+    total = sum(counts.values()) or 1.0
+    return {pid: 100.0 * f / total for pid, f in counts.items()}
+
+
+def penalty(engine, keys: List[Key]) -> Dict[int, float]:
+    """-> {position_id: штраф через літеру на клавіші}, в одиницях engine. Лишає в engine розкладку keys."""
+    engine.update_layout(keys)
+    by_char = _letters(keys)
+    return {by_char[c].position_id: v for c, v in engine.per_char_penalty().items() if c in by_char}
+
+
 def discomfort(engine, keys: List[Key]) -> Dict[int, float]:
     """-> {position_id: % штрафу} — скільки штрафу розкладки набігає через
     літеру на клавіші (MovementScoringEngine.per_char_penalty; сума = 100)."""
-    engine.update_layout(keys)
-    per_char = engine.per_char_penalty()
-    by_char = _letters(keys)
-    total = sum(v for c, v in per_char.items() if c in by_char) or 1.0
-    return {by_char[c].position_id: 100.0 * v / total for c, v in per_char.items() if c in by_char}
+    values = penalty(engine, keys)
+    total = sum(values.values()) or 1.0
+    return {pid: 100.0 * v / total for pid, v in values.items()}
 
 
 def finger_loads(keys: List[Key], values: Dict[int, float]) -> Dict[tuple, float]:
@@ -94,9 +110,9 @@ def heat_ink(fill: str) -> str:
     return INK_DARK if luminance > 0.179 else INK_LIGHT
 
 
-def cells(values: Dict[int, float], kind: str = "freq") -> Dict[int, dict]:
-    """values {position_id: %} -> {position_id: {fill, ink, text}}; шкала — від 0 до максимуму."""
-    top = max(values.values(), default=0.0) or 1.0
+def cells(values: Dict[int, float], kind: str = "freq", top: float | None = None) -> Dict[int, dict]:
+    """values {position_id: %} -> {position_id: {fill, ink, text}}; шкала — від 0 до top (None — до максимуму)."""
+    top = top or max(values.values(), default=0.0) or 1.0
     out = {}
     for pid, value in values.items():
         fill = heat_color(value / top, kind)

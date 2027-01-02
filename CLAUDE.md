@@ -71,6 +71,8 @@
 - **«Порівняння»** — `core/evaluator.py` (10 вимірюваних осей БЕЗ ваг moves; бал 0 — випадкова, 100 — найкраща лише за
   віссю; шкала `config/evaluator_scale.json`, після зміни корпусу чи клавіатури — `scripts/layout_polar.py --geometry … --rescale`,
   ~5–8 хв) -> `core/comparison.py` (без Tk) -> `uiux/compare_window.py` + `uiux/polar.py` (графік) + `uiux/mini_board.py` (мініатюри);
+  «На дошку» ховає вікно (`hide` / `raise_`, вибір лишається); «Частота» / «Незручність» — мапи мініатюр (кнопки — `uiux/heat_switch.py`,
+  спільні з головним вікном); питання про збереження — лише коли є що втратити (`_is_ready_board`, `_unsaved_changes`);
   «Мої розкладки ▾» — `core/user_layouts.py` (дерево теки `layouts_dir()`, лише файли цієї клавіатури); кнопка біля «Частота», mixin
   `app_parts/compare.py`, `_notify_layout_changed` оновлює відкрите вікно. Готові українські розкладки —
   `config/ukrainian_layouts.json` + `core/known_layouts.py` (`spare` — літери ergoLAY лише з AltGr на порожніх клавішах

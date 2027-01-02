@@ -1,12 +1,11 @@
 """Підказки при наведенні й теплова карта клавіш («мануал мало хто читає»)."""
 
-import time
 from core import features, heat, personal
 from core.models import Finger, Hand
 from uiux import layer_view, tooltip
 from uiux.about import INFO_TIP
 from uiux.app_parts.keys import _extra_char, style_key
-from uiux.theme import ACCENT, ACCENT_TEXT, BUTTON, BUTTON_HOVER, TEXT
+from uiux.heat_switch import HeatSwitch
 from uiux.widgets import RoundButton
 
 
@@ -20,7 +19,7 @@ GEOMETRY_TIPS = {
 }
 
 
-class TipsMixin:
+class TipsMixin(HeatSwitch):
     """Підказки кнопок, повзунків і клавіш; «Частота» / «Незручність» — теплова карта поверх дошки."""
 
     def _add_tooltips(self):
@@ -106,10 +105,8 @@ class TipsMixin:
                 tooltip.add(widget, text)
 
     # ------------------------------------------------------------------
-    # Теплові мапи (core/heat.py): затиснути — поки тримаєш; клік — лишити
+    # Теплові мапи (core/heat.py); кнопки — uiux/heat_switch.py
     # ------------------------------------------------------------------
-    HEAT_CLICK_S = 0.35  # коротше — клік (перемикач), довше — «подивитись і відпустити»
-
     def _heat_values(self, kind: str) -> dict:
         if kind == "freq":
             return heat.frequency(self.layout.keys, self.statistic)
@@ -126,25 +123,7 @@ class TipsMixin:
                 style_key(widget)
         if hasattr(self, "board_legend"):
             self._sync_board_caption()
-        for k, b in self.heat_buttons.items():
-            on = k == self.heat_latched
-            b.config(bg=ACCENT if on else BUTTON, fg=ACCENT_TEXT if on else TEXT,
-                     activebackground=ACCENT if on else BUTTON_HOVER)
-
-    def _heat_press(self, kind):
-        if self.heat_buttons[kind].cget("state") == "disabled":
-            return
-        self._heat_pressed = (kind, time.monotonic())
-        self._show_heat(kind)
-
-    def _heat_release(self, kind):
-        pressed = getattr(self, "_heat_pressed", None)
-        self._heat_pressed = None
-        if pressed is None or pressed[0] != kind:
-            return
-        if time.monotonic() - pressed[1] < self.HEAT_CLICK_S:   # клік — перемикач
-            self.heat_latched = None if self.heat_latched == kind else kind
-        self._show_heat(self.heat_latched)
+        self._paint_heat_buttons()
 
     def _heat_tip(self, kind: str, text: str) -> str:
         text += ("\nЗатисни — мапа, поки тримаєш (ліва чи права кнопка миші); "

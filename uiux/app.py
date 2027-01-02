@@ -30,6 +30,7 @@ from core.models import Finger, Layout
 from uiux import layer_view, render, settings_window
 from uiux.about import AboutWindow
 from uiux.processors import OptimizationProcessor
+from uiux.heat_switch import HEAT_KINDS
 from uiux.theme import (
     BG, BUTTON, BUTTON_HOVER, BUTTON_TEXT, DISPLAY_FONT, FILL_TEXT, FINGER_COLORS, FONT, PANEL, RADIUS, SLOT, TEXT, TEXT_DIM,
     init_ui_scale, px, set_window_icon, text_on, windows_dpi_aware,
@@ -185,16 +186,10 @@ class LayoutBuilderApp(TipsMixin, ModesMixin, WindowMixin, SearchMixin, BoardMix
         self.status_row = tk.Frame(self.root, bg=BG)
         self.status_row.pack(fill="x", padx=(px(22), px(20)), pady=(px(10), 0))
         # теплові мапи: затиснути — показати, поки тримаєш; клік — лишити увімкненою
-        self.heat_shown = None     # що зараз на дошці: None / "freq" / "pain"
-        self.heat_latched = None   # що лишається після відпускання
-        self.heat_buttons = {}
-        for kind, title in (("pain", "Незручність"), ("freq", "Частота")):
-            b = make_button(self.status_row, title, None, small=True)
-            b.pack(side="right", padx=(px(6), 0))
-            for n in (1, 3):
-                b.bind(f"<ButtonPress-{n}>", lambda e, k=kind: self._heat_press(k), add="+")
-                b.bind(f"<ButtonRelease-{n}>", lambda e, k=kind: self._heat_release(k), add="+")
-            self.heat_buttons[kind] = b
+        self._init_heat()
+        for kind, title in HEAT_KINDS:
+            self._add_heat_button(kind, make_button(self.status_row, title, None, small=True)).pack(
+                side="right", padx=(px(6), 0))
         # «Порівняння»: сильні й слабкі сторони дошки поруч з іншими розкладками (app_parts/compare.py)
         self.button_compare = make_button(self.status_row, "Порівняння", self.show_comparison, small=True)
         self.button_compare.pack(side="right", padx=(px(6), 0))

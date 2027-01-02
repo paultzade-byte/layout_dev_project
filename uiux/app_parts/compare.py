@@ -2,6 +2,7 @@
 
 from core import comparison, known_layouts
 from core.evaluator import EvaluatorError
+from core.layout_factory import build_layout
 from uiux.app_parts.buttons import make_menu, popup_below
 
 
@@ -44,6 +45,17 @@ class CompareMixin:
         known = known_layouts.match_board({k.position_id: k.char for k in self.layout.keys}, self.geometry_name)
         return known.name if known else None
 
+    def _is_ready_board(self) -> bool:
+        """На дошці незмінена готова розкладка (стартова, ЙЦУКЕН, Манжара…): її завжди можна поставити знову."""
+        if self.hand_off:
+            return False
+        ready = [(self.default_layout(self.geometry_name), None)]
+        if self._ycuken_mode():
+            ready.append((build_layout(self.geometry), None))
+        ready += [(known_layouts.board_layout(k, self.geometry), k.board_altgr(self._default_altgr()))
+                  for k in known_layouts.for_geometry(self.geometry_name)]
+        return any(self._board_same(layout, altgr) for layout, altgr in ready)
+
     def _has_known_layouts(self) -> bool:
         return not self.hand_off and bool(known_layouts.for_geometry(self.geometry_name))
 
@@ -57,8 +69,8 @@ class CompareMixin:
     def show_ukrainian_menu(self):
         return popup_below(self._ukrainian_items(make_menu(self.root)), self.button_ycuken)
 
-    def on_known_layout(self, name: str) -> None:
-        """Готова розкладка (ЙЦУКЕН, Манжара… або стартова) -> дошка, з питанням про збереження."""
+    def on_known_layout(self, name: str) -> bool:
+        """Готова розкладка (ЙЦУКЕН, Манжара… або стартова) -> дошка; True — вона на дошці."""
         if name == known_layouts.YCUKEN:
             return self.on_ycuken()
         if name == comparison.DEFAULT_NAMES[self.geometry_name]:
@@ -68,6 +80,5 @@ class CompareMixin:
         if known.spare:
             note = (f"{' '.join(known.spare)} у ній лише на AltGr. Тут вони ще й на вільних клавішах: "
                     "без цього не порахувати штраф.")
-        self._reset_board(known_layouts.board_layout(known, self.geometry), name, name,
-                          altgr=known.board_altgr(self._default_altgr()) or None, note=note)
-        return None
+        return self._reset_board(known_layouts.board_layout(known, self.geometry), name, name,
+                                 altgr=known.board_altgr(self._default_altgr()) or None, note=note)

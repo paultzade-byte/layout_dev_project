@@ -165,6 +165,9 @@ def test_window_follows_board_and_picks(ui, monkeypatch):
     assert len(set(polar.COLORS)) == 4
     # «На дошку»: дошка, AltGr-символи, штраф і графік
     window.to_board["ergoLAY 1ґ4"].cget("command")()
+    assert window.exists() and window.win.state() == "withdrawn"        # одразу видно дошку
+    assert ui.show_comparison() is window and window.win.state() == "normal"
+    assert window.slots == {"КПІ": 2, "Манжара": 3}                      # вибір лишився
     known = next(k for k in kl.known_layouts() if k.name == "ergoLAY 1ґ4")
     assert all(chars_of(ui)[i] == c for i, c in known.board_chars().items())
     assert ui.geometry["altgr"]["р"] == "ф" and ui.ready_layout_name() == "ergoLAY 1ґ4"
@@ -235,7 +238,10 @@ def test_board_survives_save_and_search_symbols(ui, monkeypatch, tmp_path):
     monkeypatch.setattr(A.filedialog, "askopenfilename", lambda *a, **k: str(path))
     ui.on_open()
     assert chars_of(ui) == chars and dict(ui.geometry["altgr"]) == altgr
-    # Скасувати — дошка лишається
+    # незбережену зміну «Скасувати» лишає на дошці
+    a, b = ui.layout.keys[5], ui.layout.keys[30]
+    a.char, b.char = b.char, a.char
+    chars = chars_of(ui)
     monkeypatch.setattr(A.messagebox, "askyesnocancel", lambda *a, **k: None)
     ui.on_known_layout("КПІ")
     assert chars_of(ui) == chars
@@ -384,3 +390,80 @@ def test_my_layouts_menu(ui, monkeypatch, tmp_path):
     assert "моя" not in window.picks and "літер 9" in window.picks
     window.show_my_layouts().invoke(2)
     assert window.slots["моя"] == 3 and "моя" in window.picks
+
+
+@needs_display
+def test_asks_to_save_only_when_something_is_lost(ui, monkeypatch, tmp_path):
+    """Незмінена готова чи збережена розкладка — без питання; переставили клавішу — питає."""
+    from uiux import app as A
+    asked, answer = [], [None]
+    monkeypatch.setattr(A.messagebox, "askyesnocancel", lambda *a, **k: asked.append(a) or answer[0])
+    window = ui.show_comparison()
+    for name in ("Мастіка 2", "Мастіка", "ergoLAY 2а18", kl.YCUKEN, "КПІ", "КПІ"):      # двічі та сама — теж дошка
+        ui.show_comparison()
+        window.put_on_board(name)
+        assert ui.ready_layout_name() == name or name == "Мастіка"
+        assert window.hidden, name
+    assert not asked
+
+    def swap():
+        a, b = ui.layout.keys[5], ui.layout.keys[30]
+        a.char, b.char = b.char, a.char
+    swap()
+    changed = chars_of(ui)
+    ui.show_comparison()
+    window.put_on_board("Манжара")                              # Скасувати — лишились у порівнянні
+    assert len(asked) == 1 and chars_of(ui) == changed and not window.hidden
+    answer[0] = False
+    window.put_on_board("Манжара")                              # Ні — після питання одразу дошка
+    assert len(asked) == 2 and ui.ready_layout_name() == "Манжара" and window.hidden
+    # літери ті самі, але заморожена клавіша чи свій AltGr-символ — теж робота, яку можна втратити
+    ui.layout.keys[5].is_frozen = True
+    assert not ui._is_ready_board()
+    ui.layout.keys[5].is_frozen = False
+    assert ui._is_ready_board()
+    ui.geometry["altgr"]["а"] = "€"
+    assert not ui._is_ready_board()
+    del ui.geometry["altgr"]["а"]
+    swap()
+    assert ui._save_to(tmp_path / "моя.json")
+    ui.on_known_layout("КПІ")                                   # збережено — питати нічого
+    assert len(asked) == 2 and ui.ready_layout_name() == "КПІ"
+
+
+@needs_display
+def test_heat_maps_of_previews(ui, monkeypatch):
+    from core import heat
+    from uiux.app_parts.consts import SCORE_SCALE
+    ui.set_geometry(ui.geometry_name, layout=start_layout(ui.geometry_name))     # не файл з попереднього тесту
+    window = ui.show_comparison()
+    window.toggle("ergoLAY 1ґ4")
+    window.toggle("Мастіка")
+
+    def values(name):
+        mini = window.minis[name]
+        return [mini.itemcget(i, "text") for i in mini.find_withtag("value")]
+
+    def fills(name):
+        mini = window.minis[name]
+        return [mini.itemcget(i, "fill") for i in mini.find_withtag("key")]
+    plain = fills("На дошці")
+    size = window.minis["На дошці"].winfo_reqheight()
+    assert not values("На дошці") and window.heat_note.cget("text") == ""
+    window._heat_press("freq"); window._heat_release("freq")
+    assert window.heat_latched == "freq" and values("На дошці") == values("Мастіка") != values(kl.YCUKEN)
+    assert fills("На дошці") != plain and window.minis["На дошці"].winfo_reqheight() == size
+    window.toggle("Мастіка")                                    # вибір змінили — мапа лишається
+    assert values("ergoLAY 1ґ4")
+    before = ui.engine.score().total_penalty
+    window._heat_press("pain"); window._heat_release("pain")
+    assert all(values(n) for n in window.minis) and "AltGr" in window.heat_note.cget("text")
+    assert ui.engine.score().total_penalty == before            # engine лишився з дошкою
+    own = window._heat_values(None, chars_of(ui), {})
+    worse = window._heat_values(kl.YCUKEN, kl.default_chars(ui.geometry), {})
+    assert sum(own.values()) < sum(worse.values()) and sum(own.values()) <= before / SCORE_SCALE + 1e-6
+    window._heat_press("pain"); window._heat_release("pain")     # ще клік — вимкнути
+    assert fills("На дошці") == plain and not values("На дошці")
+    # літера лише на AltGr — натискання клавіші, де вона стоїть
+    got = heat.frequency_by_key({1: "а", 2: "б"}, {1: "ґ", 2: "а"}, {"unigrams": {"а": 2, "б": 1, "ґ": 1}})
+    assert got == {1: 75.0, 2: 25.0}

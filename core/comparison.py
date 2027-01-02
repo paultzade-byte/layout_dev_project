@@ -95,6 +95,16 @@ class Comparison:
             self._results[name] = self.evaluator.evaluate(chars, self.scale, name, altgr)
         return self._results[name]
 
+    def scored_layout(self, name: str):
+        """Розкладка зі списку для скорера: літери лише з AltGr — ще й на вільних клавішах, як на дошці."""
+        known = next((k for k in known_layouts.for_geometry(self.geometry_name) if k.name == name), None)
+        if known is not None:
+            return known_layouts.board_layout(known, self.geometry)
+        layout, chars = build_layout(self.geometry), self.sources[name][0]
+        for key in layout.keys:
+            key.char = chars.get(key.position_id, key.char)
+        return layout
+
     def board(self, chars: dict[int, str], geometry: dict, name: str) -> dict:
         """Оцінка дошки; geometry — жива (з AltGr-символами, які поставив юзер)."""
         known = known_layouts.match_board(chars, self.geometry_name)
