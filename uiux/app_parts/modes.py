@@ -390,28 +390,32 @@ class ModesMixin:
         altgr.update(mapping)
 
     def _reset_board(self, layout, title: str, what: str, what_acc: str | None = None,
-                     altgr: dict | None = None, note: str = "") -> None:
-        """Дошка -> layout (з підтвердженням), далі Start оптимізує від неї. altgr — її AltGr-символи (None —
+                     altgr: dict | None = None, note: str = "") -> bool:
+        """Дошка -> layout, далі Start оптимізує від неї; питає про збереження, лише коли є що втратити.
+        True — layout на дошці. altgr — її AltGr-символи (None —
         типові режиму); note — що ще сказати в плашці."""
         if self.processor.is_running:
             self.status_var.set(f"Спершу зупини оптимізацію (Stop), потім став {what_acc or what}.")
-            return
+            return False
         if self._board_is(layout):
             self.toasts.show(f"На дошці вже {what}.")
-            return
-        # Так — зберегти і скинути; Ні — скинути без збереження; Скасувати — нічого
-        answer = messagebox.askyesnocancel(
-            title, f"Зараз на дошку стане {what}.\n\nЗберегти поточну розкладку перед цим?")
-        if answer is None:
-            return
-        if answer and not self.on_save():
-            return  # збереження скасоване чи не вдалося — нічого не скидаємо
-        if self.set_geometry(self.geometry_name, layout=layout, altgr=altgr):
-            self.toasts.show(f"На дошці {what} — Start оптимізує від неї." + (f"\n{note}" if note else ""))
+            return True
+        if not self._is_ready_board() and self._unsaved_changes():
+            # Так — зберегти і скинути; Ні — скинути без збереження; Скасувати — нічого
+            answer = messagebox.askyesnocancel(
+                title, f"Зараз на дошку стане {what}.\n\nЗберегти поточну розкладку перед цим?")
+            if answer is None:
+                return False
+            if answer and not self.on_save():
+                return False  # збереження скасоване чи не вдалося — нічого не скидаємо
+        if not self.set_geometry(self.geometry_name, layout=layout, altgr=altgr):
+            return False
+        self.toasts.show(f"На дошці {what} — Start оптимізує від неї." + (f"\n{note}" if note else ""))
+        return True
 
-    def on_ycuken(self):
+    def on_ycuken(self) -> bool:
         """Дошка -> ЙЦУКЕН (`default` позицій)."""
-        self._reset_board(build_layout(self.geometry), "↺ ЙЦУКЕН", "ЙЦУКЕН")
+        return self._reset_board(build_layout(self.geometry), "↺ ЙЦУКЕН", "ЙЦУКЕН")
 
     @staticmethod
     def _start_files_key(name: str, hand_off=None) -> str:
@@ -510,9 +514,9 @@ class ModesMixin:
         layout, used = ModesMixin._fit_start_file(name, hand_off, CONFIG_DIR / file_name, fallback)
         return layout if used is not None else fallback
 
-    def on_default_layout(self):
+    def on_default_layout(self) -> bool:
         """Дошка -> розкладка за замовчуванням (з неї режим стартує)."""
-        self._reset_board(self.default_layout(self.geometry_name, self.hand_off), "↺ За замовчуванням",
+        return self._reset_board(self.default_layout(self.geometry_name, self.hand_off), "↺ За замовчуванням",
                           "розкладка за замовчуванням", "розкладку за замовчуванням")
 
     def _export_mode(self) -> bool:
