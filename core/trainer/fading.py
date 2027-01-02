@@ -1,7 +1,6 @@
 """Затінення схеми клавіатури: підказка зникає сходинками, коли людина вже знає клавіші. Без Tk.
 
-Стає доступним, коли рядок набрано від порога need слів/хв (fade_open), і темнішає лише після таких рядків;
-поріг обирає людина — FADE_SPEEDS.
+Темнішає лише після рядків від порога need слів/хв; поріг обирає людина — FADE_SPEEDS.
 Два види (FADE_MODES): "all" — блідне вся клавіатура, окремий рівень 0..FADE_STEPS (board_step_up);
 "letters" — літери по черзі, від найчастішої до найрідкіснішої (advance): за рядок починає бліднути щонайбільше
 одна нова, вже розпочаті йдуть на сходинку далі, а літера, що збоїть, проявляється.
@@ -18,7 +17,7 @@ import math
 import os
 
 from config.paths import user_data_dir
-from core.trainer.history import WORD_CHARS, run_speed
+from core.trainer.history import WORD_CHARS
 from core.trainer.stats import LEVEL_UP_LINES, MIN_SAMPLES, should_level_up
 
 FADE_FILE = "trainer_fading.json"
@@ -27,7 +26,7 @@ VISIBILITY = (1.0, 0.65, 0.4, 0.2, 0.0)   # сходинка -> яка част�
 FADE_STEPS = len(VISIBILITY) - 1
 
 RECENT = 0.08                # вага одного натискання в ковзному середньому (~12 останніх)
-FADE_SPEEDS = (30, 40, 50, 60)    # слів/хв: пороги на вибір — від якої швидкості затінення доступне і росте
+FADE_SPEEDS = (30, 40, 50, 60)    # слів/хв: пороги на вибір — від якої швидкості затінення росте
 FADE_WPM = 60                # ... поки людина не обрала
 ACC_KNOWN, ACC_LOST = 90.0, 80.0    # точність літери, %: від якої блідне; нижче якої проявляється
 # те саме за часом до літери: у скільки разів довше за середній знак на порозі (рідкісні літери повільніші за середнє)
@@ -120,11 +119,6 @@ def board_step_up(lines: list[tuple[float, float, float]], need: float = FADE_WP
     lines — (зн/хв, точність, слів/хв)."""
     return (should_level_up([line[:2] for line in lines])
             and all(wpm >= need for _, _, wpm in lines[-LEVEL_UP_LINES:]))
-
-
-def fade_open(history: list[dict], need: float = FADE_WPM) -> bool:
-    """Чи затінення вже доступне: хоч один дописаний рядок — від порога."""
-    return any(run_speed(run, "wpm") >= need for run in history)
 
 
 # ----------------------------------------------------------------------

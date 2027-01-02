@@ -30,11 +30,6 @@ class FadingMixin:
             if ch in trainer.ALPHABET and base in self.fade_places:
                 self.fade_places.setdefault(ch, self.fade_places[base])
         self.fade_order = sorted(self.fade_places, key=lambda ch: -unigrams.get(ch, 0))   # від найчастішої
-        self.fade_open = self._is_fade_open()
-
-    def _is_fade_open(self) -> bool:
-        """Поріг уже взято; увімкнене затінення вищий поріг не вимикає."""
-        return self.fade_mode != "off" or trainer.fade_open(self.history, self.fade_wpm)
 
     def _build_fading(self, parent):
         self.button_fade = _button(parent, "", self._cycle_fade)
@@ -45,8 +40,7 @@ class FadingMixin:
                     "(вимкнено — лише кнопками − +).\n"
                     "По літерах: від найчастішої до найрідкіснішої; літера, у якій почалися помилки, проявляється.")
         self.button_fade_wpm = _button(parent, "", self._cycle_fade_wpm)
-        self.button_fade_wpm.pack(side="left", padx=(px(6), 0))
-        tooltip.add(self.button_fade_wpm, "Від якої швидкості рядка затінення доступне і темнішає: клік — інша "
+        tooltip.add(self.button_fade_wpm, "Від якої швидкості рядка схема темнішає: клік — інша "
                     f"({' → '.join(str(n) for n in trainer.FADE_SPEEDS)} → знову {trainer.FADE_SPEEDS[0]}). "
                     "Запам'ятовується.")
         self.fade_box = tk.Frame(parent, bg=BG)
@@ -59,12 +53,16 @@ class FadingMixin:
         self._update_fade_button()
 
     def _update_fade_button(self):
-        self.button_fade.config(text=f"Затінення: {FADE_TITLES[self.fade_mode]}",
-                                state="normal" if self.fade_open else "disabled")
+        self.button_fade.config(text=f"Затінення: {FADE_TITLES[self.fade_mode]}")
         self.button_fade_wpm.config(text=f"від {self.fade_wpm:g} сл/хв")
         self.fade_label.config(text=f"{self.fade_level} з {trainer.FADE_STEPS}")
         self.button_fade_less.config(state="normal" if self.fade_level > 0 else "disabled")
         self.button_fade_more.config(state="normal" if self.fade_level < trainer.FADE_STEPS else "disabled")
+        # вимкнене затінення — без порога й рівня
+        if self.fade_mode == "off":
+            self.button_fade_wpm.pack_forget()
+        else:
+            self.button_fade_wpm.pack(side="left", padx=(px(6), 0), after=self.button_fade)
         if self.fade_mode == "all":
             self.fade_box.pack(side="left", after=self.button_fade_wpm)
         else:
@@ -80,7 +78,6 @@ class FadingMixin:
     def _cycle_fade_wpm(self):
         self.fade_wpm = trainer.next_fade_wpm(self.fade_wpm)
         settings.save(trainer_fade_wpm=self.fade_wpm)
-        self.fade_open = self._is_fade_open()
         self._update_fade_button()
 
     def _set_fade_level(self, level: int):
@@ -91,13 +88,9 @@ class FadingMixin:
         self._paint_board()
 
     def _fade_line_done(self, line: tuple[float, float, float]):
-        """Рядок дописано: відкрити затінення на потрібній швидкості або зробити наступну сходинку."""
+        """Рядок дописано: наступна сходинка затінення, якщо час."""
         if not features.enabled("fading"):
             return
-        if not self.fade_open and self._is_fade_open():
-            self.fade_open = True
-            self._update_fade_button()
-            self.toasts.show(f"{self.fade_wpm:g} сл/хв є — доступне «Затінення»")
         if self.fade_mode == "letters":
             self._merge_session()                # спершу натискання цього рядка -> записи літер
             order = [ch for ch in self.fade_order if ch in self.allowed]

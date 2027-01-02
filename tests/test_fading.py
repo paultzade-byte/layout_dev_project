@@ -77,14 +77,9 @@ def test_moved_letter_is_visible_again():
 def test_board_steps_only_from_speed():
     fast, slow = [(330, 98.0, T.FADE_WPM)] * 3, [(330, 98.0, T.FADE_WPM - 1)] * 3
     assert T.board_step_up(fast) and not T.board_step_up(slow) and not T.board_step_up(fast[:2])
-    run = {"cpm": 360, "n": 60, "w": 10}             # 360 зн/хв, 6 знаків на слово = 60 сл/хв
-    assert T.fade_open([{**run, "cpm": 90}, run])
-    assert not T.fade_open([{**run, "cpm": 350}]) and not T.fade_open([])
 
 
-def test_lower_threshold_opens_and_fades():
-    run = {"cpm": 210, "n": 60, "w": 10}             # 35 сл/хв
-    assert T.fade_open([run], 30) and not T.fade_open([run], 40)
+def test_lower_threshold_fades():
     lines = [(210, 98.0, 35)] * 3
     assert T.board_step_up(lines, 30) and not T.board_step_up(lines, 40)
     for need, step in ((30, 1), (40, 0)):
@@ -144,38 +139,42 @@ def _letter_color(tw, ch):
     return tw.board.itemcget(tw.board_boxes[pid][4][0], "fill")
 
 
-def test_window_locked_until_speed(window, monkeypatch):
-    tw = window()
-    assert str(tw.button_fade.cget("state")) == "disabled" and tw.fade_mode == "off"
-    monkeypatch.setattr(type(tw.session), "cpm", lambda self, now: 480.0)
-    for ch in tw.session.text:
-        _press(tw, ch)
-    assert str(tw.button_fade.cget("state")) == "normal"
-    tw.close()
-
-
 def test_window_threshold_button(window):
+    """Поріг видно лише з увімкненим затіненням; вибір запам'ятовується."""
     tw = window()
-    tw.history = [{"cpm": 210, "n": 60, "w": 10}]                 # найкращий рядок — 35 сл/хв
-    assert tw.button_fade_wpm.cget("text") == "від 60 сл/хв" and str(tw.button_fade.cget("state")) == "disabled"
+    assert tw.fade_mode == "off" and not tw.button_fade_wpm.winfo_manager()
+    assert str(tw.button_fade.cget("state")) == "normal"          # увімкнути можна на будь-якій швидкості
+    tw._cycle_fade()
+    assert tw.button_fade_wpm.winfo_manager() and tw.button_fade_wpm.cget("text") == "від 60 сл/хв"
     tw._cycle_fade_wpm()
-    assert tw.button_fade_wpm.cget("text") == "від 30 сл/хв" and str(tw.button_fade.cget("state")) == "normal"
-    tw._cycle_fade_wpm()
-    assert tw.fade_wpm == 40 and str(tw.button_fade.cget("state")) == "disabled"
+    assert tw.button_fade_wpm.cget("text") == "від 30 сл/хв"
+    tw._cycle_fade()
+    assert tw.fade_mode == "letters" and tw.button_fade_wpm.winfo_manager()
+    tw._cycle_fade()
+    assert tw.fade_mode == "off" and not tw.button_fade_wpm.winfo_manager() and not tw.fade_box.winfo_manager()
     tw.close()
     tw = window()                                                 # запам'яталось
-    assert tw.fade_wpm == 40
-    tw.fade_open = True
+    assert tw.fade_wpm == 30 and not tw.button_fade_wpm.winfo_manager()
     tw._cycle_fade()
-    tw._cycle_fade_wpm()                                   # увімкнене затінення вищий поріг не вимикає
-    assert tw.fade_wpm == 50 and tw.fade_mode == "all" and str(tw.button_fade.cget("state")) == "normal"
+    order = [w for w in tw.button_fade.master.pack_slaves() if w in (tw.button_fade, tw.button_fade_wpm, tw.fade_box)]
+    assert order == [tw.button_fade, tw.button_fade_wpm, tw.fade_box]
+    tw.close()
+
+
+def test_window_slow_lines_do_not_fade(window, monkeypatch):
+    tw = window()
+    tw._cycle_fade()
+    monkeypatch.setattr(type(tw.session), "cpm", lambda self, now: 100.0)
+    for _ in range(4):
+        for ch in tw.session.text:
+            _press(tw, ch)
+    assert tw.fade_mode == "all" and tw.fade_level == 0
     tw.close()
 
 
 def test_window_board_fades_and_error_reveals(window):
     from uiux.theme import SLOT
     tw = window()
-    tw.fade_open = True
     before = {ch: _letter_color(tw, ch) for ch in tw.fade_places if ch in tw.chars.values()}
     tw._cycle_fade()
     assert tw.fade_mode == "all" and tw.fade_level == 0
@@ -204,7 +203,6 @@ def test_window_board_fades_and_error_reveals(window):
 
 def test_window_auto_step_and_letters(window, monkeypatch):
     tw = window()
-    tw.fade_open = True
     monkeypatch.setattr(type(tw.session), "cpm", lambda self, now: 480.0)
     tw._cycle_fade()
     for _ in range(3):
