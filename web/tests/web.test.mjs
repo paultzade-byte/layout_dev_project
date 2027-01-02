@@ -12,7 +12,7 @@ import {
 import { quoteText, quoteWords, searchQuotes, textChunks, normalize } from "../js/text.js";
 import { Translator, asIs, BY_CHAR } from "../js/input.js";
 import {
-  Session, WordSource, makeOrder, levelCount, lettersAt, seeded, shouldLevelUp, weakLetters,
+  Session, WordSource, makeOrder, levelCount, lettersAt, keyShade, seeded, shouldLevelUp, weakLetters,
   cleanStats, mergeStats, pickQuote,
   WORD_COUNTS, DEFAULT_WORDS, HISTORY_MAX, nextWordCount, speedCurve, cleanHistory, historyRecord,
   movingAverage, runsSummary, nextRunIndex, runByIndex, lastRunCaption, allRunsCaption,
@@ -409,4 +409,17 @@ test("index.html has the ⓘ button and the about panel", () => {
   assert.match(html, /id="closeAbout"/);
   assert.match(html, /Copyright 2026 Pavlo Diedik &lt;paultzade@gmail.com&gt; \(/);
   assert.equal((html.match(/keytest\.html/g) || []).length, 1, "keytest link only once (moved, not duplicated)");
+});
+
+test("keyShade: closed letters are shaded, AltGr letter separately, last level — nothing", () => {
+  const order = { letters: ["о", "а", "е", "р", "ї"], restLen: 3 };   // рівні: 2 / 4 / 5 літер
+  assert.equal(levelCount(order), 3);
+  assert.equal(keyShade("о", undefined, order, 0), null);
+  assert.equal(keyShade("о", "ї", order, 0), "alt");
+  assert.equal(keyShade("е", undefined, order, 0), "key");
+  assert.equal(keyShade("е", "ї", order, 0), "key");
+  assert.equal(keyShade("е", "о", order, 0), "main");
+  assert.equal(keyShade("е", undefined, order, 1), null);
+  assert.equal(keyShade("\\", undefined, order, 1), "key");   // не літера: до останнього рівня не вживається
+  for (const ch of ["о", "ї", "\\"]) assert.equal(keyShade(ch, "ї", order, 2), null);
 });

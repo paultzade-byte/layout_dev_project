@@ -198,6 +198,17 @@ try:
     check(all(u.startswith(f"http://127.0.0.1:{PORT}/") for u in reqs), f"only same-origin requests ({len(reqs)})")
     check(page.text_content("#layoutName")=="Звичайна A", "default layout name")
     page.screenshot(path=str(SCR/"phone_words.png"), full_page=True)
+    # ще не відкриті літери на дошці затінені: разом з рівнем відкриваються, у «Класиці» — повна дошка
+    shade = """()=>{const open=[...document.querySelectorAll('#letters span:not(.closed)')].map(e=>e.textContent);
+      const keys=[...document.querySelectorAll('#board .key')].filter(k=>k.querySelector('span'));
+      const dim=keys.filter(k=>getComputedStyle(k).opacity<1);
+      return {dim:dim.length, wrong:keys.filter(k=>dim.includes(k)===open.includes(k.querySelector('span').textContent)).length}}"""
+    d0 = page.evaluate(shade)
+    page.click("#lvlUp"); d1 = page.evaluate(shade)
+    check(d0["wrong"]==0 and d1["wrong"]==0 and d0["dim"]>d1["dim"]>0, f"closed letters are dimmed on the board: {d0} -> {d1}")
+    page.click('[data-mode="classic"]'); dc = page.evaluate(shade)["dim"]
+    page.click('[data-mode="words"]'); page.click("#lvlDown")
+    check(dc==0 and page.evaluate(shade)==d0, "classic: full board; back in words: dimmed again")
     # друк перекладачем: правильно весь рядок
     page.click("#stage")
     text = "".join(page.eval_on_selector_all("#text span", "els=>els.map(e=>e.textContent)"))
