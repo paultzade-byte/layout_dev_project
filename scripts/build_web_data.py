@@ -107,6 +107,30 @@ def alt_rolls(payload: dict, all_quotes: list[dict]) -> list[dict]:
     return out
 
 
+def fading() -> dict:
+    """«Затінення» (core/trainer/fading.py): рядки -> записи літер після кожного, і правило всієї клавіатури."""
+    from collections import Counter
+    from types import SimpleNamespace
+    places, order, need = {"о": 1, "а": 2, "н": 3}, ["о", "а", "н"], 40
+    lines = [({"о": 9, "а": 8, "н": 2}, {}, 150, 45)] * 4       # добрі рядки: літери починають по одній
+    lines += [({"о": 4, "а": 3}, {"о": 9}, 150, 45)] * 2        # помилки на «о»: проявляється
+    lines += [({"о": 9, "а": 9, "н": 9}, {}, 900, 20)] * 3      # повільно: «а» втрачено
+    lines += [({"о": 20, "а": 20, "н": 20}, {}, 120, 60)] * 6
+    letters, steps = {}, []
+    for hits, misses, ms, wpm in lines:
+        session = SimpleNamespace(hits=Counter(hits), misses=Counter(misses), timed=Counter(hits),
+                                  time_ms=Counter({c: n * ms for c, n in hits.items()}))
+        trainer.learn(letters, session, places)
+        trainer.advance(letters, set(hits), order, places, wpm, need)
+        steps.append({"hits": hits, "misses": misses, "ms": ms, "wpm": wpm,
+                      "letters": {c: {**r, "key": str(r["key"])} for c, r in letters.items()}})
+    board = [[(200, 97, 45)] * 2, [(200, 97, 45)] * 3, [(200, 94, 45), (200, 97, 45), (200, 97, 45)],
+             [(200, 97, 39), (200, 97, 45), (200, 97, 45)], [(150, 97, 45), (200, 97, 45), (200, 97, 45)],
+             [(10, 50, 5), (190, 96, 41), (200, 97, 45), (210, 99, 47)]]
+    return {"need": need, "places": {c: str(p) for c, p in places.items()}, "order": order, "lines": steps,
+            "board": [{"lines": b, "up": trainer.board_step_up(b, need)} for b in board]}
+
+
 def quotes() -> list[dict]:
     return [{"author": q["author"], "work": q["work"], "text": q["text"], "source": q.get("source", "")}
             for q in trainer.load_quotes()]
@@ -223,6 +247,7 @@ def vectors(payload: dict, all_quotes: list[dict]) -> dict:
     return {
         "fingers": fingers(),
         "alt_rolls": alt_rolls(payload, all_quotes),
+        "fading": fading(),
         "stats_good": [{"payload": p, "code": codec.encode_stats(p)} for p in stats_good],
         "stats_bad": stats_bad,
         "keys": codec.KEYS,
