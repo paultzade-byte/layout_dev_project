@@ -10,7 +10,7 @@ import { Translator, asIs, fit, readKey } from "./input.js";
 import { CorneTranslator, DEFAULT_ROWS, keyboardRows, parseKeyboard } from "./corne.js";
 import * as store from "./storage.js";
 import {
-  WordSource, Session, makeOrder, levelCount, lettersAt, weakLetters, shouldLevelUp,
+  WordSource, Session, makeOrder, levelCount, lettersAt, keyShade, weakLetters, shouldLevelUp,
   mergeStats, cleanStats, pickQuote, LINE_CHARS, WEAK_TOP, WORD_COUNTS, DEFAULT_WORDS, nextWordCount,
   speedCurve, cleanHistory, historyRecord, nextRunIndex, lastRunCaption, allRunsCaption, HISTORY_MAX,
   wordCount, runSpeed, runCurve, UNITS,
@@ -422,6 +422,7 @@ function newLine(fresh = false, nav = null) {
   reserveStage(text);
   renderText();
   renderMeta();
+  renderBoardShade();
   renderBoardHighlight();
   updateNav();
 }
@@ -754,6 +755,7 @@ function renderBoard() {
   board.hidden = !S.settings.board;
   if (isCorne(S.payload)) {
     renderCorne(board);
+    renderBoardShade();
     return;
   }
   const iso = isIso(S.payload);
@@ -779,6 +781,18 @@ function renderBoard() {
   space.appendChild(bar);
   frag.appendChild(space);
   board.replaceChildren(frag);
+  renderBoardShade();
+}
+
+// режими з рівнями: ще не відкриті літери на дошці затінені (у «Класиці» і «Своєму тексті» — жодної)
+function renderBoardShade() {
+  const leveled = isLeveled(S.settings.mode);
+  for (const el of $("board").querySelectorAll(".key")) {
+    const levels = S.levels[el.dataset.key];   // пробіл і великі пальці Corne літер не мають
+    const shade = leveled && levels ? keyShade(levels[0], levels[2], S.order, S.settings.level) : null;
+    if (shade) el.dataset.shade = shade;
+    else delete el.dataset.shade;
+  }
 }
 
 function renderBoardHighlight() {
