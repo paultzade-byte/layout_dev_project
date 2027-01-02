@@ -113,8 +113,18 @@ class WordSource:
     bigrams: dict                         # статистика корпусу: 'аб' -> к-сть
     rng: random.Random = field(default_factory=random.Random)
 
+    _last: dict = field(default_factory=dict, repr=False)   # {що: (ключ, результат)} — _once
+
+    def _once(self, what: str, key, compute):
+        """Останній вибір слів пам'ятаємо: рядки йдуть підряд з тими самими літерами, а перебір тисяч слів
+        на кожен (вікно міряє висоту десятками пробних рядків) відкривав тренажер кілька секунд."""
+        if what not in self._last or self._last[what][0] != key:
+            self._last[what] = (key, compute())
+        return self._last[what][1]
+
     def _real(self, allowed: set[str]) -> list[tuple[str, float]]:
-        return [(w, n) for w, n in self.words.items() if set(w) <= allowed]
+        return self._once("real", frozenset(allowed),
+                          lambda: [(w, n) for w, n in self.words.items() if set(w) <= allowed])
 
     def pseudo_word(self, allowed: set[str], focus: str | None = None, start: str = "") -> str:
         """Псевдослово 3–7 літер ланцюжком Маркова за біграмами корпусу
@@ -183,7 +193,8 @@ class WordSource:
         поспіль, у яких воно є (з цитат; нема — псевдослово, що з нього починається)."""
         allowed = set(allowed)
         real = self._real(allowed)
-        by_target = {t: [(w, n) for w, n in real if t in w] for t, _ in targets}
+        by_target = self._once("targets", (frozenset(allowed), tuple(t for t, _ in targets)),
+                               lambda: {t: [(w, n) for w, n in real if t in w] for t, _ in targets})
         out, length, last = [], 0, None
         while length < chars and targets:
             t = self.rng.choices([t for t, _ in targets], [w for _, w in targets])[0]
@@ -267,7 +278,8 @@ class WordSource:
         і псевдослова зі строгим чергуванням рук."""
         allowed = set(allowed)
         real = [(w, n ** 0.5 * (FOCUS_WEIGHT if focus and focus in w else 1.0))
-                for w, n in alternation_words(self.words, fingers, allowed)]
+                for w, n in self._once("alternation", (frozenset(allowed), dict(fingers)),
+                                       lambda: alternation_words(self.words, fingers, allowed))]
         population, cum = [w for w, _ in real], list(accumulate(n for _, n in real))
         out, length, last = [], 0, None
         while length < chars:
