@@ -69,7 +69,7 @@ from core.trainer.translate import (  # noqa: F401
 )
 from core.trainer.fading import (  # noqa: F401
     FADE_FILE, FADE_MODES, FADE_STEPS, VISIBILITY, next_fade_mode, learn, letter_step, load_fading, save_fading,
-    FADE_SPEEDS, FADE_WPM, start_fade_wpm, next_fade_wpm, advance, board_step_up,
+    FADE_SPEEDS, FADE_WPM, start_fade_wpm, BOARD_LINES, BOARD_ACCURACY, BOARD_SPREAD, next_fade_wpm, advance, board_step_up,
 )
 from core.trainer.session import MIN_ELAPSED_S, PAUSE_S, Session  # noqa: F401
 

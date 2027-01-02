@@ -36,8 +36,8 @@ class FadingMixin:
         self.button_fade.pack(side="left")
         tooltip.add(self.button_fade, "Схема поступово зникає. Після помилки потрібна клавіша проявляється, "
                     "доки її не натиснуто.\n"
-                    "Вся клавіатура: блідне на сходинку за тим самим правилом, що й «Сам підвищуй» "
-                    "(вимкнено — лише кнопками − +).\n"
+                    f"Вся клавіатура: блідне на сходинку після {trainer.BOARD_LINES} рядків поспіль від обраної швидкості, з точністю "
+                    f"від {trainer.BOARD_ACCURACY:.0f}% і рівним темпом (розкид до {trainer.BOARD_SPREAD * 100:.0f}%), або кнопками − +.\n"
                     "По літерах: від найчастішої до найрідкіснішої; літера, у якій почалися помилки, проявляється.")
         self.button_fade_wpm = _button(parent, "", self._cycle_fade_wpm)
         tooltip.add(self.button_fade_wpm, "Від якої швидкості рядка схема темнішає: клік — інша "
@@ -97,7 +97,7 @@ class FadingMixin:
             trainer.advance(self.fade_letters, set(self.session.text.lower()), order, self.fade_places, line[2],
                             self.fade_wpm)
             trainer.save_fading(self.geometry_name, self.fade_level, self.fade_letters)
-        if self.fade_mode != "all" or not self.auto_level:
+        if self.fade_mode != "all":
             return
         self.fade_lines.append(line)
         if self.fade_level < trainer.FADE_STEPS and trainer.board_step_up(self.fade_lines, self.fade_wpm):

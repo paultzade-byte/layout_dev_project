@@ -237,3 +237,27 @@ def test_window_without_flag_has_no_button(window, monkeypatch):
     for ch in tw.session.text:
         _press(tw, ch)
     tw.close()
+
+
+def test_board_rule_is_not_the_new_letters_rule():
+    """Поріг 30 працює й там, де «Сам підвищуй» чекає LEVEL_UP_WPM."""
+    lines = [(210, 98.0, 35)] * T.BOARD_LINES
+    assert 35 < T.LEVEL_UP_WPM and not T.should_level_up(lines) and T.board_step_up(lines, 30)
+    assert not T.board_step_up([(210, T.BOARD_ACCURACY - 1, 35), *lines[1:]], 30)
+    assert not T.board_step_up([(300, 98.0, 50), *lines[1:]], 30)                  # нерівний темп
+
+
+def test_window_fades_without_auto_level(window, monkeypatch):
+    """35 сл/хв, поріг 30, «Сам підвищуй» вимкнено: схема блідне, літер не додається."""
+    tw = window()
+    tw.auto_level = False
+    tw._cycle_fade()
+    tw.fade_wpm = 30
+    level = tw.level
+    monkeypatch.setattr(type(tw.session), "cpm", lambda self, now: 210.0)
+    monkeypatch.setattr(type(tw.session), "wpm", lambda self, now: 35.0)
+    for _ in range(T.BOARD_LINES):
+        for ch in tw.session.text:
+            _press(tw, ch)
+    assert tw.fade_level == 1 and tw.level == level
+    tw.close()

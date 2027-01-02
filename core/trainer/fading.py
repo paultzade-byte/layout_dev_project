@@ -18,7 +18,7 @@ import os
 
 from config.paths import user_data_dir
 from core.trainer.history import WORD_CHARS
-from core.trainer.stats import LEVEL_UP_LINES, MIN_SAMPLES, should_level_up
+from core.trainer.stats import MIN_SAMPLES
 
 FADE_FILE = "trainer_fading.json"
 FADE_MODES = ("off", "all", "letters")
@@ -28,6 +28,9 @@ FADE_STEPS = len(VISIBILITY) - 1
 RECENT = 0.08                # вага одного натискання в ковзному середньому (~12 останніх)
 FADE_SPEEDS = (30, 40, 50, 60)    # слів/хв: пороги на вибір — від якої швидкості затінення росте
 FADE_WPM = 60                # ... поки людина не обрала
+BOARD_LINES = 3              # вся клавіатура: стільки добрих рядків поспіль на сходинку
+BOARD_ACCURACY = 95.0        # ... кожен з точністю не нижче, %
+BOARD_SPREAD = 0.2           # ... і темп рівний: (макс - мін) / середнє
 ACC_KNOWN, ACC_LOST = 90.0, 80.0    # точність літери, %: від якої блідне; нижче якої проявляється
 # те саме за часом до літери: у скільки разів довше за середній знак на порозі (рідкісні літери повільніші за середнє)
 SLOW_KNOWN, SLOW_LOST = 1.5, 3.0
@@ -115,10 +118,14 @@ def advance(letters: dict, typed, order: list[str], places: dict[str, int], wpm:
 
 
 def board_step_up(lines: list[tuple[float, float, float]], need: float = FADE_WPM) -> bool:
-    """Вся клавіатура — на сходинку блідіша: правило «Сам підвищуй», і кожен з рядків — від порога.
+    """Вся клавіатура — на сходинку блідіша: останні BOARD_LINES рядків — кожен від порога й точний, темп рівний.
+    Своє правило, не «Сам підвищуй» (should_level_up): у того власна швидкість — для нових літер.
     lines — (зн/хв, точність, слів/хв)."""
-    return (should_level_up([line[:2] for line in lines])
-            and all(wpm >= need for _, _, wpm in lines[-LEVEL_UP_LINES:]))
+    last = lines[-BOARD_LINES:]
+    if len(last) < BOARD_LINES or any(acc < BOARD_ACCURACY or wpm < need for _, acc, wpm in last):
+        return False
+    speeds = [cpm for cpm, _, _ in last]
+    return max(speeds) - min(speeds) <= BOARD_SPREAD * sum(speeds) / len(speeds)
 
 
 # ----------------------------------------------------------------------
