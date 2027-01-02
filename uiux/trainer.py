@@ -13,6 +13,7 @@
     sources.py       режими і наступний рядок (цитати, «Свій текст», «10 сл.»)
     stats.py         статистика по літерах, рівень, «Сам підвищуй»
     typing_input.py  натискання, перекладач, Esc
+    fading.py        «Затінення»: схема зникає з рівнем чи по літерах
     consts.py        константи й помічники (_button — і для інших вікон)
 """
 
@@ -38,6 +39,7 @@ from uiux.trainer_parts.consts import (
     TEXT_SIZE,
     TEXT_SPACING, _saved_dict, _saved_int,
 )
+from uiux.trainer_parts.fading import FadingMixin
 from uiux.trainer_parts.sources import SourcesMixin
 from uiux.trainer_parts.stats import StatsMixin
 from uiux.trainer_parts.typing_input import InputMixin
@@ -46,7 +48,7 @@ from uiux.trainer_parts.view import ViewMixin
 from uiux.trainer_parts.consts import TEXT_SIZES, _button  # noqa: F401
 
 
-class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
+class TrainerWindow(FadingMixin, ViewMixin, SourcesMixin, StatsMixin, InputMixin):
     def __init__(self, root: tk.Misc, keys, geometry: dict, geometry_name: str, statistic: dict,
                  hard_ngrams: list[tuple[str, float]] | None = None, hand_off: str | None = None):
         self.geometry, self.geometry_name = geometry, geometry_name
@@ -117,6 +119,7 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
         self.charts_window = None   # «Графіки» (uiux/trainer_charts.py), немодальне
         self.history = trainer.load_history(geometry_name)   # дописані рядки між запусками
         self.last_curve = []        # швидкість по словах останнього дописаного рядка
+        self._init_fading(saved, statistic.get("unigrams", {}))
         self._merged = True         # поточну сесію вже додано до статистики
         self._sticky_lines = {}     # _layout_key() -> висота тексту в рядках (без стрибків)
         self._measured = {}         # розмір тексту -> {слово: ширина в px} (_count_lines)
@@ -234,6 +237,8 @@ class TrainerWindow(ViewMixin, SourcesMixin, StatsMixin, InputMixin):
                                        "з'являються самі, коли повзунок дійде до їхніх клавіш.",
                                        modes=TEXT_MODES + ("words",),
                                        where="«Класики», «Свого тексту» і «Слів»")
+        if features.enabled("fading"):
+            self._build_fading(opts)
         for label, attr, tip in (("Схема", "board", "Розмір схеми клавіатури: менше / більше."),
                                  ("Текст", "text", "Розмір тексту вправи: менше / більше.")):
             plus = _button(opts, "+", lambda a=attr: self._resize(a, +1))

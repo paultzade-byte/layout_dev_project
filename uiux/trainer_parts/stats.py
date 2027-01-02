@@ -2,7 +2,7 @@
 
 import time
 from config import settings
-from core import trainer
+from core import features, trainer
 from tkinter import messagebox
 from uiux.theme import FONT
 from uiux.trainer_parts.consts import _saved_dict
@@ -30,6 +30,8 @@ class StatsMixin:
         trainer.save_stats(self.geometry_name, self.stats)
         trainer.clear_imported(self.geometry_name)   # і отримане з телефона
         self.imported = {}
+        if features.enabled("fading"):
+            self._reset_fading()
         self._show_weak()
 
     def _merge_session(self):
@@ -40,6 +42,7 @@ class StatsMixin:
         if self.session.pos or self.session.errors:
             trainer.merge_stats(self.stats, self.session)
             trainer.save_stats(self.geometry_name, self.stats)
+            self._fade_learn()
 
     def _show_weak(self):
         weak = trainer.weak_letters(trainer.combined_stats(self.stats, self.imported), set(self.order))

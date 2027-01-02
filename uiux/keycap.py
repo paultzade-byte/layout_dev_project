@@ -47,15 +47,24 @@ def _rounded(x1, y1, x2, y2, r):
             x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
 
 
+def fade(color: str, visibility: float, base: str = SLOT) -> str:
+    """Колір затіненої клавіші (тренажер, «Затінення»): 1 — як є, 0 — порожній слот."""
+    return color if visibility >= 1 or not color else blend(color, base, visibility)
+
+
 class _Pen:
     """Куди малювати ковпачок: згладжено через uiux/smooth.py (одна картинка) або, якщо PIL / UKR_SMOOTH=0
     не дають, — полігонами Tk, як раніше."""
 
-    def __init__(self, canvas, tag):
-        self.canvas, self.tag = canvas, tag
+    def __init__(self, canvas, tag, visibility=1.0):
+        self.canvas, self.tag, self.visibility = canvas, tag, visibility
         self.shape = smooth.Shape() if smooth.enabled() else None
 
+    def _c(self, color):
+        return fade(color, self.visibility)
+
     def poly(self, box, r, fill="", outline="", width=1):
+        fill, outline = self._c(fill), self._c(outline)
         if self.shape is not None:
             self.shape.rrect(box, r, fill=fill, outline=outline, width=width)
         else:
@@ -63,12 +72,14 @@ class _Pen:
                                        outline=outline, width=width)
 
     def rect(self, box, fill):
+        fill = self._c(fill)
         if self.shape is not None:
             self.shape.rect(box, fill)
         else:
             self.canvas.create_rectangle(*box, fill=fill, outline="", width=0, tags=(self.tag,))
 
     def hatch(self, box, r, color, step, width):
+        color = self._c(color)
         if self.shape is not None:
             self.shape.hatch(box, r, color, step, width)
             return
@@ -79,7 +90,11 @@ class _Pen:
             self.canvas.create_line(*top, *bottom, fill=color, width=width, tags=(self.tag,))
             x += step
 
+    def gradient(self, box, r, top, bottom):
+        self.shape.gradient(box, r, self._c(top), self._c(bottom))
+
     def dot(self, box, fill):
+        fill = self._c(fill)
         if self.shape is not None:
             self.shape.ellipse(box, fill)
         else:
@@ -113,19 +128,21 @@ def _draw_off(pen, x0, y0, x1, y1, r, cover, outline) -> None:
 
 
 def draw(canvas, x0, y0, x1, y1, finger, tag: str = "cap", style: str = KEY_STYLE,
-         face: str | None = None, outline: str | None = None, mark: Mark = PLAIN) -> None:
+         face: str | None = None, outline: str | None = None, mark: Mark = PLAIN,
+         visibility: float = 1.0) -> None:
     """Перемалювати ковпачок у прямокутнику (x0, y0)-(x1, y1).
     finger — палець (кольори з theme; None — без мітки пальця);
     face — свій колір обличчя (наступна літера тренажера, вимкнена клавіша), мітка пальця лишається;
     outline — рамка поверх (фокус тренажера), 2 px;
-    mark — сила пальця / клавіша вимкненого (uiux/finger_marks.py)."""
+    mark — сила пальця / клавіша вимкненого (uiux/finger_marks.py);
+    visibility — затінення (тренажер): 0 — порожня клавіша кольору SLOT."""
     canvas.delete(tag)
     smooth.forget(canvas, tag)
     off = mark.cover is not None and face is None
     if style == "fill" and not off:
         return
     r = px(min(RADIUS, 8))
-    pen = _Pen(canvas, tag)
+    pen = _Pen(canvas, tag, visibility)
     if off:
         _draw_off(pen, x0, y0, x1, y1, r, mark.cover, outline)
         pen.done()
@@ -168,7 +185,7 @@ def draw(canvas, x0, y0, x1, y1, finger, tag: str = "cap", style: str = KEY_STYL
         pen.poly((x0, y0, x1, y1 - edge), r, fill=f, outline="")
         pen.rect((x0, (y0 + y1) / 2, x1, y1 - edge), f)
         if face is None and pen.shape is not None:   # справжній градієнт: світлий верх -> колір пальця
-            pen.shape.gradient((x0, y0, x1, y1 - edge), r, blend(KEY_FACE, f, 0.55), f)
+            pen.gradient((x0, y0, x1, y1 - edge), r, blend(KEY_FACE, f, 0.55), f)
         elif face is None:   # без PIL: верхня половина світліша — замість градієнта
             top = blend(KEY_FACE, f, 0.55)
             mid = y0 + (y1 - edge - y0) * 0.45

@@ -4,5 +4,6 @@
   "hand_select": true,
   "dactyl": false,
   "calibration": false,
-  "finger_strength": true
+  "finger_strength": true,
+  "fading": false
 }

@@ -8,13 +8,14 @@
 - dactyl      — режим Dactyl: вимкнено — кнопка неактивна («незабаром»), запам'ятований режим не відновлюється;
 - calibration — «Учень» → «Калібрування» у тренажері (docs/CALIBRATOR_REQUIREMENTS.md §14): вимкнено — «незабаром»;
 - finger_strength — вікно «Пальці» (сила кожного пальця 0..5, core/personal.py): вимкнено — «незабаром»,
-  збережені сили не діють.
+  збережені сили не діють;
+- fading      — «Затінення» схеми в тренажері (core/trainer/fading.py), експеримент: вимкнено — кнопки нема.
 """
 
 import json
 import os
 
-FLAGS = ("skins", "hand_select", "dactyl", "calibration", "finger_strength")
+FLAGS = ("skins", "hand_select", "dactyl", "calibration", "finger_strength", "fading")
 COMING_SOON = "незабаром"
 
 

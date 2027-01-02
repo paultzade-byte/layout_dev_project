@@ -30,7 +30,7 @@ STEP літери за частотою. Нова (остання відкрит
     alphabet.py   алфавіт, розділові, normalize        quotes.py     цитати, «Свій текст», пошук
     words.py      рівні й генерація рядків (WordSource) stats.py      статистика по літерах, рівень
     history.py    історія забігів і графіки            translate.py  перекладач фізичних клавіш
-    session.py    сесія рядка: швидкість, точність
+    session.py    сесія рядка: швидкість, точність     fading.py     затінення схеми (рівень, літери)
 Константу в тесті підміняти там, де її читають: monkeypatch.setattr(trainer.history, "HISTORY_MAX", …),
 а не trainer.HISTORY_MAX (це лише копія імені).
 """
@@ -66,6 +66,10 @@ from core.trainer.translate import (  # noqa: F401
     SHIFT_MASK, LOCK_MASK, _ROWS, X11_KEYCODES, WIN_VK, BY_CHAR, ALTGR_MASK, SPACE_KEYCODE, key_outputs,
     can_translate, Translator, _caps_applies, as_is, fit,
     CORNE_KEYBOARD, _key_levels, CharTranslator, load_corne_keyboard, save_corne_keyboard,
+)
+from core.trainer.fading import (  # noqa: F401
+    FADE_FILE, FADE_MODES, FADE_STEPS, VISIBILITY, next_fade_mode, learn, letter_step, load_fading, save_fading,
+    FADE_SPEEDS, FADE_WPM, start_fade_wpm, BOARD_LINES, BOARD_ACCURACY, BOARD_SPREAD, next_fade_wpm, advance, board_step_up,
 )
 from core.trainer.session import MIN_ELAPSED_S, PAUSE_S, Session  # noqa: F401
 

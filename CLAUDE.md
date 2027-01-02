@@ -92,7 +92,7 @@
   `_session_start_layout`); «↺ За замовчуванням» — завжди вбудована `start_layout`.
   Пресети повзунків — всередині панелі «Детальніше» (видалення — підменю «Видалити пресет ▸»).
 - **Фічафлаги** — `config/features.json` -> `core/features.py` (`enabled(name)`): `skins`, `hand_select`, `dactyl`,
-  `calibration`, `finger_strength`;
+  `calibration`, `finger_strength`, `fading`;
   у main/збірці `skins` (з 2026-12-13), `hand_select` і `finger_strength` (з 2026-12-22) — `true`, `dactyl` і `calibration` — `false` (незавершене сховане, «незабаром»), розробка — `UKR_FEATURES=all` (або `skins,dactyl`).
   Тести: `conftest.py` ставить `UKR_FEATURES=all`, вимкнений стан — `tests/test_features.py`. Веб: прапорець `skins`
   потрапляє в `web/js/skins-data.js` (`SKINS_ENABLED`) через `scripts/build_web_skins.py`. Функцію готово — увімкнути у файлі.
@@ -186,6 +186,8 @@
   розмір тексту/схеми — «− +»; лупа — пошук цитати (`uiux/quote_search.py`, `trainer.search_quotes`: префікси слів, І).
   Кількість слів у «Словах» — кнопка «10 сл.» (10→50 по колу); історія прогонів `trainer_history.json` і вікно
   «Графіки» (`uiux/trainer_charts.py`: останній прогін по словах — `speed_curve`, усі прогони); веб — те саме (`web/js/charts.js`, 📈).
+  «Затінення» (прапорець `fading`, експеримент): `core/trainer/fading.py` + `uiux/trainer_parts/fading.py` — схема зникає вся за
+  рівнем або по літерах (від найчастішої), від порога на вибір 30/40/50/60 сл/хв (типово 60; `UKR_FADE_WPM=20` — проба з нижчим); свій файл `trainer_fading.json`.
   Кожен прогін має номер № і криву: «протестуй десктоп» → `scripts/trainer_runs.py --last N` / `--run №`.
   Стан — WORKLOG «Наступні кроки» -9.
 - `web/` — веб-тренажер для телефона (GitHub Pages, статичний, без залежностей): опис, формат коду v1,
