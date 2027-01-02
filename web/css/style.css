@@ -209,6 +209,8 @@ body.typing .tap { visibility: hidden; }
 .board .home::after { content: ""; position: absolute; bottom: 4px; width: 30%; height: 2px; border-radius: 1px; background: var(--muted); }
 .board .space { width: calc(var(--k) * 6); height: calc(var(--k) * .7); }
 .board .next { background: var(--focus); color: var(--focus-fg, #222); border-color: var(--focus); }
+/* ще не відкриті літери (main.js, renderBoardShade); прозорість — однаково в усіх скінах */
+.board .key[data-shade="key"]:not(.next), .board .key[data-shade="alt"] small, .board .key[data-shade="main"] span { opacity: .3; }
 /* Corne: 6 + проміжок + 6 колонок; 13,6 ширини клавіші й 12 проміжків мають влізти в телефон */
 .board .corne {
   --k: min(calc((var(--board-w) - 40px - 36px) / 13.6), calc(44px * var(--board-scale)), var(--k-fit, 999px));

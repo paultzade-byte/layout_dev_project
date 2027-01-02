@@ -86,6 +86,18 @@ export function lettersAt(order, level) {
   return order.letters.slice(0, Math.min(order.letters.length, home + Math.max(0, level) * STEP));
 }
 
+// Що затінити на клавіші з літерами base / alt (AltGr), поки відкрито не всі літери: "key" — усю клавішу,
+// "alt" — лише AltGr-літеру, "main" — лише основну, null — нічого (і на останньому рівні теж).
+export function keyShade(base, alt, order, level) {
+  const open = lettersAt(order, level);
+  if (open.length === order.letters.length) return null;
+  const main = open.includes(base);
+  if (!alt) return main ? null : "key";
+  const second = open.includes(alt);
+  if (main) return second ? null : "alt";
+  return second ? "main" : "key";
+}
+
 export class WordSource {
   constructor(words, bigrams, rng = Math.random) {
     this.words = words;        // Map слово -> к-сть (з цитат)
